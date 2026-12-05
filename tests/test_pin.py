@@ -248,9 +248,7 @@ class SvgTextTest(unittest.TestCase):
 class DiscardPinTest(unittest.TestCase):
     """Zahodit ruční přepis generované stránky vrátí stránku do stavu poslední publikace."""
 
-    def test_discard_generated_pin_restores_head(self):
-        import subprocess
-        import publish as PB
+    def _generated_site(self, tmp):
         NL = chr(10)
         ADAPTER = NL.join([
             "import re",
@@ -277,11 +275,8 @@ class DiscardPinTest(unittest.TestCase):
             "            out = re.sub('<p>.*?</p>', lambda _: m.group(0), out, count=1)",
             "        return True, '', {'g': out}",
             ""])
-        tmp = Path(tempfile.mkdtemp(prefix="cms-pin-discard-"))
-        self.addCleanup(shutil.rmtree, tmp, True)
-        prev = AD.RULES
-        self.addCleanup(AD.install, prev)
-        (tmp / "build").mkdir(); (tmp / "content").mkdir(); (tmp / "www").mkdir()
+        for d in ("build", "content", "www"):
+            (tmp / d).mkdir()
         (tmp / "build" / "pin_discard_adapter.py").write_text(ADAPTER, encoding="utf-8")
         (tmp / "build" / "gen.py").write_text('TEXT = "Puvodni text ze skriptu."' + NL, encoding="utf-8")
         (tmp / "cms.toml").write_text(NL.join(['[deploy]', 'source = "www"', 'site = "https://www.example.com"',
@@ -293,6 +288,16 @@ class DiscardPinTest(unittest.TestCase):
         ed = A.Editor(tmp, journal_dir=tmp / ".cms" / "journal")
         ok, err, out = ed.site.generate({}, ["build/gen.py"])
         (tmp / "www" / "g.html").write_text(out["g"], encoding="utf-8", newline="")
+        return ed
+
+    def test_discard_generated_pin_restores_head(self):
+        import subprocess
+        import publish as PB
+        tmp = Path(tempfile.mkdtemp(prefix="cms-pin-discard-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        prev = AD.RULES
+        self.addCleanup(AD.install, prev)
+        ed = self._generated_site(tmp)
         for c in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init"]):
             subprocess.run(["git", *c], cwd=tmp, check=True)
         head = ed.read_page("g")
@@ -303,13 +308,38 @@ class DiscardPinTest(unittest.TestCase):
         r = ed._save_pinned("g", src, block, new_inner, None, "tok", "test")
         r = ed._save_pinned("g", src, block, new_inner, "tok", "tok", "test")
         self.assertTrue(r.get("pinned"), r)
-
-
         c = PB.discard(ed, "g")
-
         d = PB.discard(ed, "g", confirm=c["confirm"])
         self.assertTrue(d.get("ok"), d)
         page = ed.read_page("g")
         self.assertEqual(page, head)
         self.assertEqual(ed.journal.unpublished_files(), [])
         self.assertEqual(subprocess.run(["git", "status", "--porcelain"], cwd=tmp, capture_output=True, text=True).stdout.strip(), "")
+
+    def test_discard_second_edit_of_published_pin_restores_head(self):
+        import subprocess
+        import publish as PB
+        tmp = Path(tempfile.mkdtemp(prefix="cms-pin-discard2-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        prev = AD.RULES
+        self.addCleanup(AD.install, prev)
+        ed = self._generated_site(tmp)
+
+        def git(*c):
+            subprocess.run(["git", *c], cwd=tmp, check=True)
+        git("init", "-q")
+        git("add", "-A")
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init")
+        src = ed.read_page("g")
+        block = next(b for b in B.blocks(src) if "Puvodni" in B.block_text(src, b))
+        self.assertTrue(ed._save_pinned("g", src, block, "Prvni prepis.", "tok", "tok", "test").get("pinned"))
+        git("add", "-A")
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "publish pin")
+        ed.journal.mark_published([e["id"] for e in ed.journal.entries() if e["state"] == "done"], "x")
+        head = ed.read_page("g")
+        src = ed.read_page("g")
+        block = next(b for b in B.blocks(src) if "Prvni" in B.block_text(src, b))
+        self.assertTrue(ed.save_block("g", block.n, block.hash(src), B.page_hash(src), "Druhy prepis.").get("ok"))
+        c = PB.discard(ed, "g")
+        self.assertTrue(PB.discard(ed, "g", confirm=c["confirm"]).get("ok"))
+        self.assertEqual(ed.read_page("g"), head)

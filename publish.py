@@ -1064,13 +1064,14 @@ def _discard_sources(editor, slug, kind, entries, done, seed, head, sources):
 
     cover_pages = {s for e in covers for f in e["files"] for s in [site.page_slug(f["path"])] if s}
     data = set(site.data_files())
+    # ruční přepis generátor čte ze stránky: zahodit = generovat ze stránky z poslední publikace
+    pinned = kind == "generated" and _has_pin(root / rel)
     if kind == "generated" and not any(f["path"] in data for e in covers for f in e["files"]):
-        if _has_pin(root / rel) and AD.PIN.encode("utf-8") not in head:
-            # ruční přepis generátor čte ze stránky: zahodit = generovat ze stránky z poslední publikace
+        if pinned:
             texts = dict(texts, **{rel: head.decode("utf-8")})
         writes = _rebuild_scripts(editor, slug, texts, state, cover_pages)
     else:
-        own = {} if kind == "generated" else {slug: head.decode("utf-8")}
+        own = {} if kind == "generated" and not pinned else {slug: head.decode("utf-8")}
         if any(f["path"] in data for e in covers for f in e["files"]):
             reach, scripts = set(reg), None
         else:                                # ruční stránka přebírá FAQ z generované (Rules.faq_from)

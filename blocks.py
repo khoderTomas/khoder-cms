@@ -277,10 +277,16 @@ def page_hash(src):
     return hashlib.sha1(src.encode("utf-8")).hexdigest()[:16]
 
 
+def pinned(node):
+    """Uložil editor blok jako ruční přepis (adapter.PIN): build jeho obsah nemění."""
+    return AD.PIN in node.attrs
+
+
 def find_block(src, n, bhash, phash):
-    """Blok n z aktuálního zdroje. Když se stránka mezitím změnila (jiný hash),
-    dohledá blok podle hashe obsahu; shoda musí být přesně jedna."""
-    blist = [b for b in blocks(src) if not b.lock]
+    """Blok n z aktuálního zdroje (i zamčený pravidly webu: ten editor uloží jako ruční přepis).
+    Když se stránka mezitím změnila (jiný hash), dohledá blok podle hashe obsahu; shoda musí
+    být přesně jedna."""
+    blist = blocks(src)
     if page_hash(src) == phash:
         hit = [b for b in blist if b.n == n]
     else:

@@ -60,8 +60,7 @@ WHY_DATA = "Data pro skript webu editor neukazuje."
 WHY_JS = "Text ve skriptu editor neukazuje."
 REPLACE = " Mění se přes Najít a nahradit."
 WHY_PART = "Sdílené menu nebo patička: změna se propíše na všechny stránky, které je nesou."
-WHY_GEN_ATTR = ("Na generované stránce je text v generátoru stránek, tady je jen ke čtení. "
-                "Změní ho Claude Code ve vlně.")
+WHY_GEN_ATTR = "Na generované stránce je text v generátoru stránek."
 
 # Texty mimo bloky (panel Další texty): ATTR_TEXT je jméno pro obsah textu v SVG
 ATTR_TEXT = "#text"
@@ -142,31 +141,47 @@ def page(editor, slug, unlock=False):
 
 # ── bloky (editační pohled) ──
 def blocks(src, lock=None, prov=None, root=None, part_lock=None):
-    """(bloky se zámkem, {n: atributy bloku, který se upravuje podle proveniance}). Sdílený blok menu
-    a patičky (Block.part) zámek stránky ani proveniance nezamyká, mění se v souboru šablony;
-    part_lock = důvod, proč ho uživatel měnit nesmí (role). Proveniance zamyká bloky generované
-    stránky a bloky odemčených oblastí (Block.region), které ve zdroji nenašla; blok oblasti bez
-    proveniance je zamčený vždy (build by úpravu ve stránce přepsal)."""
+    """(bloky se zámkem, {n: atributy bloku pro editační pohled}). Zamčený je blok jen celou stránkou
+    (lock: owner bez odemčení) a sdílený blok menu a patičky rolí (part_lock); sdílený blok se mění
+    v souboru šablony. Blok, jehož text bere build z dat nebo ze skriptu a editor ho tam neumí
+    zapsat (zamčená oblast, prvek zamčený adaptérem, text, který proveniance ve zdroji nenašla),
+    zamčený není: dostane data-ke-pin s důvodem a uloží se jako ruční přepis do stránky
+    (apply._save_pinned). Report pokrytí ho počítá mezi texty upravitelné klikem."""
     bl = B.blocks(src, root)
     extra = {}
     for b in bl:
         if b.part:
             b.lock = b.lock or part_lock
             continue
+        why, b.lock = b.lock, lock
         if lock:
-            b.lock = b.lock or lock
-        if b.lock:
+            continue
+        if why or B.pinned(b.node):
+            extra[b.n] = _pin_attr(why or PIN_DONE)
             continue
         if not b.region and (prov is None or not prov.generated):
             continue                                   # ruční blok: upravuje se ve stránce
         bp = prov.blocks.get(b.n) if prov is not None else None
         if bp is None or bp.unmapped:
-            b.lock = PV.LOCK_UNMAPPED
+            extra[b.n] = _pin_attr(PV.LOCK_UNMAPPED)
         elif bp.injected():
-            b.lock = PV.LOCK_INJECTED
+            extra[b.n] = _pin_attr(PV.LOCK_INJECTED)
         else:
             extra[b.n] = prov.attrs(b.n)
     return bl, extra
+
+
+PIN_DONE = "Ruční přepis: text je uložený přímo ve stránce, build ho nemění."
+
+
+def _pin_attr(why):
+    return ' data-ke-pin="%s"' % B._attr(why)
+
+
+def pin_reason(extra, n):
+    """Důvod ručního přepisu bloku n z atributů classify.blocks, nebo None."""
+    m = re.search(r' data-ke-pin="([^"]*)"', extra.get(n, ""))
+    return html.unescape(m.group(1)) if m else None
 
 
 # ── zdroj textu ──
@@ -313,12 +328,14 @@ def _json_strings(v):
 class AttrNode:
     """Prvek s texty mimo bloky. i = pořadí na stránce (data-ke-a v editačním pohledu), names =
     atributy s textem v pořadí zdroje a ATTR_TEXT pro text v SVG, state = PANEL, SDILENY nebo
-    ZAMCENY (report), lock = proč ho uživatel teď nezmění (None = může), part = sdílený soubor
-    (menu, patička), ze kterého prvek build vkládá."""
-    __slots__ = ("i", "node", "names", "state", "lock", "part")
+    ZAMCENY (report), lock = proč ho uživatel teď nezmění (None = může: jen zámek stránky a role),
+    part = sdílený soubor (menu, patička), ze kterého prvek build vkládá, pin = proč se text uloží
+    jako ruční přepis do stránky (bere ho build z dat nebo generátor, apply.save_attrs), jinak None."""
+    __slots__ = ("i", "node", "names", "state", "lock", "part", "pin")
 
-    def __init__(self, i, node, names, state, lock, part):
+    def __init__(self, i, node, names, state, lock, part, pin=None):
         self.i, self.node, self.names, self.state, self.lock, self.part = i, node, names, state, lock, part
+        self.pin = pin
 
     def __repr__(self):
         return "AttrNode(%d <%s> %s %s)" % (self.i, self.node.tag, " ".join(self.names), self.state)
@@ -348,17 +365,15 @@ def attr_nodes(src, kind, lock=None, part_lock=None, root=None, part=None):
             continue
         why = _region(path, managed, n.s)
         rel = next((r for a, z, r in managed.parts if a <= n.s < z), None)
-        if why:
-            state, lk = ZAMCENY, why
-        elif rel:
+        pin = None
+        if rel and not why:
             state, lk = SDILENY, part_lock
         elif lock:
             state, lk = ZAMCENY, lock
-        elif kind == "generated":
-            state, lk = ZAMCENY, WHY_GEN_ATTR
         else:
             state, lk = PANEL, None
-        out.append(AttrNode(len(out), n, names, state, lk, rel))
+            pin = why or (WHY_GEN_ATTR if kind == "generated" else None) or (PIN_DONE if B.pinned(n) else None)
+        out.append(AttrNode(len(out), n, names, state, lk, rel, pin))
     return out
 
 
@@ -370,6 +385,8 @@ def attr_marks(nodes):
         t = ' data-ke-a="%d" data-ke-an="%s"' % (x.i, " ".join(x.names))
         if x.lock:
             t += ' data-ke-alock="%s"' % B._attr(x.lock)
+        elif x.pin:
+            t += ' data-ke-apin="%s"' % B._attr(x.pin)
         if x.part:
             t += ' data-ke-apart="%s"' % B._attr(x.part)
         out.append((x.node.s + 1 + len(x.node.tag), t))

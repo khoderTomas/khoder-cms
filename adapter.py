@@ -37,9 +37,13 @@ import sys
 import tomllib
 from pathlib import Path
 
-VERSION = "0.1.1"     # verze balíčku: tag v0.1.1, CHANGELOG.md
+VERSION = "0.2.0"     # verze balíčku: tag v0.2.0, CHANGELOG.md
 CONTRACT = 1          # verze rozhraní adaptéru (Rules, Site, cms.toml), Site.contract adaptéru webu
 CONFIG = "cms.toml"
+# Ruční přepis: prvek s tímhle atributem editor uložil přímo do stránky, protože text bral build z dat
+# nebo ze skriptu (zamčená oblast, text, který editor ve zdroji nenašel). Build webu (Site.inject,
+# generátor) obsah takového prvku nemění, ani pevné prvky v něm; jinak by úpravu přepsal zpět.
+PIN = "data-cms-pin"
 # Buildy editoru s nižší prioritou: na serveru sdílí procesor s ostatními službami hostitele.
 NICE = ["nice", "-n", "10"] if os.name == "posix" and shutil.which("nice") else []
 
@@ -206,8 +210,10 @@ class Site:
     # ── build stránky v paměti ──
     def inject(self, html, slug, sources=None):
         """Stránka po injektorech buildu. sources = {slug: obsah} stránek, které ještě nejsou na
-        disku (převzaté FAQ). SiteError = build spadl (stránku nejde sestavit): jediný důvod, proč
-        editor úpravu odmítne a nic nezapíše."""
+        disku (převzaté FAQ). SiteError = build spadl (stránku nejde sestavit): editor pak úpravu
+        odmítne a nic nezapíše. Obsah prvku s atributem PIN (ruční přepis) build nemění, ani pevné
+        prvky v něm; totéž generátor u generované stránky (generate dostane stránku s přepisem
+        v overrides pod cestou stránky)."""
         return html
 
     def check(self, slug, html):

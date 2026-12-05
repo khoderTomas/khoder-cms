@@ -1390,6 +1390,7 @@
     if (xt) { text = xt.text; lock = xt.lock; }       // obrázek, pole nebo text v SVG (Další texty)
     else if (t && !(cur && cur.el === t) && !e.target.closest('.ke-ui')) {
       if (t.hasAttribute('data-ke-lock')) { text = t.getAttribute('data-ke-lock'); lock = true; }
+      else if (t.dataset.kePin) text = t.dataset.kePin + (t.dataset.kePin.indexOf('Ruční přepis') === 0 ? '' : ' Uložím ho jako ruční přepis přímo do stránky.');
       else if (t.dataset.keShared) text = sharedText(t, 'je');
       else if (isOwn(t)) text = ownText(t);
     }
@@ -1627,6 +1628,7 @@
         el.innerHTML = b.inner;
         orig[el.dataset.ke] = b.inner;
         el.dataset.keH = b.hash;
+        if (b.pinned) el.dataset.kePin = 'Ruční přepis: text je uložený přímo ve stránce, build ho nemění.';
         if (b.inner.indexOf('data-ke-a=') >= 0) xRead();      // obrázek v bloku: nový prvek pro Další texty
         setMeta('ke-page', b.page);
         setCount(b.count);
@@ -1794,7 +1796,7 @@
   /* ── Další texty stránky (B7, prototyp prototype/cms-b7, varianta A) ──
      Texty, které na stránce nejsou blok: alt, title, aria-label, placeholder a text v SVG (prvky
      s data-ke-a z view.edit_view: pořadí, data-ke-an jména textů, data-ke-alock proč je uživatel
-     nezmění, data-ke-apart sdílený soubor menu nebo patičky) a skryté bloky. Panel v zásuvce má
+     nezmění, data-ke-apart sdílený soubor menu nebo patičky, data-ke-apin proč se uloží jako ruční přepis) a skryté bloky. Panel v zásuvce má
      všechno, klik na obrázek, pole formuláře nebo text v SVG otevře popover u prvku. Ukládá
      /api/attrs (apply.save_attrs) prostým textem, sdílený text potvrdí dialog jako blok menu (B6).
      Skryté bloky měří editor v prohlížeči: Ukázat je odkryje na místě (display předků z pravidel
@@ -1832,7 +1834,8 @@
         if (!a) return;
         var v = xnorm(a === XT ? el.textContent : el.getAttribute(a)), key = el.getAttribute('data-ke-a') + '|' + a;
         xItems.push({k: xItems.length, i: +el.getAttribute('data-ke-a'), a: a, el: el, v: v, val: key in prev ? prev[key] : v,
-          lock: el.getAttribute('data-ke-alock') || '', part: el.getAttribute('data-ke-apart') || ''});
+          lock: el.getAttribute('data-ke-alock') || '', part: el.getAttribute('data-ke-apart') || '',
+          pin: el.getAttribute('data-ke-apin') || ''});
       });
     });
     if (xPopEl) {
@@ -2256,7 +2259,8 @@
     if (lock) return {text: it.lock, lock: true};
     return {lock: false, text: it.a === XT ? 'Klikni a přepiš text v grafu.'
       : 'Klikni a uprav ' + (it.a === 'alt' ? 'popisek obrázku (alt)' : it.a === 'placeholder' ? 'zástupný text pole' : XLAB[it.a].toLowerCase()) + '.'
-        + (it.part ? ' ' + xSharedNote(it.part) + '.' : '')};
+        + (it.part ? ' ' + xSharedNote(it.part) + '.' : '')
+        + (it.pin ? ' ' + it.pin + (it.pin.indexOf('Ruční přepis') === 0 ? '' : ' Uložím ho jako ruční přepis přímo do stránky.') : '')};
   }
   if (MODE === 'edit' && bar) window.addEventListener('mousedown', function (e) {
     var x = xTarget(e.target);

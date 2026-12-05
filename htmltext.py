@@ -192,7 +192,9 @@ def after_units(after_html, orig_ends_br=False, tags=None):
 
 
 def reconstruct(src, block, after_html):
-    """Nový zdroj inner bloku. Vyhodí EditError, když úprava porušila pevné prvky."""
+    """Nový zdroj inner bloku. Pevný prvek (ikona, obrázek, číslo z dat), který úprava smazala, ze zdroje
+    zmizí celý i se značkou; zdvojený se zapíše znovu v původních bajtech. EditError jen u vloženého
+    komentáře (značky slotů buildu) a nebezpečného odkazu."""
     orig = orig_units(src, block)
     tags = {k: e.tag for k, e, atom in block.elems if not atom}
     after = after_units(after_html, _last_key(orig) == ("br",), tags)
@@ -208,13 +210,6 @@ def reconstruct(src, block, after_html):
     if comments(after) - comments(orig):
         # komentáře jsou ve zdroji značky slotů buildu (<!-- SLOT:… -->), nový by do stránky vložil obsah
         raise EditError("comment", "Komentář do textu vložit nejde.")
-
-    atoms_o = sorted(k[1] for k, _ in orig if isinstance(k, tuple) and k[0] == "a")
-    atoms_a = sorted(k[1] for k, _ in after if isinstance(k, tuple) and k[0] == "a")
-    if atoms_a != atoms_o:
-        missing = set(atoms_o) - set(atoms_a)
-        raise EditError("atom", "Ikona, obrázek nebo číslo z dat webu se nesmí smazat ani zdvojit."
-                        if not missing else "Ikona, obrázek nebo číslo z dat webu se nesmí smazat.")
 
     raw_of = {}
     for key, raw in orig:

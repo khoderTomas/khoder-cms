@@ -25,6 +25,7 @@ import coverage as CV   # noqa: E402
 import deploy as D      # noqa: E402
 import htmltext as H    # noqa: E402
 import replace as R     # noqa: E402
+import seo as S         # noqa: E402
 
 AD.load(EXAMPLE)        # modul adaptéru (a build/web.py) z repa, kopie v tempu ho sdílí
 import web as W         # noqa: E402
@@ -262,17 +263,42 @@ class EditorTest(unittest.TestCase):
         self.ed.unlock("ochrana-osobnich-udaju")
         self.assertTrue(self.save("ochrana-osobnich-udaju", src, b, fn)["ok"])
 
-    def test_seo_title_and_duplicate_is_refused(self):
+    def test_seo_title_and_duplicate_saves_with_warning(self):
         cur = self.ed.read_page("sluzby")
         old = W.title_of(cur)
         r = self.ed.save_seo("sluzby", [{"id": "title", "old": old, "new": "Nábytek na míru | Truhlářství Habr"}])
         self.assertTrue(r["ok"], r)
+        self.assertEqual(r["warnings"], [])
         self.assertIn("<title>Nábytek na míru | Truhlářství Habr</title>", self.ed.read_page("sluzby"))
-        with self.assertRaises(A.Fail) as cm:
-            self.ed.save_seo("sluzby", [{"id": "title", "old": "Nábytek na míru | Truhlářství Habr",
+        # kontrola webu jen varuje: o textu rozhoduje majitel webu
+        r = self.ed.save_seo("sluzby", [{"id": "title", "old": "Nábytek na míru | Truhlářství Habr",
                                          "new": "Kontakt a poptávka | Truhlářství Habr"}])
-        self.assertEqual(cm.exception.code, "verify")
-        self.assertTrue(any("stejný title" in x for x in cm.exception.details), cm.exception.details)
+        self.assertTrue(r["ok"], r)
+        self.assertTrue(any("stejný title" in x for x in r["warnings"]), r["warnings"])
+        self.assertIn("<title>Kontakt a poptávka | Truhlářství Habr</title>", self.ed.read_page("sluzby"))
+
+    def test_empty_seo_description_is_saved(self):
+        old = S.values(self.ed.read_page("sluzby"))["description"]
+        r = self.ed.save_seo("sluzby", [{"id": "description", "old": old, "new": "  "}])
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(S.values(self.ed.read_page("sluzby"))["description"], "")
+        self.ed.undo(r["entry"])
+        self.assertEqual(snapshot(self.tmp), self.before)
+
+    def test_empty_entity_field_is_saved(self):
+        changes = [{"id": "p:address.streetAddress", "old": "Ukázková 12", "new": ""}]
+        c = self.ed.save_seo("kontakt", changes)
+        d = self.ed.save_seo("kontakt", changes, confirm=c["confirm"], owners=True)
+        self.assertTrue(d["ok"], d)
+        site = json.loads((self.tmp / "content" / "site.json").read_text(encoding="utf-8"))
+        self.assertEqual(site["business"]["address"]["streetAddress"], "")
+
+    def test_paragraph_breaking_site_rule_saves_with_warning(self):
+        src, b = self.block("index", lambda t, b: t.startswith("Přijedeme, změříme"))
+        r = self.save("index", src, b, lambda s: s.replace("Zaměření", "Zaměření \ufffd", 1))
+        self.assertTrue(r["ok"], r)
+        self.assertTrue(any("U+FFFD" in x for x in r["warnings"]), r["warnings"])
+        self.assertIn("Zaměření \ufffd", self.ed.read_page("index"))
 
     def test_seo_panel_offers_service_texts(self):
         pan = self.ed.seo_panel("sluzby")
@@ -304,6 +330,28 @@ class EditorTest(unittest.TestCase):
                                           "new": "Kuchyně z dubové dýhy"}])
         self.assertTrue(r["ok"], r)
         self.assertIn('alt="Kuchyně z dubové dýhy"', self.ed.read_page("index"))
+
+    def test_empty_alt_and_angle_brackets_are_saved(self):
+        src = self.ed.read_page("index")
+        x = next(n for n in self.ed.attr_nodes("index", src) if n.state == C.PANEL and "alt" in n.names)
+        old = C.norm(x.node.attrs["alt"])
+        r = self.ed.save_attrs("index", [{"i": x.i, "a": "alt", "old": old, "new": "Dub <masiv> & dýha"}])
+        self.assertTrue(r["ok"], r)
+        self.assertIn('alt="Dub &lt;masiv&gt; &amp; dýha"', self.ed.read_page("index"))
+        src = self.ed.read_page("index")
+        x = self.ed.attr_nodes("index", src)[x.i]
+        r = self.ed.save_attrs("index", [{"i": x.i, "a": "alt", "old": "Dub <masiv> & dýha", "new": ""}])
+        self.assertTrue(r["ok"], r)
+        self.assertIn('alt=""', self.ed.read_page("index"))
+
+    def test_replace_with_angle_brackets_is_escaped(self):
+        q, rep = "Poptat zakázku", "Poptat <hned>"
+        r = R.find(self.ed, q)
+        paths = sorted(f["path"] for f in r["files"])
+        c = R.replace(self.ed, q, rep, paths, r["sig"])
+        d = R.replace(self.ed, q, rep, paths, r["sig"], c["confirm"], owners=bool(c["owners"]))
+        self.assertTrue(d.get("ok"), d)
+        self.assertIn("Poptat &lt;hned&gt;", self.ed.read_page("index"))
 
     def test_find_and_replace_in_template_and_page(self):
         q, rep = "Poptat zakázku", "Nezávazná poptávka"

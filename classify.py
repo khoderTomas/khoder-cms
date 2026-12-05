@@ -86,11 +86,6 @@ def norm(s):
     return re.sub(r"\s+", " ", s).strip()
 
 
-def has_word(s):
-    """Má text aspoň jedno slovo (dvě písmena)? Bez něj atribut není text (dekorativní alt="")."""
-    return bool(_WORD.search(s))
-
-
 def is_text(s):
     """Je řetězec text pro člověka (ne třída, klíč, adresa, ID)? Čeština, nebo věta s velkým
     písmenem a aspoň dvěma slovy s malými písmeny."""
@@ -330,8 +325,8 @@ class AttrNode:
 
 
 def attr_nodes(src, kind, lock=None, part_lock=None, root=None, part=None):
-    """[AttrNode] v pořadí zdroje. Atributy alt, title, aria-label a placeholder s textem (prázdný
-    dekorativní alt ne, citace ne) a text v SVG (<text> a <tspan> bez vnořených prvků). Zamčené jsou
+    """[AttrNode] v pořadí zdroje. Atributy alt, title, aria-label a placeholder, i prázdné (prázdný
+    alt jde v panelu doplnit a vyprázdněný text dál upravit; citace ne) a text v SVG (<text> a <tspan> bez vnořených prvků). Zamčené jsou
     oblasti, které plní build, prvky zamčené adaptérem a menu a patička bez sdíleného souboru;
     sdílené (part) mění jen role admin (part_lock = proč ne), vlastní texty stránky zamyká zámek
     stránky (lock: owner bez odemčení) a na generované stránce generátor. part = src je celý
@@ -345,7 +340,7 @@ def attr_nodes(src, kind, lock=None, part_lock=None, root=None, part=None):
         n, path = ev[1], ev[2]
         if n.tag in ("script", "style") or any(x.tag == "head" for x in path):
             continue
-        names = [k for k, v in n.attrs.items() if k in TEXT_ATTRS and _WORD.search(v)]
+        names = [k for k, v in n.attrs.items() if k in TEXT_ATTRS and v is not None]
         if (n.tag in SVG_TEXT_TAGS and n.closed and not n.children and any(x.tag == "svg" for x in path[:-1])
                 and _WORD.search(norm(src[n.se:n.ie]))):
             names.append(ATTR_TEXT)

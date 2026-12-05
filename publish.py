@@ -17,7 +17,7 @@ worktree (ADR 0014, cms/gitsync.py). B = HEAD checkoutu, T = origin/main.
      se jednou zopakují. Pak mark_published s commitem a posun checkoutu (merge --ff-only).
   5. deploy toho commitu na serveru (cms-deploy v režimu cms: nasadí jen HTML a sitemapu).
      Když selže, commit zůstává v main a Nasadit znovu (redeploy) ho zkusí znovu.
-  6. smoke na produkci: stránka vrací 200 a obsahuje nový text
+  6. smoke na produkci: stránky z úprav vrací 200 (text se neporovnává)
 Deploy, build, remote, adresa webu, stažení stránky i složka worktree jdou injektovat kvůli testům.
 
 Panel Změny (changes) porovnává stránky s HEAD: bloky textu spárované přes
@@ -558,39 +558,24 @@ class Publisher:
         self._smoke(entries, version)
 
     def _smoke(self, entries, version):
-        """Poslední úprava každého bloku musí být na produkci."""
+        """Stránky z nasazených úprav vrací 200. Co na nich je, rozhoduje majitel webu, ne kontrola:
+        text stránky se tu neporovnává (build ho mohl oprávněně upravit, číslo z dat doplnit…)."""
         self._step("smoke", "running")
-        latest = {}
+        slugs = []
         for e in entries:
-            latest[(e.get("slug"), e.get("block"))] = e
-        want = {}
-        for (slug, _), e in latest.items():
-            if slug:
-                want.setdefault(slug, [])
-                if e.get("snippet"):
-                    want[slug].append(H.norm(e["snippet"]))
-        # Najít a nahradit: poslední, na pár stránkách, na které potom už nic nesáhlo
-        reps = [i for i, e in enumerate(entries) if e.get("kind") == "replace" and e.get("snippet")]
-        if reps:
-            e = entries[reps[-1]]
-            later = {f["path"] for x in entries[reps[-1] + 1:] for f in x["files"]}
-            for slug in [p for p in e.get("pages") or [] if self.site.page_rel(p) not in later][:5]:
-                want.setdefault(slug, []).append(H.norm(e["snippet"]))
-        missing = []
-        for slug, snippets in want.items():
+            for slug in ([e.get("slug")] if e.get("slug") else []) + list(e.get("pages") or []):
+                if slug and slug not in slugs:
+                    slugs.append(slug)
+        slugs = slugs[:12]
+        bad = []
+        for slug in slugs:
             url = "%s/%s?v=%s" % (self.url, "" if slug == "index" else slug, version)
-            code, text = self.fetch(url)
+            code, _ = self.fetch(url)
             if code != 200:
-                missing.append("/%s vrací %s" % (slug, code))
-                continue
-            page = H.norm(text)
-            # úprava z panelu SEO nebo nahrazení může být jen v atributu (description, og, alt), H.norm ho zahodí
-            meta = " | ".join(H.norm(v) for v in re.findall(r'\b(?:content|alt|title|aria-label|placeholder)="([^"]*)"',
-                                                               text))
-            missing += ["/%s nemá text „%s“" % (slug, s) for s in snippets if s not in page and s not in meta]
-        if missing:
-            raise StepFail("Nasazeno (verze %s), ale kontrola na webu neprošla: %s" % (version, "; ".join(missing)))
-        self._step("smoke", "done", "%s vrací 200 a obsahuje nový text" % plural(len(want), "stránka", "stránky", "stránek"))
+                bad.append("/%s vrací %s" % (slug, code))
+        if bad:
+            raise StepFail("Nasazeno (verze %s), ale stránka na webu neodpovídá: %s" % (version, "; ".join(bad)))
+        self._step("smoke", "done", "%s vrací 200" % plural(len(slugs), "stránka", "stránky", "stránek"))
 
 
 # ── Změny proti HEAD ──
@@ -1102,7 +1087,7 @@ def _rebuild_scripts(editor, slug, texts, state, cover_pages):
     if not ok:
         raise A.Fail("Build po vrácení textů selhal, nic jsem nezapsal.", code="verify",
                      details=[x for x in err.strip().splitlines() if x.strip()][-6:])
-    writes, fails, foreign = {}, [], []
+    writes, foreign = {}, []
     for page in sorted(outputs):
         cand = editor.inject(outputs[page], page)
         cur = editor.read_page(page)
@@ -1111,13 +1096,10 @@ def _rebuild_scripts(editor, slug, texts, state, cover_pages):
         if page not in cover_pages:
             foreign.append(page)
             continue
-        fails += editor.check(page, cand)
         writes[editor.page_rel(page)] = cand.encode("utf-8")
         state[editor.page_rel(page)] = sha(cur.encode("utf-8"))
     if foreign:
         raise _foreign(site, foreign)
-    if fails:
-        raise A.Fail("Po vrácení textů by stránky neprošly kontrolou buildu, nic jsem nezapsal.", code="verify", details=fails)
     writes.update({p: s.encode("utf-8") for p, s in texts.items()})
     return writes
 

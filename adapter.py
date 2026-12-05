@@ -206,11 +206,14 @@ class Site:
     # ── build stránky v paměti ──
     def inject(self, html, slug, sources=None):
         """Stránka po injektorech buildu. sources = {slug: obsah} stránek, které ještě nejsou na
-        disku (převzaté FAQ). Odmítnutí = SiteError."""
+        disku (převzaté FAQ). SiteError = build spadl (stránku nejde sestavit): jediný důvod, proč
+        editor úpravu odmítne a nic nezapíše."""
         return html
 
     def check(self, slug, html):
-        """[problém] kontroly stránky, kterou build pouští nad každou stránkou."""
+        """[hlášení] kontroly webu nad stránkou (obsahová pravidla: typografie, SEO, odkazy…). Editor
+        úpravu s hlášením uloží a ukáže ho jako varování: o textu rozhoduje majitel webu, ne kontrola.
+        Co musí uložení zastavit (rozbitá stránka), patří do inject jako SiteError."""
         return []
 
     def followers(self, slug, dist=None):

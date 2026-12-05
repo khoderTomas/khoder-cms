@@ -666,8 +666,6 @@ def entity_apply(data, slug, changes):
             new = clean_list(c.get("new"))
             if _dig(exp, tk) != c.get("old"):
                 raise SeoError("stale:%s" % label(fid))
-            if not new:
-                raise SeoError("empty:%s" % label(fid))
             if c.get("own"):
                 if own.get(tk) != new:
                     own[tk] = new
@@ -691,8 +689,6 @@ def entity_apply(data, slug, changes):
         if cur != c.get("old"):
             raise SeoError("stale:%s" % label(fid))
         new = clean_list(c.get("new")) if isinstance(cur, list) else clean(c.get("new"))
-        if not new:
-            raise SeoError("empty:%s" % label(fid))
         if new == cur:
             continue
         if k.split(".")[0] in own:

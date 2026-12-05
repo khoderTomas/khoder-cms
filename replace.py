@@ -467,8 +467,6 @@ def replace(editor, q, rep, files, sig, confirm=None, owners=False):
     if pub["sig"] != sig:
         raise A.Fail("Soubory se od hledání změnily. Hledání jsem spustil znovu.", code="stale", status=409)
     rep = norm_rep(rep)
-    if "<" in rep or ">" in rep:
-        raise A.Fail("Nahrazuje se prostým textem, bez znaků < a >.", code="markup", status=422)
     files = list(dict.fromkeys(files))
     by = {f["path"]: f for f in pub["files"]}
     if not files:
@@ -500,11 +498,10 @@ def replace(editor, q, rep, files, sig, confirm=None, owners=False):
             _PLANS.pop(key, None)
             raise A.Fail("Soubory se mezitím změnily. Hledání jsem spustil znovu.", code="stale", status=409)
         e = editor.journal.write(plan["writes"], slug=None, kind="replace", pages=plan["pages"], block=None,
-                                 label="Najít a nahradit", before=pub["query"][:300], after=rep[:300],
-                                 snippet=H.norm(rep)[:120])
+                                 label="Najít a nahradit", before=pub["query"][:300], after=rep[:300])
     _PLANS.pop(key, None)
     return {"ok": True, "entry": e["id"], "pages": plan["pages"], "files": sorted(plan["writes"]),
-            "hits": plan["summary"]["hits"]}
+            "hits": plan["summary"]["hits"], "warnings": plan["summary"]["warnings"]}
 
 
 def _plan(editor, pub, internal, files, rep, fs):
@@ -533,7 +530,7 @@ def _plan_pages(editor, pub, internal, files, rep, fs, parts):
     site = editor.site
     reg = editor.registry()
     by = {f["path"]: f for f in pub["files"]}
-    writes, state, fails, notes, pages, gen = {}, {}, [], [], [], []
+    writes, state, warnings, notes, pages, gen = {}, {}, [], [], [], []
     plain = False
     for rel, text in parts.items():
         writes[rel] = text
@@ -549,7 +546,7 @@ def _plan_pages(editor, pub, internal, files, rep, fs, parts):
             notes.append("/%s: build část změny přepsal zpět (oblasti z dat webu se mění v datech)." % it["slug"])
         if cand == src:
             continue
-        fails += editor.check(it["slug"], cand)
+        warnings += editor.check(it["slug"], cand)
         writes[rel] = cand
         pages.append(it["slug"])
         plain = plain or any(h[0] in PLAIN for h in it["hits"])
@@ -563,7 +560,7 @@ def _plan_pages(editor, pub, internal, files, rep, fs, parts):
         if cand == cur:
             continue
         state[prel] = fs.sha(prel)
-        fails += editor.check(slug, cand)
+        warnings += editor.check(slug, cand)
         writes[prel] = cand
         pages.append(slug)
 
@@ -593,7 +590,7 @@ def _plan_pages(editor, pub, internal, files, rep, fs, parts):
             if page not in expected:
                 foreign.append(page)
                 continue
-            fails += editor.check(page, cand)
+            warnings += editor.check(page, cand)
             writes[prel] = cand
             state[prel] = fs.sha(prel)
             gen.append(page)
@@ -604,13 +601,11 @@ def _plan_pages(editor, pub, internal, files, rep, fs, parts):
         writes.update(texts)
     # stránky, které převzaly FAQ ze změněné stránky (adapter.Site.followers)
     changed = {s: writes[editor.page_rel(s)] for s in set(pages) | set(gen)}
-    for page, (_, cand) in editor.faq_followers(changed, fails).items():
+    for page, (_, cand) in editor.faq_followers(changed, warnings).items():
         prel = editor.page_rel(page)
         writes[prel] = cand
         state[prel] = fs.sha(prel)
         gen.append(page)
-    if fails:
-        raise A.Fail("Nahrazení by neprošlo kontrolou buildu, nic jsem nezapsal.", code="verify", details=fails)
     for rel, text in writes.items():
         if site.page_slug(rel) or rel in parts:
             old = fs.text(rel)
@@ -625,7 +620,8 @@ def _plan_pages(editor, pub, internal, files, rep, fs, parts):
     summary = {"message": "Nahradit %s?" % PB.plural(hits, "výskyt", "výskyty", "výskytů"),
                "hits": hits, "files": sorted(files), "pages": all_pages,
                "generated": len(gen), "query": pub["query"], "replacement": rep,
-               "examples": _examples(site, fs, writes), "details": details}
+               "examples": _examples(site, fs, writes), "details": details,
+               "warnings": list(dict.fromkeys(warnings))}
     return {"writes": {k: v.encode("utf-8") for k, v in writes.items()}, "state": state,
             "pages": all_pages, "summary": summary}
 
@@ -656,15 +652,20 @@ def _apply_html(src, hits, rep):
         if kd == "jsonld":
             new = H.ld_enc(_splice(json.loads('"%s"' % src[a:z]), found, rep))[1:-1]
         elif kd == "text":
-            new = AD.RULES.typo(_splice(src[a:z], found, rep.replace("&", "&amp;")))
+            new = AD.RULES.typo(_splice(src[a:z], found, _esc(rep)))
         elif kd == "title":
-            new = _splice(src[a:z], found, rep.replace("&", "&amp;"))
+            new = _splice(src[a:z], found, _esc(rep))
         else:
-            new = _splice(src[a:z], found, rep.replace("&", "&amp;").replace('"', "&quot;"))
+            new = _splice(src[a:z], found, _esc(rep).replace('"', "&quot;"))
         out += [src[last:a], new]
         last = z
     out.append(src[last:])
     return "".join(out)
+
+
+def _esc(rep):
+    """Nahrazující text do HTML: &, < a > jako entity (prostý text, ne značky)."""
+    return rep.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _enc_py(rep, kinds, adds_typo):
@@ -672,7 +673,7 @@ def _enc_py(rep, kinds, adds_typo):
     s typografií, kterou nedoplní build (skript, který typografii nedoplňuje sám)."""
     if kinds - {"text"}:
         return rep
-    s = rep.replace("&", "&amp;")
+    s = _esc(rep)
     return s if adds_typo else AD.RULES.typo(s)
 
 

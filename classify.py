@@ -358,8 +358,7 @@ def attr_nodes(src, kind, lock=None, part_lock=None, root=None, part=None):
         if n.tag in ("script", "style") or any(x.tag == "head" for x in path):
             continue
         names = [k for k, v in n.attrs.items() if k in TEXT_ATTRS and v is not None]
-        if (n.tag in SVG_TEXT_TAGS and n.closed and not n.children and any(x.tag == "svg" for x in path[:-1])
-                and _WORD.search(norm(src[n.se:n.ie]))):
+        if n.tag in SVG_TEXT_TAGS and n.closed and not n.children and any(x.tag == "svg" for x in path[:-1]):
             names.append(ATTR_TEXT)
         if not names:
             continue

@@ -212,3 +212,104 @@ class PublishPinTest(unittest.TestCase):
         self.assertTrue(PB._has_pin(tmp / "a.html"))
         self.assertFalse(PB._has_pin(tmp / "b.html"))
         self.assertFalse(PB._has_pin(tmp / "chybi.html"))
+
+
+class SvgTextTest(unittest.TestCase):
+    """Text v SVG jde v Dalších textech vyprázdnit i přepsat na číslo (prvek z panelu nezmizí)."""
+
+    def test_svg_text_number_and_empty(self):
+        nl = chr(10)
+        page = nl.join(['<!doctype html>', '<html lang="cs"><head><title>T</title></head>', '<body>', '<main>',
+                        '<h1>Graf</h1>', '<svg viewBox="0 0 10 10"><text x="1" y="1">Popisek grafu</text></svg>',
+                        '</main>', '</body>', '</html>', ''])
+        tmp = Path(tempfile.mkdtemp(prefix="cms-svg-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        prev = AD.RULES
+        self.addCleanup(AD.install, prev)
+        (tmp / "content").mkdir()
+        (tmp / "www").mkdir()
+        (tmp / "cms.toml").write_text('[deploy]\nsource = "www"\nsite = "https://www.example.com"\n'
+                                      'pages = "content/pages.json"\n', encoding="utf-8")
+        (tmp / "content" / "pages.json").write_text(json.dumps(
+            {"index": {"kind": "handbuilt", "output": "www/index.html", "source": "www/index.html"}}), encoding="utf-8")
+        (tmp / "www" / "index.html").write_text(page, encoding="utf-8", newline="")
+        ed = A.Editor(tmp, journal_dir=tmp / ".cms" / "journal")
+        old = "Popisek grafu"
+        for new in ("120", ""):
+            src = ed.read_page("index")
+            x = next(n for n in ed.attr_nodes("index", src) if C.ATTR_TEXT in n.names)
+            r = ed.save_attrs("index", [{"i": x.i, "a": C.ATTR_TEXT, "old": old, "new": new}])
+            self.assertTrue(r.get("ok"), r)
+            self.assertIn('<text x="1" y="1">%s</text>' % new, ed.read_page("index"))
+            old = new
+
+
+
+class DiscardPinTest(unittest.TestCase):
+    """Zahodit ruční přepis generované stránky vrátí stránku do stavu poslední publikace."""
+
+    def test_discard_generated_pin_restores_head(self):
+        import subprocess
+        import publish as PB
+        NL = chr(10)
+        ADAPTER = NL.join([
+            "import re",
+            "import adapter as CA",
+            "NL = chr(10)",
+            "TEMPLATE = NL.join(['<!doctype html>', '<html lang=\"cs\"><head><title>G</title></head>', '<body>', '<main>', '<h1>Nadpis</h1>', '<p>%s</p>', '</main>', '</body>', '</html>', ''])",
+            "class Rules(CA.Rules):",
+            "    pass",
+            "class Site(CA.Site):",
+            "    rules = Rules()",
+            "    contract = CA.CONTRACT",
+            "    def scripts(self):",
+            "        return ['build/gen.py']",
+            "    def generate(self, overrides=None, scripts=None):",
+            "        overrides = overrides or {}",
+            "        script = overrides.get('build/gen.py') or (self.root / 'build' / 'gen.py').read_text(encoding='utf-8')",
+            "        text = re.search('TEXT = \"([^\"]*)\"', script).group(1)",
+            "        page = overrides.get('www/g.html')",
+            "        if page is None:",
+            "            pp = self.root / 'www' / 'g.html'; page = pp.read_text(encoding='utf-8') if pp.exists() else ''",
+            "        out = TEMPLATE % text",
+            "        m = re.search('<p data-cms-pin=\"\">.*?</p>', page)",
+            "        if m:",
+            "            out = re.sub('<p>.*?</p>', lambda _: m.group(0), out, count=1)",
+            "        return True, '', {'g': out}",
+            ""])
+        tmp = Path(tempfile.mkdtemp(prefix="cms-pin-discard-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        prev = AD.RULES
+        self.addCleanup(AD.install, prev)
+        (tmp / "build").mkdir(); (tmp / "content").mkdir(); (tmp / "www").mkdir()
+        (tmp / "build" / "pin_discard_adapter.py").write_text(ADAPTER, encoding="utf-8")
+        (tmp / "build" / "gen.py").write_text('TEXT = "Puvodni text ze skriptu."' + NL, encoding="utf-8")
+        (tmp / "cms.toml").write_text(NL.join(['[deploy]', 'source = "www"', 'site = "https://www.example.com"',
+                                               'pages = "content/pages.json"', '', '[editor]',
+                                               'adapter = "build/pin_discard_adapter.py"', '']), encoding="utf-8")
+        (tmp / "content" / "pages.json").write_text(json.dumps(
+            {"g": {"kind": "generated", "output": "www/g.html", "source": "build/gen.py"}}), encoding="utf-8")
+        (tmp / ".gitignore").write_text(NL.join([".cms/", "__pycache__/", ""]), encoding="utf-8")
+        ed = A.Editor(tmp, journal_dir=tmp / ".cms" / "journal")
+        ok, err, out = ed.site.generate({}, ["build/gen.py"])
+        (tmp / "www" / "g.html").write_text(out["g"], encoding="utf-8", newline="")
+        for c in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init"]):
+            subprocess.run(["git", *c], cwd=tmp, check=True)
+        head = ed.read_page("g")
+
+        src = ed.read_page("g")
+        block = next(b for b in B.blocks(src) if "Puvodni" in B.block_text(src, b))
+        new_inner = "Rucni prepis od majitele."
+        r = ed._save_pinned("g", src, block, new_inner, None, "tok", "test")
+        r = ed._save_pinned("g", src, block, new_inner, "tok", "tok", "test")
+        self.assertTrue(r.get("pinned"), r)
+
+
+        c = PB.discard(ed, "g")
+
+        d = PB.discard(ed, "g", confirm=c["confirm"])
+        self.assertTrue(d.get("ok"), d)
+        page = ed.read_page("g")
+        self.assertEqual(page, head)
+        self.assertEqual(ed.journal.unpublished_files(), [])
+        self.assertEqual(subprocess.run(["git", "status", "--porcelain"], cwd=tmp, capture_output=True, text=True).stdout.strip(), "")

@@ -1065,6 +1065,9 @@ def _discard_sources(editor, slug, kind, entries, done, seed, head, sources):
     cover_pages = {s for e in covers for f in e["files"] for s in [site.page_slug(f["path"])] if s}
     data = set(site.data_files())
     if kind == "generated" and not any(f["path"] in data for e in covers for f in e["files"]):
+        if _has_pin(root / rel) and AD.PIN.encode("utf-8") not in head:
+            # ruční přepis generátor čte ze stránky: zahodit = generovat ze stránky z poslední publikace
+            texts = dict(texts, **{rel: head.decode("utf-8")})
         writes = _rebuild_scripts(editor, slug, texts, state, cover_pages)
     else:
         own = {} if kind == "generated" else {slug: head.decode("utf-8")}

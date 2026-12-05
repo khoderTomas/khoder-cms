@@ -8,11 +8,11 @@ navzájem, kód nemá cesty webu a v balíčku není jméno konkrétního webu.
 
 ## Stav
 
-Verze 0.1.1 (`CHANGELOG.md`), rozhraní adaptéru 1. Do repa webu se motor převezme a aktualizuje jako
+Verze 0.2.0 (`CHANGELOG.md`), rozhraní adaptéru 1. Do repa webu se motor převezme a aktualizuje jako
 `git subtree` z tagu, postup a co při nové verzi upravit v adaptéru je v `UPGRADING.md`:
 
 ```
-git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.1.1 --squash
+git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.2.0 --squash
 ```
 
 Ukázkový web je v `example/`: šablona
@@ -66,18 +66,37 @@ v literálech skriptu stránky a sdílených souborů generátoru) a bloky oblas
 značka jen ze znaků pro soukromé použití (U+E000, číslice z U+E040–U+E07F, U+E001), výskyt uprostřed
 slova se nepočítá. Zkušební build (`build_site`) ukáže, kam značky dopadly; výstup bez značek se musí
 rovnat stránce, jinak jde stránka do druhého kola jen se svými značkami a pak je neprověřená (bloky
-zamčené). Build webu musí značky z délek textů vynechat (zalamování titulků, šířka štítků).
+jdou jen ručním přepisem, § Úprava se neodmítá). Build webu musí značky z délek textů vynechat (zalamování titulků, šířka štítků).
 
 `apply.Editor` drží poslední sondu (`site_prov`) a výsledek stránky použije, dokud sedí ona a soubory,
 ze kterých má texty (`PageProv.key`); po zápisu sondu dohřeje na pozadí (`warm`, i při startu
 serveru). Uložení (`_save_mapped`) zapíše změněné úseky do literálů nebo hodnot, přestaví dotčené
 stránky (u dat všechny) a zapíše zdroje i stránky jedním záznamem journalu. Hodnota z dat bez tagů
-a entit je prostý text: vložený text se do ní dekóduje z HTML, nové formátování editor odmítne
-a pevné mezery do ní jdou, jen když je měla celá hodnota (`needs_strip`). Zahodit (`publish.discard`)
+a entit je prostý text: vložený text se do ní dekóduje z HTML a pevné mezery do ní jdou, jen když
+je měla celá hodnota (`needs_strip`). Co do zdroje zapsat nejde (nové formátování v prostém textu,
+úsek, který proveniance nenašla, smazaný pevný prvek), uloží editor ručním přepisem. Zahodit (`publish.discard`)
 vrací literály i hodnoty z dat, které úpravy stránky změnily (`_discard_sources`).
 
 Publikace slučuje soubory z journalu přes `git merge-file`; u `.json`, kde po řádcích vyjde konflikt
 (dvě hodnoty na jednom řádku), ještě po cestách (`gitsync.merge`, `jsonsource.merge3`).
+
+## Úprava se neodmítá
+
+O textu rozhoduje majitel webu. Editor textovou úpravu neodmítne kvůli obsahu: pevný prvek (číslo
+z dat, ikona, obrázek) jde smazat i zdvojit, pole SEO, údaje o vás i Další texty jdou vyprázdnit,
+znaky `<` a `>` se uloží jako text. Kontrola webu (`Site.check`) jen varuje: úprava se uloží a toast
+řekne, co kontrola hlásí. Kontrola na webu po deployi ověřuje jen, že stránky z úprav vrací 200,
+text neporovnává.
+
+Text, který bere build z dat nebo ze skriptu a editor ho tam zapsat neumí (zamčená oblast, prvek
+zamčený adaptérem, text, který build skládá), uloží editor **ručním přepisem**: přímo do stránky
+a prvek dostane atribut `data-cms-pin` (`adapter.PIN`). Build webu obsah takového prvku nemění, jinak
+by úpravu přepsal zpět. Poprvé se přepis potvrzuje, protože prvek se tím od zdroje odpojí. Když build
+přepis přesto přepíše, editor nic nezapíše (`code="pin"`): to je úkol pro adaptér webu, ne zákaz.
+
+Odmítne se jen to, co by poškodilo soubory nebo bezpečnost: stránka se mezitím změnila, build spadl
+(`SiteError`), úprava rozbila strukturu stránky, odkaz na `javascript:`, vložený komentář (značky slotů
+buildu), zamčená owner stránka bez odemčení a cizí role.
 
 Bez adaptéru je web čisté ruční HTML bez buildu a generátoru.
 

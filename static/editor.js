@@ -293,7 +293,13 @@
       + '<button class="k-toast__x" type="button" aria-label="Zavřít">' + kic('x') + '</button>';
     $('.k-toast__x', toastEl).onclick = dropToast;
     toastBox.appendChild(toastEl);
-    toastT = setTimeout(dropToast, kind === 'err' ? 7000 : 4200);
+    toastT = setTimeout(dropToast, kind === 'err' || msg.length > 160 ? 9000 : 4200);
+  }
+  // Uloženo i přes hlášení kontroly webu (apply: check jen varuje, úpravu nikdy neodmítne)
+  function warned(msg, w) {
+    if (!w || !w.length) return msg;
+    return msg + ' Kontrola webu hlásí: ' + w[0] + (w.length > 1 ? ' (a ' + plural(w.length - 1, 'další', 'další', 'dalších') + ')' : '')
+      + '. Uložené to je, rozhoduješ ty.';
   }
 
   // Dialog design language (README § 6.9): nativní <dialog class="k-dialog"> přes showModal(),
@@ -659,6 +665,7 @@
         sess('ke-find-r', null);
         var msg = 'Nahrazeno: ' + plural(d.hits, 'výskyt', 'výskyty', 'výskytů') + ' na ' + plural(d.pages.length, 'stránce', 'stránkách', 'stránkách')
           + '. V nepublikovaných úpravách je to jedna úprava.';
+        msg = warned(msg, d.warnings);
         if (MODE === 'list') { reloadWith(msg); return; }
         if (MODE === 'edit' && d.pages.indexOf(SLUG) >= 0) {
           sess('ke-after', JSON.stringify({toast: msg, drawer: 'changes'}));
@@ -1037,17 +1044,15 @@
     if (!seo || seoBusy || openDrawer !== 'seo') return;
     var p = seoPending();
     if (!p.length) { toast('Beze změny, nic jsem nezapsal.', 'info'); return; }
-    var empty = p.filter(function (f) { return f.list ? !f.val.length : !squash(f.val); })[0];
-    if (empty) { toast('Pole „' + empty.label + '“ nesmí být prázdné.', 'err'); return; }
     var page = p.filter(function (f) { return !f.entity; }), ent = p.filter(function (f) { return f.entity; });
-    var res = {files: [], pages: [], body: false};
+    var res = {files: [], pages: [], body: false, warnings: []};
     seoBusy = true;
     seoFoot();
     var stop = function () { seoBusy = false; seoFoot(); };
     var done = function () {
       seoBusy = false;
       if (!res.files.length) { toast('Jako prostý text je to beze změny, nic jsem nezapsal.', 'info'); renderSeo({keep: true}); return; }
-      var msg = 'Uloženo do ' + res.files.join(', ') + (res.pages.length ? ', přestaveno ' + plural(res.pages.length, 'stránka', 'stránky', 'stránek') : '') + '. Na web půjde s Publikovat.';
+      var msg = warned('Uloženo do ' + res.files.join(', ') + (res.pages.length ? ', přestaveno ' + plural(res.pages.length, 'stránka', 'stránky', 'stránek') : '') + '. Na web půjde s Publikovat.', res.warnings);
       if (res.body && !cur) { sess('ke-after', JSON.stringify({toast: msg, drawer: 'seo'})); location.reload(); return; }
       if (res.body) needReload = true;
       toast(msg, 'ok');
@@ -1085,6 +1090,7 @@
         (b.files || []).forEach(function (f) { if (res.files.indexOf(f) < 0) res.files.push(f); });
         (b.pages || []).forEach(function (s) { if (res.pages.indexOf(s) < 0) res.pages.push(s); });
         if (b.body) res.body = true;
+        (b.warnings || []).forEach(function (w) { if (res.warnings.indexOf(w) < 0) res.warnings.push(w); });
         next();
         return;
       }
@@ -1384,6 +1390,7 @@
     if (xt) { text = xt.text; lock = xt.lock; }       // obrázek, pole nebo text v SVG (Další texty)
     else if (t && !(cur && cur.el === t) && !e.target.closest('.ke-ui')) {
       if (t.hasAttribute('data-ke-lock')) { text = t.getAttribute('data-ke-lock'); lock = true; }
+      else if (t.dataset.kePin) text = t.dataset.kePin + (t.dataset.kePin.indexOf('Ruční přepis') === 0 ? '' : ' Uložím ho jako ruční přepis přímo do stránky.');
       else if (t.dataset.keShared) text = sharedText(t, 'je');
       else if (isOwn(t)) text = ownText(t);
     }
@@ -1491,12 +1498,11 @@
   }
 
   /* ── editace bloků ── */
-  var cur = null;          // {el, before, atoms, float, fixed}
+  var cur = null;          // {el, before, float, fixed}
   var needReload = false;
   var orig = {};           // n → innerHTML na serveru (po posledním uložení)
   function blocksAll() { return $$('[data-ke]'); }
   function atomsOf(el) { return $$('[data-ke-atom]', el); }
-  function countAtoms(html) { var t = document.createElement('template'); t.innerHTML = html; return t.content.querySelectorAll('[data-ke-atom]').length; }
   function draftKey(el) { return 'ke-draft:' + SLUG + ':' + el.dataset.ke + ':' + el.dataset.keH; }
   function dropDraft(el) { store(draftKey(el), null); el.classList.remove('ke-draft'); }
   function keepDraft(el) { store(draftKey(el), el.innerHTML); el.classList.add('ke-draft'); }
@@ -1572,7 +1578,7 @@
     atomsOf(el).forEach(function (a) { a.contentEditable = 'false'; });
     el.contentEditable = 'true';
     el.focus();
-    cur = {el: el, before: before, atoms: countAtoms(before), fixed: fixedIn(el)};
+    cur = {el: el, before: before, fixed: fixedIn(el)};
     cur.float = floatFor(el);
     placeFloat(cur);
     var r = e && document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null;
@@ -1591,10 +1597,6 @@
     if (!save || c.el.innerHTML === c.before) {
       c.el.innerHTML = c.before;
       dropDraft(c.el);
-    } else if (atomsOf(c.el).length !== c.atoms) {
-      c.el.innerHTML = c.before;
-      dropDraft(c.el);
-      toast('Ikona, obrázek ani číslo z dat webu se smazat nesmí. Text jsem vrátil do původní podoby.', 'err');
     } else {
       send(c.el, null);
       return;
@@ -1626,6 +1628,7 @@
         el.innerHTML = b.inner;
         orig[el.dataset.ke] = b.inner;
         el.dataset.keH = b.hash;
+        if (b.pinned) el.dataset.kePin = 'Ruční přepis: text je uložený přímo ve stránce, build ho nemění.';
         if (b.inner.indexOf('data-ke-a=') >= 0) xRead();      // obrázek v bloku: nový prvek pro Další texty
         setMeta('ke-page', b.page);
         setCount(b.count);
@@ -1634,7 +1637,7 @@
         else msg = 'Uloženo do ' + (b.files && b.files.length
           ? b.files.join(', ') + ' a do ' + (b.pages && b.pages.length ? plural(1 + b.pages.length, 'stránky', 'stránek', 'stránek') : PATH)
           : PATH + (b.linked ? ', otázka i do FAQ v JSON-LD' : '')) + '.';
-        toast(msg, 'ok');
+        toast(warned(msg, b.warnings), 'ok');
         if (openDrawer === 'changes') renderChanges();
         return maybeReload();
       }
@@ -1643,7 +1646,7 @@
   }
 
   function failSave(el, b) {
-    if (b.code === 'atom' || b.code === 'locked' || b.code === 'role') {
+    if (b.code === 'locked' || b.code === 'role') {
       el.innerHTML = orig[el.dataset.ke];
       dropDraft(el);
       toast((b.error || 'Tohle místo se upravit nedá.') + ' Text jsem vrátil do původní podoby.', 'err');
@@ -1793,7 +1796,7 @@
   /* ── Další texty stránky (B7, prototyp prototype/cms-b7, varianta A) ──
      Texty, které na stránce nejsou blok: alt, title, aria-label, placeholder a text v SVG (prvky
      s data-ke-a z view.edit_view: pořadí, data-ke-an jména textů, data-ke-alock proč je uživatel
-     nezmění, data-ke-apart sdílený soubor menu nebo patičky) a skryté bloky. Panel v zásuvce má
+     nezmění, data-ke-apart sdílený soubor menu nebo patičky, data-ke-apin proč se uloží jako ruční přepis) a skryté bloky. Panel v zásuvce má
      všechno, klik na obrázek, pole formuláře nebo text v SVG otevře popover u prvku. Ukládá
      /api/attrs (apply.save_attrs) prostým textem, sdílený text potvrdí dialog jako blok menu (B6).
      Skryté bloky měří editor v prohlížeči: Ukázat je odkryje na místě (display předků z pravidel
@@ -1831,7 +1834,8 @@
         if (!a) return;
         var v = xnorm(a === XT ? el.textContent : el.getAttribute(a)), key = el.getAttribute('data-ke-a') + '|' + a;
         xItems.push({k: xItems.length, i: +el.getAttribute('data-ke-a'), a: a, el: el, v: v, val: key in prev ? prev[key] : v,
-          lock: el.getAttribute('data-ke-alock') || '', part: el.getAttribute('data-ke-apart') || ''});
+          lock: el.getAttribute('data-ke-alock') || '', part: el.getAttribute('data-ke-apart') || '',
+          pin: el.getAttribute('data-ke-apin') || ''});
       });
     });
     if (xPopEl) {
@@ -2200,8 +2204,8 @@
     });
     setMeta('ke-page', b.page);
     setCount(b.count);
-    toast(b.part ? 'Uloženo do ' + b.files.join(', ') + ', přestaveno ' + plural(b.pages.length, 'stránka', 'stránky', 'stránek') + '. Na web půjde s Publikovat.'
-      : 'Uloženo do ' + b.files.join(', ') + '. Na web půjde s Publikovat.', 'ok');
+    toast(warned(b.part ? 'Uloženo do ' + b.files.join(', ') + ', přestaveno ' + plural(b.pages.length, 'stránka', 'stránky', 'stránek') + '. Na web půjde s Publikovat.'
+      : 'Uloženo do ' + b.files.join(', ') + '. Na web půjde s Publikovat.', b.warnings), 'ok');
     if (xPanelEl()) xPanel({filter: xFilter, focus: xFocus});
   }
   function xConfirmShared(list, b, after) {
@@ -2255,7 +2259,8 @@
     if (lock) return {text: it.lock, lock: true};
     return {lock: false, text: it.a === XT ? 'Klikni a přepiš text v grafu.'
       : 'Klikni a uprav ' + (it.a === 'alt' ? 'popisek obrázku (alt)' : it.a === 'placeholder' ? 'zástupný text pole' : XLAB[it.a].toLowerCase()) + '.'
-        + (it.part ? ' ' + xSharedNote(it.part) + '.' : '')};
+        + (it.part ? ' ' + xSharedNote(it.part) + '.' : '')
+        + (it.pin ? ' ' + it.pin + (it.pin.indexOf('Ruční přepis') === 0 ? '' : ' Uložím ho jako ruční přepis přímo do stránky.') : '')};
   }
   if (MODE === 'edit' && bar) window.addEventListener('mousedown', function (e) {
     var x = xTarget(e.target);
@@ -2566,7 +2571,7 @@
           out.hidden = true;
           if (b.page) setMeta('ke-page', b.page);
           setCount(b.count);
-          toast(b.unchanged ? 'Beze změny, nic jsem nezapsal.' : 'Uloženo. Úprava je mezi nepublikovanými úpravami na stránce Web.', 'ok');
+          toast(b.unchanged ? 'Beze změny, nic jsem nezapsal.' : warned('Uloženo. Úprava je mezi nepublikovanými úpravami na stránce Web.', b.warnings), 'ok');
           return;
         }
         out.hidden = false;

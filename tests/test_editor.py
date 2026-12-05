@@ -549,3 +549,29 @@ class InstallGuideTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SmokeTest(unittest.TestCase):
+    """Kontrola na webu po deployi: stránky z úprav vrací 200, text se neporovnává (o obsahu
+    rozhoduje majitel webu, build ho mohl oprávněně upravit)."""
+
+    def run_smoke(self, codes):
+        steps = []
+        stub = type("S", (), {})()
+        stub.url = "https://www.example.com"
+        stub.fetch = lambda url: (codes.get(url.split("?")[0].rsplit("/", 1)[-1] or "index", 200), "<p>jiný text</p>")
+        stub._step = lambda *a: steps.append(a)
+        entries = [{"slug": "o-dilne", "block": 1, "pages": ["o-dilne"]},
+                   {"slug": None, "kind": "replace", "pages": ["index", "kontakt"]}]
+        P.Publisher._smoke(stub, entries, "abc")
+        return steps
+
+    def test_page_without_new_text_passes(self):
+        steps = self.run_smoke({})
+        self.assertEqual(steps[-1][:2], ("smoke", "done"))
+        self.assertIn("3 stránky vrací 200", steps[-1][2])
+
+    def test_missing_page_fails(self):
+        with self.assertRaises(P.StepFail) as cm:
+            self.run_smoke({"kontakt": 404})
+        self.assertIn("/kontakt vrací 404", str(cm.exception))

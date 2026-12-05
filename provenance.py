@@ -52,8 +52,8 @@ SEP = chr(0)                                   # atom hodnoty z dat v normalizov
 JOIN = chr(1)                                  # mezi literály v rejstříku souboru
 PLAIN_KINDS = ("jsonld", "head", "attr")
 
-LOCK_UNMAPPED = "Tenhle text vzniká ve skriptu skládáním, editor ho ve zdroji nenašel. Upravit přes Clauda."
-LOCK_INJECTED = "Text je sdílený s oblastí, kterou plní build z dat webu. Upravit přes Clauda."
+LOCK_UNMAPPED = "Tenhle text skládá skript nebo build a editor ho ve zdroji nenašel."
+LOCK_INJECTED = "Text je sdílený s oblastí, kterou plní build z dat webu."
 UNVERIFIED = "Zkušební build se značkami dal jinou stránku, než je na disku (značka změnila výstup, nebo stránka neodpovídá zdrojům)."
 
 

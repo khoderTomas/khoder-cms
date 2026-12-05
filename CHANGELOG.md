@@ -4,6 +4,26 @@ Verze se řídí [sémantickým verzováním](https://semver.org/lang/cs/). Do v
 verze (0.x.0) změnit rozhraní adaptéru nebo `cms.toml`. Co pak v adaptéru upravit, píše `UPGRADING.md`.
 Opravná verze (0.x.y) rozhraní nemění.
 
+## 0.2.0 (2026-12-05)
+
+Editor textovou úpravu neodmítá kvůli obsahu, o textu rozhoduje majitel webu. Rozhraní adaptéru 1,
+co v adaptéru upravit, píše `UPGRADING.md`.
+
+- Pevný prvek (číslo z dat, ikona, obrázek) jde v bloku smazat i zdvojit. Smazaný zmizí ze zdroje
+  celý i se značkou, build ho pak nedoplní.
+- Pole SEO, údaje o vás a Další texty (alt, title…) jdou vyprázdnit. Prázdný alt zůstane v panelu Další
+  texty k doplnění. Znaky `<` a `>` v Dalších textech a v Najít a nahradit se uloží jako text.
+- Kontrola webu (`Site.check`) při uložení, nahrazení a zahození jen varuje: úprava se uloží a toast
+  řekne, co kontrola hlásí. Uložení zastaví jen build, který spadl (`SiteError`).
+- Ruční přepis: text, který bere build z dat nebo ze skriptu a editor ho tam zapsat neumí (zamčená
+  oblast, prvek zamčený adaptérem, text, který build skládá, smazaný pevný prvek v textu z dat), se
+  uloží přímo do stránky s atributem `data-cms-pin` (`adapter.PIN`). Poprvé se potvrzuje. Totéž
+  v panelu Další texty (zamčená oblast, generovaná stránka).
+- Kontrola na webu po deployi ověřuje jen, že stránky z úprav vrací 200. Text na webu neporovnává
+  (dřív hlásila chybu i u textu, který build oprávněně doplnil, třeba o číslo z dat).
+- Zamčené zůstává jen to, co chrání soubory a bezpečnost: změněná stránka, build, který spadl,
+  rozbitá struktura stránky, odkaz na `javascript:`, owner stránka bez odemčení a role.
+
 ## 0.1.1 (2026-11-26)
 
 Opravná verze, rozhraní adaptéru 1 beze změny.

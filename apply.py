@@ -1,9 +1,15 @@
 # -*- coding: utf-8 -*-
 """Uložení úpravy jako transakce. Do repa se nezapíše nic, dokud výsledek
-neprojde injektory a verify stejně jako při buildu.
+neprojde injektory stejně jako při buildu.
+
+Editor textovou úpravu nikdy neodmítne kvůli obsahu: co do textu patří, rozhoduje majitel webu.
+Odmítne jen to, co by poškodilo soubory (stránka se mezitím změnila, build spadl, rozbitá struktura
+stránky), odkaz na javascript: a cizí roli. Kontrola webu (adapter.Site.check) jen varuje: úprava se
+uloží a odpověď nese "warnings".
 
   1. nový zdroj v paměti (splice bloku, svázané kopie v JSON-LD)
-  2. build stránky v paměti a kontrola nad kandidátem (adaptér webu: inject, check)
+  2. build stránky v paměti (adaptér webu: inject, SiteError = build spadl) a kontrola webu nad
+     kandidátem jako varování (check)
   3. kontrola efektu: změnilo se jen to, co uživatel napsal; jinak potvrzení
   4. zápis pod build lockem přes journal (atomicky, s bajty „před“)
 
@@ -48,6 +54,7 @@ LD_RE = re.compile(r'(<script type="application/ld\+json">)(.*?)(</script>)', re
 
 
 LOCK_PART_ROLE = "Menu a patičku mění admin: změna se propíše na všechny stránky, i na owner stránky."
+WHY_PIN_ATOM = "Úprava smazala nebo zdvojila pevný prvek (číslo, ikonu) v textu, který build bere z dat nebo ze skriptu."
 LOCK_ENTITY_ROLE = "Údaje o vás a výchozí témata mění admin: změna se propíše na všechny stránky, které je nesou."
 _ARIA_CURRENT = re.compile(r'[ \t\r\n]+aria-current="[^"]*"')    # počítá build (adaptér), v šabloně není
 CRLF, LF = chr(13) + chr(10), chr(10)
@@ -257,7 +264,7 @@ class Editor:
         except AD.SiteError as e:
             raise Fail(str(e), code="verify", status=422)
 
-    def faq_followers(self, cands, fails):
+    def faq_followers(self, cands, warnings):
         """cands = {slug: nový obsah}. Stránky, které převzaly obsah (FAQ) ze změněné
         stránky (adapter.Site.followers), se musí zapsat s ní: publish spouští
         build a ten nesmí změnit soubor mimo journal. Vrací {slug: (teď, nově)}."""
@@ -269,7 +276,7 @@ class Editor:
                 cur = self.read_page(page)
                 cand = self.inject(cur, page, sources={src_slug: text})
                 if cand != cur:
-                    fails += self.check(page, cand)
+                    warnings += self.check(page, cand)
                     out[page] = (cur, cand)
         return out
 
@@ -292,8 +299,6 @@ class Editor:
             raise Fail(why, code="locked", status=403)
         if block is None:
             raise Fail("Stránka se mezitím změnila. Načti ji znovu.", code="stale", status=409)
-        if block.lock:
-            raise Fail(block.lock, code="locked", status=403)
         try:
             new_inner = H.reconstruct(src, block, after_html)
         except H.EditError as e:
@@ -302,6 +307,8 @@ class Editor:
         if new_inner == old_inner:
             return {"ok": True, "unchanged": True}
         token = hashlib.sha1(("%s|%d|%s|%s" % (slug, n, bhash, after_html)).encode("utf-8")).hexdigest()[:16]
+        if block.lock or B.pinned(block.node):
+            return self._save_pinned(slug, src, block, new_inner, confirm, token, block.lock)
         if kind == "generated" or block.region:
             return self._save_mapped(slug, src, block, new_inner, confirm, token, owners)
 
@@ -309,10 +316,8 @@ class Editor:
         cand, linked = link_jsonld(cand, H.norm(block_text(src, block)),
                                    H.plain(block_text(src, block, new_inner)))
         cand = self.inject(cand, slug)
-        fails = self.check(slug, cand)
-        followers = self.faq_followers({slug: cand}, fails)
-        if fails:
-            raise Fail("Úprava by neprošla kontrolou buildu, nic jsem nezapsal.", code="verify", details=fails)
+        warnings = self.check(slug, cand)
+        followers = self.faq_followers({slug: cand}, warnings)
 
         after_blocks = B.blocks(cand)
         target = next((b for b in after_blocks if b.n == block.n), None)
@@ -334,12 +339,11 @@ class Editor:
             files.update({self.page_rel(p): c.encode("utf-8") for p, (_, c) in followers.items()})
             entry = self.journal.write(files, slug=slug, pages=[slug] + sorted(followers), block=block.n,
                                        label="/%s · %s" % (slug, block.node.tag),
-                                       before=H.norm(block_text(src, block))[:300], after=new_text[:300],
-                                       snippet=_snippet(new_text))
+                                       before=H.norm(block_text(src, block))[:300], after=new_text[:300])
         ann = self._annotated(slug, cand)
         ablock = next(b for b in B.blocks(ann) if b.n == block.n)
         return {"ok": True, "entry": entry["id"], "inner": ablock.inner(ann), "hash": target.hash(cand),
-                "page": B.page_hash(cand), "linked": linked, "pages": sorted(followers)}
+                "page": B.page_hash(cand), "linked": linked, "pages": sorted(followers), "warnings": _uniq(warnings)}
 
     def _save_mapped(self, slug, src, block, new_inner, confirm, token, owners=False):
         """Úprava bloku podle proveniance: změněné úseky do literálů skriptu nebo hodnot datových
@@ -349,9 +353,9 @@ class Editor:
         pv = self.provenance(slug)
         bp = pv.blocks.get(block.n) if pv is not None else None
         if bp is None or bp.unmapped:
-            raise Fail(PV.LOCK_UNMAPPED, code="locked", status=403)
+            return self._save_pinned(slug, src, block, new_inner, confirm, token, PV.LOCK_UNMAPPED)
         if bp.injected():
-            raise Fail(PV.LOCK_INJECTED, code="locked", status=403)
+            return self._save_pinned(slug, src, block, new_inner, confirm, token, PV.LOCK_INJECTED)
         cand0 = src[:block.node.se] + new_inner + src[block.node.ie:]
         blocks0 = B.blocks(cand0)
         target0 = next((b for b in blocks0 if b.n == block.n), None)
@@ -359,7 +363,8 @@ class Editor:
             raise Fail("Úprava změnila strukturu stránky, nic jsem nezapsal.", code="structure")
         old_segs, new_segs = PV.segment_raws(src, block), PV.segment_raws(cand0, target0)
         if len(old_segs) != len(new_segs):
-            raise Fail("Úprava změnila strukturu bloku, nic jsem nezapsal.", code="structure")
+            # smazaný nebo zdvojený pevný prvek: úseky se zdrojem už nepárují
+            return self._save_pinned(slug, src, block, new_inner, confirm, token, WHY_PIN_ATOM)
 
         # 1. změněné úseky do hodnot literálů (v jednom literálu odzadu, ať sedí pozice)
         edits = []
@@ -367,7 +372,7 @@ class Editor:
             if o == nw:
                 continue
             if bp.segs[si] is None:
-                raise Fail("Tenhle úsek bloku editor ve zdroji nenašel, změnu nezapíšu.", code="locked", status=403)
+                return self._save_pinned(slug, src, block, new_inner, confirm, token, PV.LOCK_UNMAPPED)
             edits.append((bp.segs[si], o, nw))
         values = {}
         for seg, o, nw in sorted(edits, key=lambda x: -x[0].k):
@@ -377,7 +382,7 @@ class Editor:
             try:
                 values[key] = PV.splice(val, seg, o, nw, PV.needs_strip(pv, seg, o, bp), PV.is_text(seg.file, lit.value))
             except PV.SpliceError as e:
-                raise Fail(str(e), code="locked", status=422)
+                return self._save_pinned(slug, src, block, new_inner, confirm, token, str(e))
         changed = {}
         for fk in sorted({f for f, _ in values}):
             text = s = pv.srcs[fk]
@@ -386,8 +391,8 @@ class Editor:
                     try:
                         s = PV.write(fk, s, pv.lits[fk][li], val)
                     except ValueError as e:
-                        raise Fail("Do zdroje se text nepodařilo zapsat (%s), nic jsem nezapsal." % e,
-                                   code="verify", status=422)
+                        return self._save_pinned(slug, src, block, new_inner, confirm, token,
+                                                 "Do zdroje se text zapsat nedá (%s)." % e)
             if s != text:
                 changed[fk] = s
         if not changed:
@@ -446,13 +451,69 @@ class Editor:
             entry = self.journal.write({rel: text.encode("utf-8") for rel, text in writes.items()},
                                        slug=slug, pages=[slug] + pages, block=block.n,
                                        label="/%s · %s" % (slug, block.node.tag),
-                                       before=H.norm(block_text(src, block))[:300], after=new_text[:300],
-                                       snippet=_snippet(new_text))
+                                       before=H.norm(block_text(src, block))[:300], after=new_text[:300])
         _PART_PLANS.pop(pkey, None)
         ann = self._annotated(slug, cand)
         ablock = next(b for b in B.blocks(ann) if b.n == block.n)
         return {"ok": True, "entry": entry["id"], "inner": ablock.inner(ann), "hash": target.hash(cand),
-                "page": B.page_hash(cand), "linked": 0, "pages": pages, "files": sorted(changed)}
+                "page": B.page_hash(cand), "linked": 0, "pages": pages, "files": sorted(changed),
+                "warnings": plan["warnings"]}
+
+    # ── ruční přepis: blok, jehož text bere build z dat nebo ze skriptu (adapter.PIN) ──
+    def _save_pinned(self, slug, src, block, new_inner, confirm, token, why):
+        """Úprava bloku, kterou editor neumí zapsat do zdroje textu (zamčená oblast, prvek zamčený
+        adaptérem, text, který proveniance ve zdroji nenašla, smazaný pevný prvek v textu z dat):
+        zapíše se přímo do stránky a blok dostane adapter.PIN, ať ho build nepřepíše. Poprvé se
+        potvrzuje (blok se od zdroje odpojí). Build webu musí PIN respektovat; když úpravu přesto
+        přepíše zpět, nic se nezapíše (code="pin": úkol pro adaptér webu, ne zákaz textu)."""
+        node = block.node
+        tag = src[node.s:node.se]
+        first = AD.PIN not in node.attrs
+        if first:
+            end = len(tag) - (2 if tag.endswith("/>") else 1)
+            tag = tag[:end].rstrip() + ' %s=""' % AD.PIN + tag[end:]
+        cand0 = src[:node.s] + tag + new_inner + src[node.ie:]
+        kind = self.kind(slug)
+        rel = self.page_rel(slug)
+        if kind == "generated":
+            ok, err, outputs = self.site.generate({rel: cand0}, [self.script_rel(slug)])
+            if not ok:
+                raise Fail("Build se změněným textem selhal, nic jsem nezapsal.", code="verify",
+                           details=[x for x in err.strip().splitlines() if x.strip()][-6:])
+            if slug not in outputs:
+                raise Fail("Zkušební build stránku nevytvořil, nic jsem nezapsal.", code="verify", status=422)
+            cand = self.inject(outputs[slug], slug)
+        else:
+            cand = self.inject(cand0, slug)
+        after_blocks = B.blocks(cand)
+        target = next((b for b in after_blocks if b.n == block.n), None)
+        if target is None or len(after_blocks) != len(B.blocks(src)):
+            raise Fail("Úprava změnila strukturu stránky, nic jsem nezapsal.", code="structure")
+        if not B.pinned(target.node) or H.norm(target.inner(cand)) != H.norm(new_inner):
+            raise Fail("Build webu tenhle text přepíše zpět (bere ho z dat nebo ze skriptu) a ruční přepis "
+                       "(%s) zatím nerespektuje, takže by se úprava ztratila. Nic jsem nezapsal: tohle musí "
+                       "doplnit adaptér webu, není to zákaz textu." % AD.PIN, code="pin", status=422)
+        warnings = self.check(slug, cand)
+        followers = self.faq_followers({slug: cand}, warnings)
+        if first and confirm != token:
+            return {"confirm": token, "message": "Uložit jako ruční přepis?",
+                    "details": [why or "Text bere build z dat webu nebo ze skriptu.",
+                                "Uložím ho přímo do stránky. Blok se tím od zdroje odpojí: další změny dat "
+                                "nebo skriptu se na něj už nepropíšou."]}
+        with write_lock(self.root):
+            if self.read_page(slug) != src or self._stale_followers(followers):
+                raise Fail("Stránka se mezitím změnila. Načti ji znovu.", code="stale", status=409)
+            new_text = H.norm(block_text(cand, target))
+            files = {rel: cand.encode("utf-8")}
+            files.update({self.page_rel(p): c.encode("utf-8") for p, (_, c) in followers.items()})
+            entry = self.journal.write(files, slug=slug, pages=[slug] + sorted(followers), block=block.n,
+                                       label="/%s · %s (ruční přepis)" % (slug, node.tag),
+                                       before=H.norm(block_text(src, block))[:300], after=new_text[:300])
+        ann = self._annotated(slug, cand)
+        ablock = next(b for b in B.blocks(ann) if b.n == block.n)
+        return {"ok": True, "entry": entry["id"], "inner": ablock.inner(ann), "hash": target.hash(cand),
+                "page": B.page_hash(cand), "linked": 0, "pages": sorted(followers), "pinned": True,
+                "warnings": _uniq(warnings)}
 
     # ── sdílený blok menu a patičky (Block.part, ADR 0003 dodatek) ──
     def _save_part(self, slug, src, block, after_html, confirm, owners):
@@ -509,13 +570,13 @@ class Editor:
                 raise Fail("Stránky nebo %s se mezitím změnily. Načti stránku znovu." % rel, code="stale", status=409)
             entry = self.journal.write({k: v.encode("utf-8") for k, v in plan["writes"].items()}, slug=None,
                                        kind="replace", pages=pages, block=None, part=rel,
-                                       label="Sdílený text · %s" % rel, before=before[:300], after=after[:300],
-                                       snippet=_snippet(after))
+                                       label="Sdílený text · %s" % rel, before=before[:300], after=after[:300])
         _PART_PLANS.pop(key, None)
         ann = self._annotated(slug, cand)
         ablock = next(b for b in B.blocks(ann) if b.n == block.n)
         return {"ok": True, "entry": entry["id"], "inner": ablock.inner(ann), "hash": target.hash(cand),
-                "page": B.page_hash(cand), "linked": 0, "pages": pages, "files": [rel], "part": rel}
+                "page": B.page_hash(cand), "linked": 0, "pages": pages, "files": [rel], "part": rel,
+                "warnings": plan["warnings"]}
 
     def _fresh(self, state):
         return all(_sha_file(self.root, p) == h for p, h in state.items())
@@ -536,7 +597,8 @@ class Editor:
         root = B.parse(s)
         part_lock = None if actor()["role"] == "admin" else LOCK_PART_ROLE
         marks = C.attr_marks(C.attr_nodes(s, self.kind(slug), self.lock_reason(slug, stale=True), part_lock, root))
-        return B.annotate(s, B.blocks(s, root), None, marks)
+        bl, _ = C.blocks(s, root=root)                  # i blok ručního přepisu má pevné prvky označené
+        return B.annotate(s, bl, None, marks)
 
     def _part_plan(self, texts, own=None, reach=None, scripts=None):
         """Stránky sdílených souborů texts ({cesta v repu: nový obsah}) přestavěné s novým obsahem:
@@ -553,7 +615,7 @@ class Editor:
             reach = set().union(*(site.partial_pages(rel) for rel in texts))
         reached = sorted(set(reach) | set(own))
         state = {rel: _sha_file(self.root, rel) for rel in texts}
-        fails, built = [], {}
+        warnings, built = [], {}
         gen = set(site.generator_files())
         with site.overlay({rel: t for rel, t in texts.items() if rel not in gen}):
             for p in reached:
@@ -564,10 +626,14 @@ class Editor:
                 cur = self.read_page(p)
                 cand = self.inject(own.get(p, cur), p)
                 if cand != cur:
-                    fails += self.check(p, cand)
+                    warnings += self.check(p, cand)
                     built[p] = cand
             if any(reg[p]["kind"] == "generated" for p in reached):
-                ok, err, outputs = site.generate(texts, scripts)
+                # vlastní změna generované stránky (ruční přepis v Dalších textech) jde generátoru jako stránka
+                pages_own = {self.page_rel(p): t for p, t in own.items() if reg[p]["kind"] == "generated"}
+                if pages_own and scripts is not None:
+                    scripts = sorted(set(scripts) | {reg[p]["source"] for p in own if reg[p]["kind"] == "generated"})
+                ok, err, outputs = site.generate(dict(texts, **pages_own), scripts)
                 if not ok:
                     raise Fail("Build se změněným textem selhal, nic jsem nezapsal.", code="verify",
                                details=[x for x in err.strip().splitlines() if x.strip()][-6:])
@@ -582,22 +648,21 @@ class Editor:
                         foreign.append(p)
                         continue
                     state[prel] = _sha_file(self.root, prel)
-                    fails += self.check(p, cand)
+                    warnings += self.check(p, cand)
                     built[p] = cand
                 if foreign:
                     raise Fail("Zkušební build mění i stránky, kterých se změna netýká (%s). %s/ neodpovídá "
                                "zdrojům: spusť %s a zkontroluj git diff."
                                % (", ".join("/" + p for p in foreign[:6]), site.source, site.build_hint()),
                                code="drift", status=409)
-            followers = self.faq_followers(built, fails)
-        if fails:
-            raise Fail("Úprava by neprošla kontrolou buildu, nic jsem nezapsal.", code="verify", details=fails)
+            followers = self.faq_followers(built, warnings)
         writes = dict(texts)
         writes.update({self.page_rel(p): c for p, c in built.items()})
         for p, (_, c) in followers.items():
             writes[self.page_rel(p)] = c
             state[self.page_rel(p)] = _sha_file(self.root, self.page_rel(p))
-        return {"writes": writes, "pages": sorted(set(built) | set(followers)), "state": state}
+        return {"writes": writes, "pages": sorted(set(built) | set(followers)), "state": state,
+                "warnings": _uniq(warnings)}
 
     # ── texty mimo bloky: atributy a text v SVG (panel Další texty, B7) ──
     def attr_nodes(self, slug, src, root=None):
@@ -610,7 +675,8 @@ class Editor:
         old = hodnota, kterou editor ukázal (jinak 409). Vlastní texty stránky se zapíšou do ní,
         sdílené (menu, patička) do šablony a přestaví se všechny její stránky; to uživatel potvrdí
         (první volání vrací souhrn s tokenem), owner stránky zaškrtnutím (owners). Ukládá se prostý
-        text, rovné uvozovky jako „…“."""
+        text, rovné uvozovky jako „…“. Text, který bere build z dat nebo generátor (zamčená oblast,
+        generovaná stránka), se uloží jako ruční přepis: prvek dostane adapter.PIN (jako _save_pinned)."""
         src = self.read_page(slug)
         root = B.parse(src)
         nodes = self.attr_nodes(slug, src, root)
@@ -629,17 +695,15 @@ class Editor:
             if x.lock:
                 raise Fail(x.lock, code="role" if x.lock == LOCK_PART_ROLE else "locked", status=403)
             new = _plain(c["new"])
-            if not C.has_word(new):
-                raise Fail("%s: text bez slova uložit nejde (prázdný popisek obrázku nastaví Claude Code ve zdroji)."
-                           % C.ATTR_LABELS[a], code="empty", status=422)
-            if "<" in new or ">" in new:
-                raise Fail("Další texty se ukládají prostým textem, bez znaků < a >.", code="markup", status=422)
             if new != old:
-                rows.append({"i": i, "a": a, "x": x, "span": span, "old": old, "new": new})
+                rows.append({"i": i, "a": a, "x": x, "span": span, "old": old, "new": new, "pin": x.pin})
         if not rows:
             return {"ok": True, "unchanged": True}
         local = [r for r in rows if not r["x"].part]
-        cand0 = _splice_attrs(src, [(r["span"], _attr_enc(r["a"], r["new"])) for r in local])
+        pins = [r for r in local if r["pin"]]
+        first = {id(r["x"].node): r["x"].node for r in pins if not B.pinned(r["x"].node)}
+        cand0 = _splice_attrs(src, [(r["span"], _attr_enc(r["a"], r["new"])) for r in local]
+                              + [((p, p), ' %s=""' % AD.PIN) for p in map(_tag_end, first.values())])
         texts = {rel: self._attr_template(rel, nodes, [r for r in rows if r["x"].part == rel])
                  for rel in sorted({r["x"].part for r in rows if r["x"].part})}
         token = hashlib.sha1(json.dumps(["attrs", slug, [(r["i"], r["a"], r["new"]) for r in rows]],
@@ -648,12 +712,25 @@ class Editor:
             return self._save_attrs_part(slug, src, nodes, rows, cand0 if local else None, texts, token, confirm, owners)
 
         rel = self.page_rel(slug)
-        cand = self.inject(cand0, slug)
-        fails = self.check(slug, cand)
-        followers = self.faq_followers({slug: cand}, fails)
-        if fails:
-            raise Fail("Úprava by neprošla kontrolou buildu, nic jsem nezapsal.", code="verify", details=fails)
+        if pins and self.kind(slug) == "generated":
+            ok, err, outputs = self.site.generate({rel: cand0}, [self.script_rel(slug)])
+            if not ok or slug not in outputs:
+                raise Fail("Build se změněným textem selhal, nic jsem nezapsal.", code="verify",
+                           details=[x for x in (err or "").strip().splitlines() if x.strip()][-6:])
+            cand = self.inject(outputs[slug], slug)
+        else:
+            cand = self.inject(cand0, slug)
+        warnings = self.check(slug, cand)
+        followers = self.faq_followers({slug: cand}, warnings)
         notes = _attr_effect(cand, nodes, rows)
+        if any(r["got"] != r["new"] for r in pins):
+            raise Fail("Build webu tenhle text přepíše zpět (bere ho z dat nebo generátor) a ruční přepis "
+                       "(%s) zatím nerespektuje, takže by se úprava ztratila. Nic jsem nezapsal: tohle musí "
+                       "doplnit adaptér webu, není to zákaz textu." % AD.PIN, code="pin", status=422)
+        if first and confirm != token:
+            return {"confirm": token, "message": "Uložit jako ruční přepis?",
+                    "details": [pins[0]["pin"], "Uložím ho přímo do stránky. Prvek se tím od zdroje odpojí: "
+                                "další změny dat nebo generátoru se na něj už nepropíšou."]}
         if notes and confirm != token:
             return {"confirm": token, "message": "Po buildu vypadá text jinak, než jsi napsal.", "details": notes}
         with write_lock(self.root):
@@ -663,8 +740,8 @@ class Editor:
             files.update({self.page_rel(p): c.encode("utf-8") for p, (_, c) in followers.items()})
             entry = self.journal.write(files, slug=slug, pages=[slug] + sorted(followers), block="attrs",
                                        label="/%s · další texty" % slug, before=_attr_sum(rows, "old"),
-                                       after=_attr_sum(rows, "new"), snippet=_snippet(rows[-1]["new"]))
-        return _attr_result(entry, src, cand, rows, files=[rel], pages=sorted(followers))
+                                       after=_attr_sum(rows, "new"))
+        return _attr_result(entry, src, cand, rows, files=[rel], pages=sorted(followers), warnings=_uniq(warnings))
 
     def _attr_template(self, rel, nodes, rows):
         """Šablona rel se změnami sdílených textů rows (prvky šablony v pořadí odpovídají prvkům
@@ -696,6 +773,10 @@ class Editor:
         if cand is None:
             raise Fail("Úprava se po buildu na stránce neprojevila, nic jsem nezapsal.", code="verify", status=422)
         notes = _attr_effect(cand, nodes, rows)
+        if any(r["got"] != r["new"] for r in rows if r["pin"]):
+            raise Fail("Build webu tenhle text přepíše zpět (bere ho z dat nebo generátor) a ruční přepis "
+                       "(%s) zatím nerespektuje, takže by se úprava ztratila. Nic jsem nezapsal: tohle musí "
+                       "doplnit adaptér webu, není to zákaz textu." % AD.PIN, code="pin", status=422)
         reg = self.registry()
         pages = plan["pages"]
         own = [p for p in pages if reg[p]["kind"] == "owner"]
@@ -708,7 +789,6 @@ class Editor:
         if own and not owners:
             raise Fail("Změna mění i owner stránky (%s), potvrď je v dialogu." % ", ".join("/" + p for p in own),
                        code="owners", status=403)
-        shared = [r for r in rows if r["x"].part]
         with write_lock(self.root):
             if self.read_page(slug) != src or not self._fresh(plan["state"]):
                 _PART_PLANS.pop(key, None)
@@ -716,10 +796,10 @@ class Editor:
             entry = self.journal.write({k: v.encode("utf-8") for k, v in plan["writes"].items()}, slug=None,
                                        kind="replace", pages=pages, block=None, part=parts,
                                        label="Další texty · %s" % parts, before=_attr_sum(rows, "old"),
-                                       after=_attr_sum(rows, "new"), snippet=_snippet(shared[-1]["new"]))
+                                       after=_attr_sum(rows, "new"))
         _PART_PLANS.pop(key, None)
         files = sorted(texts) + ([self.page_rel(slug)] if cand0 is not None else [])
-        return _attr_result(entry, src, cand, rows, files=files, pages=pages, part=parts)
+        return _attr_result(entry, src, cand, rows, files=files, pages=pages, part=parts, warnings=plan["warnings"])
 
     # ── celý zdroj (pokročilé) ──
     def save_source(self, slug, content, base):
@@ -735,18 +815,17 @@ class Editor:
         if content == src:
             return {"ok": True, "unchanged": True}
         cand = self.inject(content, slug)
-        fails = self.check(slug, cand)
-        followers = self.faq_followers({slug: cand}, fails)
-        if fails:
-            raise Fail("Úprava by neprošla kontrolou buildu, nic jsem nezapsal.", code="verify", details=fails)
+        warnings = self.check(slug, cand)
+        followers = self.faq_followers({slug: cand}, warnings)
         with write_lock(self.root):
             if self.read_page(slug) != src or self._stale_followers(followers):
                 raise Fail("Soubor se mezitím změnil. Načti ho znovu.", code="stale", status=409)
             files = {self.page_rel(slug): cand.encode("utf-8")}
             files.update({self.page_rel(p): c.encode("utf-8") for p, (_, c) in followers.items()})
             entry = self.journal.write(files, slug=slug, pages=[slug] + sorted(followers),
-                                       label="/%s · celý zdroj" % slug, before="", after="", snippet="")
-        return {"ok": True, "entry": entry["id"], "page": B.page_hash(cand), "pages": sorted(followers)}
+                                       label="/%s · celý zdroj" % slug, before="", after="")
+        return {"ok": True, "entry": entry["id"], "page": B.page_hash(cand), "pages": sorted(followers),
+                "warnings": _uniq(warnings)}
 
     # ── SEO panel: hlavička, texty JSON-LD, FAQ v JSON-LD (seo.py), údaje o vás (Rules.entity) ──
     def seo_prov(self, slug, src=None):
@@ -811,8 +890,6 @@ class Editor:
                 raise Fail("Pole „%s“ se mezitím změnilo. Panel SEO načtu znovu." % S.label(fid, src),
                            code="stale", status=409)
             v = S.clean_list(c["new"]) if isinstance(old, list) else S.clean(c["new"])
-            if not v:
-                raise Fail("Pole „%s“ nesmí být prázdné." % S.label(fid, src), code="empty", status=422)
             if v != old:
                 new[fid] = v
         if not new:
@@ -825,16 +902,15 @@ class Editor:
         rel = self.page_rel(slug)
         if sp is None:
             cand = self.inject(expected, slug)
-            fails = self.check(slug, cand)
-            followers = self.faq_followers({slug: cand}, fails)
-            if fails:
-                raise Fail("Úprava by neprošla kontrolou buildu, nic jsem nezapsal.", code="verify", details=fails)
+            warnings = self.check(slug, cand)
+            followers = self.faq_followers({slug: cand}, warnings)
             writes, text, pages, body = {rel: cand}, None, sorted(followers), False
+            warnings = _uniq(warnings)
             writes.update({self.page_rel(p): c for p, (_, c) in followers.items()})
             notes = _seo_effect(cand, new)
         else:
             text = PV.read(self.root, sp.script)
-            writes, pages, notes, body, followers = self._seo_generated(slug, src, sp, text, new, expected)
+            writes, pages, notes, body, followers, warnings = self._seo_generated(slug, src, sp, text, new, expected)
         if notes and confirm != token:
             return {"confirm": token, "message": "Úprava změní víc než pole SEO.", "details": notes}
 
@@ -845,11 +921,10 @@ class Editor:
             entry = self.journal.write({k: v.encode("utf-8") for k, v in writes.items()}, slug=slug,
                                        pages=[slug] + pages, block="seo", label="/%s · SEO" % slug,
                                        before=_seo_sum(src, {k: (lv[k] if k in lv else cur[k]) for k in new}),
-                                       after=_seo_sum(src, new),
-                                       snippet=_snippet(_seo_text(next(iter(new.values())))))
+                                       after=_seo_sum(src, new))
         cand = writes[rel]
         return {"ok": True, "entry": entry["id"], "page": B.page_hash(cand), "body": body, "pages": pages,
-                "files": [sp.script if sp else rel], "title": S.values(cand).get("title")}
+                "files": [sp.script if sp else rel], "title": S.values(cand).get("title"), "warnings": warnings}
 
     def _seo_generated(self, slug, src, sp, text, new, expected):
         """Pole do literálů skriptu stránky (text = skript; seznam JSON-LD jako celý seznam ve skriptu),
@@ -885,17 +960,15 @@ class Editor:
         if not ok:
             raise Fail("Build se změněným textem selhal, nic jsem nezapsal.", code="verify",
                        details=[x for x in err.strip().splitlines() if x.strip()][-6:])
-        writes, fails, built = {fk: s}, [], {}
+        writes, warnings, built = {fk: s}, [], {}
         for page in sorted(outputs):
             cand = self.inject(outputs[page], page)
             if cand == self.read_page(page):
                 continue
-            fails += self.check(page, cand)
+            warnings += self.check(page, cand)
             writes[self.page_rel(page)] = built[page] = cand
-        followers = self.faq_followers(built, fails)
+        followers = self.faq_followers(built, warnings)
         writes.update({self.page_rel(p): c for p, (_, c) in followers.items()})
-        if fails:
-            raise Fail("Úprava by neprošla kontrolou buildu, nic jsem nezapsal.", code="verify", details=fails)
         cand = writes.get(self.page_rel(slug))
         if cand is None:
             raise Fail("Úprava se po buildu na stránce neprojevila, nic jsem nezapsal.", code="verify", status=422)
@@ -914,7 +987,7 @@ class Editor:
             notes.append("Text je sdílený: propíše se i na %s (%s)"
                          % (_plural(len(pages), "další stránku", "další stránky", "dalších stránek"),
                             ", ".join("/" + p for p in pages[:8]) + (" …" if len(pages) > 8 else "")))
-        return writes, pages, notes, body, followers
+        return writes, pages, notes, body, followers, _uniq(warnings)
 
     # ── údaje o vás: sdílený objekt JSON-LD v datech webu (adapter.Rules.entity) ──
     def entity_pages(self):
@@ -960,8 +1033,6 @@ class Editor:
             msg = str(e)
             if msg.startswith("stale:"):
                 raise Fail("Pole „%s“ se mezitím změnilo. Panel SEO načtu znovu." % msg[6:], code="stale", status=409)
-            if msg.startswith("empty:"):
-                raise Fail("Pole „%s“ nesmí být prázdné." % msg[6:], code="empty", status=422)
             raise Fail(msg, status=422)
         if not shared and not local:
             return {"ok": True, "unchanged": True}
@@ -994,18 +1065,16 @@ class Editor:
                 _PART_PLANS.pop(key, None)
                 raise Fail("Stránky nebo %s se mezitím změnily. Panel SEO načtu znovu." % rel, code="stale", status=409)
             writes = {k: v.encode("utf-8") for k, v in plan["writes"].items()}
-            snippet = _snippet(_seo_text(summary[-1]["new"]))
             if shared:
                 entry = self.journal.write(writes, slug=None, kind="replace", pages=pages, block=None, part=rel,
-                                           label="Údaje o vás · %s" % rel, before=before, after=after, snippet=snippet)
+                                           label="Údaje o vás · %s" % rel, before=before, after=after)
             else:
                 entry = self.journal.write(writes, slug=slug, pages=[slug] + [p for p in pages if p != slug],
-                                           block="seo", label="/%s · SEO" % slug, before=before, after=after,
-                                           snippet=snippet)
+                                           block="seo", label="/%s · SEO" % slug, before=before, after=after)
         _PART_PLANS.pop(key, None)
         cand = plan["writes"].get(self.page_rel(slug), src)
         return {"ok": True, "entry": entry["id"], "page": B.page_hash(cand), "pages": pages, "files": [rel],
-                "shared": bool(shared), "part": rel if shared else None}
+                "shared": bool(shared), "part": rel if shared else None, "warnings": plan["warnings"]}
 
     def undo(self, eid):
         with write_lock(self.root):
@@ -1058,14 +1127,13 @@ def _sha_file(root, rel):
         return None
 
 
+def _uniq(items):
+    """Varování kontroly webu bez opakování, v pořadí (stejné pravidlo na víc stránkách)."""
+    return list(dict.fromkeys(items))
+
+
 def _plural(n, one, few, many):
     return "%d %s" % (n, one if n == 1 else few if 2 <= n <= 4 else many)
-
-
-def _snippet(text):
-    """Kus nového textu pro kontrolu na produkci: nejdelší slova, ne celé věty."""
-    words = text.split()
-    return " ".join(words[:6]) if len(words) >= 3 else text
 
 
 # ── texty mimo bloky (save_attrs) ──
@@ -1100,9 +1168,15 @@ def _plain(s):
 
 
 def _attr_enc(a, v):
-    """Hodnota do zdroje: & jako entita, v atributu i uvozovka."""
-    v = v.replace("&", "&amp;")
+    """Hodnota do zdroje: &, < a > jako entity, v atributu i uvozovka."""
+    v = v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     return v if a == C.ATTR_TEXT else v.replace('"', "&quot;")
+
+
+def _tag_end(node):
+    """Pozice, kam do začátečního tagu prvku patří nový atribut (před > nebo />)."""
+    p = node.se - 1
+    return p - 1 if p > node.s and node.raw_tag.endswith("/>") else p
 
 
 def _splice_attrs(s, edits):

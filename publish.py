@@ -289,9 +289,12 @@ class Publisher:
     # ── sloučení s main ──
     def _merge(self, entries, files, base, target):
         """Zdroje z journalu sloučené s T: ({cesta: bajty}, [konflikty]). Generované stránky a sitemap
-        se neslučují (vzniknou buildem). Ve zdrojích je obsah checkoutu tak, jak by ho uložil git."""
+        se neslučují (vzniknou buildem), kromě generované stránky s ručním přepisem (adapter.PIN): ta
+        je zdrojem přepisu a generátor ji při buildu čte. Ve zdrojích je obsah checkoutu tak, jak by ho
+        uložil git."""
         reg_b, reg_t = self._registry(base), self._registry(target)
-        derived = {self.site.sitemap_rel} | {v["output"] for v in reg_b.values() if v.get("kind") == "generated"}
+        derived = {self.site.sitemap_rel} | {v["output"] for v in reg_b.values() if v.get("kind") == "generated"
+                                             and not _has_pin(self.root / v["output"])}
         conflicts = []
         for p in files:
             slug = self.site.page_slug(p)
@@ -576,6 +579,14 @@ class Publisher:
         if bad:
             raise StepFail("Nasazeno (verze %s), ale stránka na webu neodpovídá: %s" % (version, "; ".join(bad)))
         self._step("smoke", "done", "%s vrací 200" % plural(len(slugs), "stránka", "stránky", "stránek"))
+
+
+def _has_pin(path):
+    """Nese stránka v checkoutu ruční přepis (adapter.PIN)?"""
+    try:
+        return AD.PIN in path.read_text(encoding="utf-8")
+    except OSError:
+        return False
 
 
 # ── Změny proti HEAD ──

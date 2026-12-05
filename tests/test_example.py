@@ -69,7 +69,7 @@ class BuildTest(unittest.TestCase):
         r = run(self.tmp, "build/build.py")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("build: 6 stránek, 0 souborů aktualizováno", r.stdout)
-        self.assertIn("verify: 6 stránek | 0 chyb", r.stdout)
+        self.assertIn("verify: 6 stránek | 0 hlášení", r.stdout)
         self.assertEqual(snapshot(self.tmp), before)
 
     def test_sitemap_is_current_and_skips_noindex(self):

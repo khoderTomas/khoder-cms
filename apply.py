@@ -629,7 +629,11 @@ class Editor:
                     warnings += self.check(p, cand)
                     built[p] = cand
             if any(reg[p]["kind"] == "generated" for p in reached):
-                ok, err, outputs = site.generate(texts, scripts)
+                # vlastní změna generované stránky (ruční přepis v Dalších textech) jde generátoru jako stránka
+                pages_own = {self.page_rel(p): t for p, t in own.items() if reg[p]["kind"] == "generated"}
+                if pages_own and scripts is not None:
+                    scripts = sorted(set(scripts) | {reg[p]["source"] for p in own if reg[p]["kind"] == "generated"})
+                ok, err, outputs = site.generate(dict(texts, **pages_own), scripts)
                 if not ok:
                     raise Fail("Build se změněným textem selhal, nic jsem nezapsal.", code="verify",
                                details=[x for x in err.strip().splitlines() if x.strip()][-6:])
@@ -769,6 +773,10 @@ class Editor:
         if cand is None:
             raise Fail("Úprava se po buildu na stránce neprojevila, nic jsem nezapsal.", code="verify", status=422)
         notes = _attr_effect(cand, nodes, rows)
+        if any(r["got"] != r["new"] for r in rows if r["pin"]):
+            raise Fail("Build webu tenhle text přepíše zpět (bere ho z dat nebo generátor) a ruční přepis "
+                       "(%s) zatím nerespektuje, takže by se úprava ztratila. Nic jsem nezapsal: tohle musí "
+                       "doplnit adaptér webu, není to zákaz textu." % AD.PIN, code="pin", status=422)
         reg = self.registry()
         pages = plan["pages"]
         own = [p for p in pages if reg[p]["kind"] == "owner"]

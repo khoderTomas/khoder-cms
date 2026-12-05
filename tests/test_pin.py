@@ -200,3 +200,15 @@ class PinTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PublishPinTest(unittest.TestCase):
+    def test_generated_page_with_pin_is_merged_as_source(self):
+        import publish as PB
+        tmp = Path(tempfile.mkdtemp(prefix="cms-pinpub-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / "a.html").write_text('<p %s="">x</p>' % AD.PIN, encoding="utf-8")
+        (tmp / "b.html").write_text("<p>x</p>", encoding="utf-8")
+        self.assertTrue(PB._has_pin(tmp / "a.html"))
+        self.assertFalse(PB._has_pin(tmp / "b.html"))
+        self.assertFalse(PB._has_pin(tmp / "chybi.html"))

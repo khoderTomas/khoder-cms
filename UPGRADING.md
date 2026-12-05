@@ -58,7 +58,10 @@ pro plnou funkci ale upravte dvě věci:
    nezapíše a řekne proč (`code="pin"`). Ověřte uložením textu v zamčené oblasti v editoru.
 
 Kontrola na webu po Publikovat porovnává jen stav 200 stránek z úprav, text ne. Kdo pouští vlastní
-verify při publikaci (`[publish] build`), rozhodne sám, jestli ho obsahová pravidla mají zastavit.
+verify při publikaci (`[publish] build`), ať ho obsahová pravidla nezastaví (jinak jedna uložená úprava
+zablokuje Publikovat všech ostatních): selhat má jen build, který spadl, a stránka, která neodpovídá
+datům. Vzor je `example/build/build.py`. Generovaná stránka s ručním přepisem se při publikaci slučuje
+jako zdroj, generátor ji ve worktree čte z disku.
 
 ## 0.1.1
 

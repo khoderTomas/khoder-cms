@@ -20,7 +20,9 @@ from pathlib import Path
 
 CMS = Path(__file__).resolve().parents[1]
 # tenhle test nese vzory, které hledá, sám se neprohledává
+# .claude/ v kořeni je místní stav Claude Code (worktree, nastavení), ne balíček; example/.claude/ ano
 FILES = [p for p in CMS.rglob("*") if p.is_file() and not {"__pycache__", ".git"} & set(p.relative_to(CMS).parts)
+         and p.relative_to(CMS).parts[0] != ".claude"
          and p.suffix != ".pyc" and p != Path(__file__).resolve() and p.relative_to(CMS).as_posix() != "LICENSE"]
 CODE = [p for p in FILES if (p.suffix in (".py", ".js", ".css") or p.parent.name == "bin")
         and p.relative_to(CMS).parts[0] != "example"]

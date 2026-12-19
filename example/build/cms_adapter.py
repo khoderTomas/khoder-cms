@@ -9,7 +9,9 @@ Rules  údaje z content/site.json v textu (data-site) jako pevné prvky, které 
        typografie a og:title bez názvu webu.
 Site   build stránky v paměti a kontrola (build/web.py, stejné kroky jako build/build.py),
        sdílené části a stránky, které je nesou, overlay pro zkušební sestavení s neuloženou
-       šablonou nebo content/site.json a stránky, kterým změna údajů o firmě změní výstup.
+       šablonou, content/site.json nebo daty kolekce a stránky, kterým změna údajů o firmě změní výstup.
+       Generátor build/kusy.py (kolekce Hotové kusy, cms.toml [collections.kusy]): zkušební build
+       v paměti, texty kusů z content/kusy.json jde na stránce kusu upravit klikem.
 """
 import contextlib
 import re
@@ -20,6 +22,7 @@ from pathlib import Path
 import adapter as CA
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import kusy as K  # noqa: E402
 import web as W  # noqa: E402
 
 WHY_ATOM = "Údaj z content/site.json: build ho vkládá na všechny stránky, mění ho Claude Code v datech webu."
@@ -103,7 +106,7 @@ class Site(CA.Site):
 
     @contextlib.contextmanager
     def overlay(self, files):
-        allowed = set(self.partial_files()) | {W.SITE_FILE}
+        allowed = set(self.partial_files()) | {W.SITE_FILE, K.DATA}
         bad = sorted(set(files or {}) - allowed)
         if bad:
             raise ValueError("overlay: %s není šablona ani %s" % (", ".join(bad), W.SITE_FILE))
@@ -113,6 +116,26 @@ class Site(CA.Site):
             yield
         finally:
             self._local.files = prev
+
+    # ── generátor kolekce Hotové kusy (build/kusy.py) ──
+    def scripts(self):
+        return [K.SCRIPT]
+
+    def generate(self, overrides=None, scripts=None):
+        """Stránky kolekce v paměti (generátor nic nezapisuje) s daty a manifestem z overrides."""
+        if scripts is not None and K.SCRIPT not in scripts:
+            return True, "", {}
+        try:
+            return True, "", K.pages(W.Data(self.root, overrides))
+        except (W.BuildError, OSError, ValueError, KeyError) as e:
+            return False, str(e), {}
+
+    def page_sources(self, slug):
+        # texty kusu jsou v datech kolekce: klik do textu na stránce kusu je zapíše do content/kusy.json
+        return super().page_sources(slug) + [K.DATA]
+
+    def data_files(self):
+        return [K.DATA]
 
     # ── údaje o firmě (content/site.json) ──
     def entity_text(self, data):

@@ -6,8 +6,9 @@ postavený z ukázky.
 ## O webu
 
 Ukázkový web smyšleného truhlářství: úvod, Co vyrábíme (s FAQ), O dílně, Kontakt, Ochrana osobních
-údajů a 404. Ruční HTML česky, údaje firmy v `content/site.json`. Tady popište svůj web: komu je
-určený, jakým tónem píše a co se na něm mění nejčastěji.
+údajů, 404 a Hotové kusy (výpis a stránka každého kusu z kolekce v `content/kusy.json`). Ruční HTML
+česky, údaje firmy v `content/site.json`. Tady popište svůj web: komu je určený, jakým tónem píše a co
+se na něm mění nejčastěji.
 
 ## Jak web funguje
 
@@ -22,9 +23,11 @@ www/                   stránky (zdroj i výstup buildu), obrázky, styly; nasaz
 content/pages.json     manifest stránek: každé HTML ve www/ v něm musí být
 content/site.json      údaje firmy (business) a jejich přepisy po stránkách (pages)
 content/partials/      hlavička a patička, společné pro všechny stránky
+content/kusy.json      kolekce Hotové kusy: kusy s poli, fotkami a stavem (spravuje je panel editoru)
 build/web.py           kroky buildu a kontroly (jediné místo, editor je pouští při každém uložení)
 build/build.py         build a kontrola celého webu
 build/sitemap.py       www/sitemap.xml ze stránek bez noindex
+build/kusy.py          generátor stránek kolekce: www/hotove-kusy.html a www/kusy/<id>.html
 build/cms_adapter.py   adaptér: co editor o tomhle webu potřebuje vědět
 cms/                   motor Khoder CMS (needitovat, nová verze přes git subtree pull, cms/UPGRADING.md)
 ```
@@ -86,6 +89,10 @@ python cms/deploy.py deploy --dry-run    co by se nasadilo (z commitu na origin/
 - `build/web.py` pouští build i editor. Nový krok buildu znamená i úpravu adaptéru (skill `stranky-webu`).
 - `www/assets/img/`: fotky ukázky vytvořila AI. Nahraďte je fotkami vlastních zakázek ve stejných dvou
   šířkách.
+- Kolekce Hotové kusy (`[collections.kusy]` v `cms.toml`): kusy přidává, mění a maže správce v panelu
+  editoru, fotky ukládá do `www/foto/kusy/`. Stránky kusů a výpis jsou generované (`build/kusy.py`),
+  ručně je neupravujte. Kus se `"smazano"` v `content/kusy.json` nemažte: jeho stránka už je na webu
+  a generátor z ní dělá stránku „už není v nabídce“ s noindex.
 - Stránka s `"kind": "owner"` v `content/pages.json` (tady ochrana osobních údajů) je v editoru zamčená,
   dokud ji admin neodemkne. V kódu se upravuje normálně.
 

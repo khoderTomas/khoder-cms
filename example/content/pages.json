@@ -4,6 +4,11 @@
     "output": "www/404.html",
     "source": "www/404.html"
   },
+  "hotove-kusy": {
+    "kind": "generated",
+    "output": "www/hotove-kusy.html",
+    "source": "build/kusy.py"
+  },
   "index": {
     "kind": "handbuilt",
     "output": "www/index.html",
@@ -13,6 +18,21 @@
     "kind": "handbuilt",
     "output": "www/kontakt.html",
     "source": "www/kontakt.html"
+  },
+  "kusy/dubova-skrin-s-posuvnymi-dvermi": {
+    "kind": "generated",
+    "output": "www/kusy/dubova-skrin-s-posuvnymi-dvermi.html",
+    "source": "build/kusy.py"
+  },
+  "kusy/kuchynsky-ostruvek-z-jasanu": {
+    "kind": "generated",
+    "output": "www/kusy/kuchynsky-ostruvek-z-jasanu.html",
+    "source": "build/kusy.py"
+  },
+  "kusy/renovovana-komoda-po-babicce": {
+    "kind": "generated",
+    "output": "www/kusy/renovovana-komoda-po-babicce.html",
+    "source": "build/kusy.py"
   },
   "o-dilne": {
     "kind": "handbuilt",

@@ -3,7 +3,7 @@
 
 Každá úprava je záznam <složka journalu>/<id>.json (cms.toml [editor] journal, mimo git):
   state   pending → done → (undone | published | discarded), nebo aborted po pádu
-  files   [{path, before, after}]  (sha1; before=None = soubor neexistoval)
+  files   [{path, before, after}]  (sha1; before=None = soubor neexistoval, after=None = zápis soubor smazal)
 Bajty „před“ leží v <id>/<i>.bin, takže Vrátit přežije restart serveru.
 
 Zápis: nejdřív záznam pending s bajty „před“, pak atomické zápisy souborů,
@@ -127,11 +127,16 @@ class Journal:
 
     def _write_files(self, writes):
         for rel, data in writes.items():
-            (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
-            atomic_write(self.root / rel, data)
+            p = self.root / rel
+            if data is None:
+                if p.exists():
+                    p.unlink()
+                continue
+            p.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write(p, data)
 
     def write(self, writes, **meta):
-        """writes = {relativní cesta: nové bajty}. Vrací záznam (state done)."""
+        """writes = {relativní cesta: nové bajty, None = soubor smazat}. Vrací záznam (state done)."""
         e = self._begin(writes, meta)
         self._write_files(writes)
         e["state"] = "done"
@@ -180,6 +185,7 @@ class Journal:
                 if p.exists():
                     p.unlink()
             else:
+                p.parent.mkdir(parents=True, exist_ok=True)
                 atomic_write(p, (self.dir / e["id"] / f["blob"]).read_bytes())
 
     def recover(self):

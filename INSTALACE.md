@@ -29,8 +29,8 @@ prohlížeč ──HTTPS──> Caddy ──> 127.0.0.1:8765 editor (uživatel c
 - **Uživatel `cms`** spouští editor. Smí pushnout do repa (deploy key se zápisem), do složky webu
   zapisovat nesmí.
 - **Uživatel `web`** vlastní složku webu a nasazuje přes `cms-deploy` vždy commit z `origin/main`.
-  Editor ho volá přes ssh klíčem s vynuceným příkazem `cms-deploy cms`: ten nasadí jen HTML a sitemapy
-  a podle pravidel z posledního plného deploye. Commit z editoru tak nezmění, co a kam se nasazuje.
+  Editor ho volá přes ssh klíčem s vynuceným příkazem `cms-deploy cms`: ten nasadí jen HTML, sitemapy
+  a nové fotky kolekce (`[deploy] media`), podle pravidel z posledního plného deploye. Commit z editoru tak nezmění, co a kam se nasazuje.
 - **Caddy** vydá certifikáty, servíruje web ze složky deploye a pouští ven editor, který sám poslouchá
   jen na `127.0.0.1`.
 
@@ -226,7 +226,7 @@ deployem. Z `Caddyfile` pak smažte bloky webu, Caddy pouští jen editor.
 
 ## Deploy po pushi
 
-Publikovat v editoru nasadí jen HTML a sitemapy. Změny kódu webu z vašeho počítače (styly, skripty,
+Publikovat v editoru nasadí jen HTML, sitemapy a nové fotky kolekce (`[deploy] media`). Změny kódu webu z vašeho počítače (styly, skripty,
 nové stránky) nasadí plný deploy: ručně `sudo -iu web ~/bin/cms-deploy deploy`, nebo po každém pushi do
 `main` workflow `cms/install/github-deploy.yml`:
 

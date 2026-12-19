@@ -4,6 +4,26 @@ Verze se řídí [sémantickým verzováním](https://semver.org/lang/cs/). Do v
 verze (0.x.0) změnit rozhraní adaptéru nebo `cms.toml`. Co pak v adaptéru upravit, píše `UPGRADING.md`.
 Opravná verze (0.x.y) rozhraní nemění.
 
+## 0.3.0 (2026-12-19)
+
+Kolekce položek z dat webu. Rozhraní adaptéru 1, web bez kolekce se neupravuje, co přidat pro kolekci,
+píše `UPGRADING.md`.
+
+- Kolekce (`[collections.<klíč>]` v `cms.toml`): položky s poli, fotkami a stavem, třeba hotové kusy
+  k mání a prodané. Editor je spravuje v panelu (tlačítko v liště, odkaz na seznamu stránek): přidat
+  s fotkami, upravit formulářem, přesunout mezi stavy, seřadit tažením, smazat. Uložení zapíše data,
+  řádek manifestu, fotky a přestavěné stránky jedním záznamem journalu, Vrátit i Publikovat fungují
+  jako u textů. Stránky (výpis, detail) píše generátor webu.
+- Fotky zmenší prohlížeč na dvě velikosti (WebP, jinak JPEG), editor ověří typ a rozměr z hlavičky
+  souboru a uloží je do repa webu pod jménem z otisku obsahu.
+- Smazaná položka, která už je na webu, zůstane v datech se `smazano` a generátor z ní udělá stránku
+  „už není v nabídce“ s `noindex`. Deploy nic nemaže, odkazy z vyhledávání tak nevedou na 404.
+- `[deploy] media`: editor (`cms-deploy cms`) smí nasadit i soubory podle těchto globů, ale jen nové.
+  Změněný soubor dál čeká na plný deploy.
+- Stránky v podsložkách (`kusy/<id>`): slug s lomítkem v editoru, publikaci i manifestu.
+- Journal umí smazat soubor, publikace sloučí smazání s `main` (konflikt, když se soubor v `main`
+  mezitím změnil).
+
 ## 0.2.0 (2026-12-05)
 
 Editor textovou úpravu neodmítá kvůli obsahu, o textu rozhoduje majitel webu. Rozhraní adaptéru 1,

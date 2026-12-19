@@ -8,11 +8,11 @@ navzájem, kód nemá cesty webu a v balíčku není jméno konkrétního webu.
 
 ## Stav
 
-Verze 0.2.0 (`CHANGELOG.md`), rozhraní adaptéru 1. Do repa webu se motor převezme a aktualizuje jako
+Verze 0.3.0 (`CHANGELOG.md`), rozhraní adaptéru 1. Do repa webu se motor převezme a aktualizuje jako
 `git subtree` z tagu, postup a co při nové verzi upravit v adaptéru je v `UPGRADING.md`:
 
 ```
-git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.2.0 --squash
+git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.3.0 --squash
 ```
 
 Ukázkový web je v `example/`: šablona
@@ -114,6 +114,31 @@ deploy_ssh = "web@127.0.0.1"       # ssh cíl s vynuceným příkazem cms-deploy
 # deploy = "direct"                # bez ssh: deploy.py z checkoutu editoru rovnou na [deploy.target]
 ```
 
+## Kolekce
+
+Sekce `[collections.<klíč>]` v `cms.toml` popisuje kolekci položek z dat webu (soubor JSON s polem
+`polozky`): pole formuláře, stavy, fotky a stránku položky. Editor ji spravuje v panelu: přidání
+s fotkami, úprava, přesun mezi stavy, pořadí, smazání. Fotky zmenší prohlížeč, `collection.py` ověří
+hlavičku WebP nebo JPEG a rozměr a uloží je pod složku `media`. Uložení zapíše data, řádek manifestu,
+fotky a stránky přestavěné generátorem (`Site.generate`, `Site.collection_reach`) jedním záznamem
+journalu. Smazaná publikovaná položka zůstane se `smazano` jako stránka s `noindex`, protože deploy
+nic nemaže. Stránka položky smí ležet v podsložce (`kusy/<id>.html`). Klíče popisuje hlavička
+`collection.py`, vzor je `example/cms.toml` a generátor `example/build/kusy.py`.
+
+```toml
+[collections.kusy]
+label = "Hotové kusy"
+item = "kus"
+file = "content/kusy.json"
+media = "www/foto/kusy"            # pod [deploy] source
+page = "www/kusy/{id}.html"        # generovaná stránka položky (nepovinné)
+source = "build/kusy.py"           # generátor, povinný s page
+states = [["k-mani", "K mání"], ["prodano", "Prodané"]]
+photos = { max = 6, sizes = [1600, 800] }
+fields = [{ key = "nazev", label = "Název", type = "text", required = true },
+          { key = "popis", label = "Popis", type = "textarea" }]
+```
+
 ## Editor jako server
 
 `editor.py` (jen stdlib) hostí editor `app.py` sám. Bez `CMS_URL` běží lokálně na `127.0.0.1` bez
@@ -144,7 +169,7 @@ python3 cms/deploy.py status
 
 Na serveru se spouští přes `bin/cms-deploy`: plný režim pouští `deploy.py` z nasazovaného commitu
 a připne ho, režim `cms` (editor, vynucený příkaz klíče) pouští jen připnutou verzi a nasadí jen
-HTML a sitemapy.
+HTML, sitemapy a nové soubory podle `media` (fotky kolekce).
 
 `cms.toml`:
 
@@ -159,6 +184,7 @@ pages_field = "output"             # pole s cestou stránky v položce manifestu
 php = ["send.php"]                 # povolené PHP, glob přes celou cestu (* nepřekročí /)
 dotfiles = [".htaccess"]           # povolené skryté soubory
 file_mode = "644"                  # režim nových souborů
+media = ["foto/kusy/*.webp"]       # režim cms smí nasadit i tyto soubory, jen když na cíli ještě nejsou
 
 [deploy.target]
 kind = "local"                     # local: path · rsync: dest, ssh · sftp: host, path, args

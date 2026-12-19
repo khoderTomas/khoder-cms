@@ -68,8 +68,8 @@ class BuildTest(unittest.TestCase):
         before = snapshot(self.tmp)
         r = run(self.tmp, "build/build.py")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("build: 6 stránek, 0 souborů aktualizováno", r.stdout)
-        self.assertIn("verify: 6 stránek | 0 hlášení", r.stdout)
+        self.assertIn("build: 10 stránek, 0 souborů aktualizováno", r.stdout)
+        self.assertIn("verify: 10 stránek | 0 hlášení", r.stdout)
         self.assertEqual(snapshot(self.tmp), before)
 
     def test_sitemap_is_current_and_skips_noindex(self):
@@ -170,14 +170,14 @@ class DeployConfigTest(unittest.TestCase):
         sha = repo.rev("HEAD")
         pages = D.manifest_pages(repo, sha, cfg)
         self.assertEqual(D.check(D.export(repo, sha, cfg), cfg, pages), [])
-        self.assertEqual(len(pages), 6)
+        self.assertEqual(len(pages), 10)
 
 
 class CoverageTest(unittest.TestCase):
     def test_example_is_editable_by_click(self):
         sm = CV.summary(*CV.collect(EXAMPLE, jobs=2))
         v = sm["visible"]
-        self.assertEqual(sm["pages"], 6)
+        self.assertEqual(sm["pages"], 10)
         self.assertEqual(v["locked"], [])                         # žádný viditelný text zamčený
         self.assertGreater(v["state"]["klik"]["share"], 90)
         self.assertGreater(v["state"]["pocitany"]["chars"], 0)    # údaje data-site počítá build
@@ -240,7 +240,7 @@ class EditorTest(unittest.TestCase):
         new = lambda s: s.replace("O dílně", "Naše dílna")
         c = self.save("o-dilne", src, b, new)
         self.assertEqual((c["part"], c["before"], c["after"]), (HEADER, "O dílně", "Naše dílna"))
-        self.assertEqual((len(c["pages"]), c["owners"]), (6, ["ochrana-osobnich-udaju"]))
+        self.assertEqual((len(c["pages"]), c["owners"]), (10, ["ochrana-osobnich-udaju"]))
         with self.assertRaises(A.Fail) as cm:               # owner stránka jen se zaškrtnutím
             self.save("o-dilne", src, b, new, confirm=c["confirm"])
         self.assertEqual(cm.exception.code, "owners")

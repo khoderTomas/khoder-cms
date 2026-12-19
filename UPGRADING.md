@@ -9,7 +9,7 @@ Příkazy se pouštějí z kořene repa webu s čistým pracovním stromem. Tag 
 ## První převzetí
 
 ```
-git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.2.0 --squash
+git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.3.0 --squash
 ```
 
 Web podle ukázky pak nastaví skill `nastaveni-webu` (`example/.claude/skills/`).
@@ -20,7 +20,7 @@ Web podle ukázky pak nastaví skill `nastaveni-webu` (`example/.claude/skills/`
    v tomhle souboru jejich oddíly.
 2. Stáhněte novou verzi:
    ```
-   git subtree pull --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.2.0 --squash
+   git subtree pull --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.3.0 --squash
    ```
 3. Upravte adaptér podle oddílů verzí. Pak musí projít `python build/build.py` (končí `BUILD OK`)
    a `python cms/coverage.py`.
@@ -41,6 +41,32 @@ Editor a `coverage.py` ho při startu porovnají s číslem motoru (`CONTRACT` v
 Když nesedí, skončí chybou „Adaptér … je napsaný pro rozhraní …“. Upravte adaptér podle oddílů
 verzí níž a teprve potom číslo zvyšte. Číslo bez úpravy adaptéru nepřepisujte, kontrola by pak nic
 nechránila.
+
+## 0.3.0
+
+Rozhraní 1 beze změny čísla. Web bez `[collections]` se neupravuje, editor i deploy běží jako dřív.
+Kdo chce kolekci (vzor je ukázka: `example/cms.toml`, `example/build/kusy.py`,
+`example/build/cms_adapter.py`):
+
+1. **Nejdřív plný deploy.** Klíč `[deploy] media` zná až nový `deploy.py`. Připnutý starý `deploy.py`
+   na serveru neznámý klíč odmítne, takže po `git subtree pull` pusťte plný deploy (`cms-deploy`
+   z nového commitu připne nový `deploy.py` i `cms.toml`) a teprve potom přidejte `media`
+   a `[collections]`.
+2. **Sekce `[collections.<klíč>]`** v `cms.toml` (klíče popisuje hlavička `cms/collection.py`).
+   Data jsou JSON s polem `polozky`, fotky leží pod složkou stránek (`media`), stránka položky
+   `page = "<složka stránek>/<podsložka>/{id}.html"` je generovaná skriptem `source`.
+3. **Generátor** vykreslí výpis a stránky položek z dat a manifestu. Položku se `smazano` vykreslí jako
+   stránku „už není v nabídce“ s `<meta name="robots" content="noindex">` a vynechá ji z výpisů.
+   Sitemapa stránky s `noindex` vynechává.
+4. **Adaptér:** `generate(overrides)` bere data kolekce i manifest stránek z `overrides` (editor je
+   předá před zápisem), `overlay` přijme soubor kolekce, `scripts()` vrací skript generátoru.
+   Aby šel text položky upravit i klikem na její stránce, přidejte soubor kolekce do `data_files()`
+   a do `page_sources(slug)`. Nová nepovinná metoda `collection_reach(key)` omezí, které stránky
+   editor po změně kolekce přestaví (výchozí `None` = všechny, které generátor napíše jinak).
+5. **Web server** obslouží stránku v podsložce bez `.html` (`/kusy/x` → `kusy/x.html`). Vzory
+   v `install/Caddyfile` a v `INSTALACE.md` to umí.
+6. **`[deploy] media`** = globy vůči `source`, třeba `["foto/kusy/*.webp", "foto/kusy/*.jpg"]`. Bez nich
+   editor stránky s novou fotkou nenasadí (fotka by čekala na plný deploy).
 
 ## 0.2.0
 

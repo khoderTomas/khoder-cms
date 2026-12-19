@@ -292,11 +292,12 @@ def in_head(root, rels):
     if not rels or not (Path(root) / ".git").exists():
         return set()
     try:
-        p = subprocess.run(["git", "ls-tree", "-r", "--name-only", "HEAD", "--", *rels], cwd=root,
-                           capture_output=True, timeout=30)
+        # -z a quotePath=false: jména s diakritikou bez uvozovek a escapů, jinak by nesedla na cesty v kódu
+        p = subprocess.run(["git", "-c", "core.quotePath=false", "ls-tree", "-r", "-z", "--name-only", "HEAD",
+                            "--", *rels], cwd=root, capture_output=True, timeout=30)
     except (OSError, subprocess.TimeoutExpired):
         return set()
-    return set(p.stdout.decode("utf-8", "replace").splitlines()) if p.returncode == 0 else set()
+    return {x for x in p.stdout.decode("utf-8", "replace").split("\0") if x} if p.returncode == 0 else set()
 
 
 # ── vstup z panelu ──

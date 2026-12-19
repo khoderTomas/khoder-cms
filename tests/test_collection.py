@@ -212,6 +212,23 @@ class PanelTest(unittest.TestCase):
         with self.assertRaises(CO.Fail):
             self.save("update", id=first["id"], item={"fields": {"nazev": "Skříň"}, "fotky": [bad]})
 
+    def test_published_photo_with_diacritics_is_kept(self):
+        # in_head čte cesty gitu bez uvozovek: publikovaná fotka s diakritikou se při odebrání nemaže
+        self.root = git_site(self)
+        self.ed = A.Editor(self.root, journal_dir=self.root.parent / "journal")
+        data = json.loads((self.root / "content/kusy.json").read_text(encoding="utf-8"))
+        first = data["polozky"][0]
+        old = self.root / "www" / first["fotky"][0]["src"]
+        new = old.parent / "skříň-1.webp"
+        new.write_bytes(old.read_bytes())
+        first["fotky"][0]["src"] = "foto/kusy/skříň-1.webp"
+        (self.root / "content/kusy.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "foto")
+        r = self.save("update", id=first["id"], item={"fields": {"nazev": "Skříň"}, "fotky": []})
+        self.assertTrue(r["ok"], r)
+        self.assertTrue(new.exists())
+
     def test_update_state_and_order(self):
         r = self.save("update", id="kuchynsky-ostruvek-z-jasanu", stav="prodano",
                       item={"fields": {"nazev": "Ostrůvek z jasanu", "rozmer": ""}})

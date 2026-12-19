@@ -263,13 +263,23 @@ def stage_photo(editor, coll, big_b64, small_b64):
     return rec
 
 
+def _rel(src):
+    """Cesta fotky vůči složce stránek; data webu ji smí psát i s úvodním lomítkem (/foto/kusy/x.webp)."""
+    return src.lstrip("/")
+
+
 def _photo_bytes(editor, coll, src):
-    """Bajty fotky z čekárny (nová) nebo None, když už je v repu. Jiná cesta = Fail."""
-    name = src.rsplit("/", 1)[-1]
-    if src != "%s/%s" % (coll.prefix, name) or not _NAME.match(name):
+    """Bajty fotky z čekárny (nová) nebo None, když už je v repu. Fotka v repu smí mít libovolné jméno
+    (kolekce převzatá z dat webu), musí jen ležet ve složce kolekce. Jméno z otisku se vyžaduje jen
+    u nové fotky z čekárny. Jiná cesta = Fail."""
+    rel = _rel(src)
+    name = rel.rsplit("/", 1)[-1]
+    if not rel.startswith(coll.prefix + "/") or "\\" in rel or any(x in ("", ".", "..") for x in rel.split("/")):
         raise Fail("Fotka %s nepatří do kolekce." % src, status=400)
-    if (editor.root / coll.source_dir / src).is_file():
+    if (editor.root / coll.source_dir / rel).is_file():
         return None
+    if rel != "%s/%s" % (coll.prefix, name) or not _NAME.match(name):
+        raise Fail("Fotka %s nepatří do kolekce." % src, status=400)
     f = upload_dir(editor) / name
     if not f.is_file():
         raise Fail("Fotka %s se ztratila z čekárny, nahraj ji znovu." % name, code="photo", status=409)
@@ -328,7 +338,7 @@ def clean_item(coll, src, old=None):
 
 
 def _photo_files(coll, items):
-    return {coll.source_dir + "/" + ph[k] for x in items for ph in x.get("fotky") or [] for k in ("src", "src_male")}
+    return {coll.source_dir + "/" + _rel(ph[k]) for x in items for ph in x.get("fotky") or [] for k in ("src", "src_male")}
 
 
 # ── panel ──
@@ -452,7 +462,7 @@ def save(editor, key, op, d):
             for k in ("src", "src_male"):
                 b = _photo_bytes(editor, coll, ph[k])
                 if b is not None:
-                    writes[coll.source_dir + "/" + ph[k]] = b
+                    writes[coll.source_dir + "/" + _rel(ph[k])] = b
     gone = _photo_files(coll, old_items) - used_new
     published = in_head(editor.root, sorted(gone))
     for rel in sorted(gone - published):

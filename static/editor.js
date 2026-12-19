@@ -736,9 +736,10 @@
     }, offline);
   }
   function collItems(st) { return coll.items.filter(function (x) { return x.stav === st; }); }
+  function collSrc(src) { return BASE + '/' + String(src).replace(/^\/+/, ''); }   // data smí mít /foto/…
   function collThumb(it) {
     var ph = (it.fotky || [])[0];
-    return ph ? '<img class="k-thumb ke-co-thumb" src="' + esc(BASE + '/' + ph.src_male) + '" alt="">'
+    return ph ? '<img class="k-thumb ke-co-thumb" src="' + esc(collSrc(ph.src_male)) + '" alt="">'
       : '<span class="k-thumb k-thumb--empty ke-co-thumb">' + kic('image') + '</span>';
   }
   function collSub(it) {
@@ -816,7 +817,7 @@
     var e = coll.edit, max = coll.meta.photos.max;
     return e.fotky.map(function (ph, i) {
       if (ph.busy) return '<li class="ke-co-ph is-busy"><span class="k-thumb k-thumb--empty">' + kic('loader-circle') + '</span><span class="ke-co-phcap">Nahrávám…</span></li>';
-      return '<li class="ke-co-ph" draggable="true" data-ph="' + i + '"><img src="' + esc(ph.preview || (BASE + '/' + ph.src_male)) + '" alt="">'
+      return '<li class="ke-co-ph" draggable="true" data-ph="' + i + '"><img src="' + esc(ph.preview || collSrc(ph.src_male)) + '" alt="">'
         + (i === 0 ? '<span class="k-chip ke-co-main">Hlavní</span>' : '')
         + '<button class="k-ibtn ke-co-phx" type="button" data-phx="' + i + '" aria-label="Odebrat fotku ' + (i + 1) + '">' + kic('x') + '</button>'
         + '<input class="k-input k-input--sm ke-co-alt" data-alt="' + i + '" value="' + esc(ph.alt || '') + '" placeholder="Popis fotky (alt)" aria-label="Popis fotky ' + (i + 1) + '"></li>';

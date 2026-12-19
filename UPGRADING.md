@@ -53,7 +53,8 @@ Kdo chce kolekci (vzor je ukázka: `example/cms.toml`, `example/build/kusy.py`,
    z nového commitu připne nový `deploy.py` i `cms.toml`) a teprve potom přidejte `media`
    a `[collections]`.
 2. **Sekce `[collections.<klíč>]`** v `cms.toml` (klíče popisuje hlavička `cms/collection.py`).
-   Data jsou JSON s polem `polozky`, fotky leží pod složkou stránek (`media`), stránka položky
+   Data jsou JSON s polem `polozky`, fotky leží pod složkou stránek (`media`, `src` vůči složce
+   stránek, smí začínat `/`; stávající fotky si jména nechají, nové dostanou jméno z otisku), stránka položky
    `page = "<složka stránek>/<podsložka>/{id}.html"` je generovaná skriptem `source`.
 3. **Generátor** vykreslí výpis a stránky položek z dat a manifestu. Položku se `smazano` vykreslí jako
    stránku „už není v nabídce“ s `<meta name="robots" content="noindex">` a vynechá ji z výpisů.

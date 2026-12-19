@@ -195,6 +195,23 @@ class PanelTest(unittest.TestCase):
         self.assertFalse(foto.exists())
         self.assertNotIn("kusy/jasanovy-stolek", self.manifest())
 
+    def test_photos_from_site_data_with_any_name_do_not_block_panel(self):
+        # kolekce převzatá z dat webu: fotka s vlastním jménem a úvodním lomítkem
+        data = json.loads((self.root / "content/kusy.json").read_text(encoding="utf-8"))
+        first = data["polozky"][0]
+        old = self.root / "www" / first["fotky"][0]["src"]
+        (old.parent / "skrin-1.webp").write_bytes(old.read_bytes())
+        first["fotky"][0]["src"] = "/foto/kusy/skrin-1.webp"
+        (self.root / "content/kusy.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        other = data["polozky"][1]["id"]
+        r = self.save("state", id=other, stav="prodano")
+        self.assertTrue(r["ok"], r)
+        r = self.save("update", id=first["id"], item={"fields": {"nazev": "Skříň"}})
+        self.assertTrue(r["ok"], r)
+        bad = dict(first["fotky"][0], src="/foto/../assets/img/masiv.webp")
+        with self.assertRaises(CO.Fail):
+            self.save("update", id=first["id"], item={"fields": {"nazev": "Skříň"}, "fotky": [bad]})
+
     def test_update_state_and_order(self):
         r = self.save("update", id="kuchynsky-ostruvek-z-jasanu", stav="prodano",
                       item={"fields": {"nazev": "Ostrůvek z jasanu", "rozmer": ""}})

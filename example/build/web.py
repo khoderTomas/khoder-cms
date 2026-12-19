@@ -3,7 +3,8 @@
 z příkazové řádky (build/build.py) i pro editor (adaptér build/cms_adapter.py: Site.inject, Site.check).
 Jen standardní knihovna.
 
-Stránky jsou ruční HTML ve www/ a build je přepisuje na místě. Kroky render():
+Stránky jsou ruční HTML ve www/ a build je přepisuje na místě; stránky kolekce Hotové kusy (výpis a kus
+ve www/kusy/) píše generátor build/kusy.py a projdou stejnými kroky. Kroky render():
   partials  sloty <!-- PARTIAL:header --> a <!-- PARTIAL:footer --> (značky na vlastních řádcích bez
             odsazení) dostanou šablonu z content/partials/<jméno>.html; odkaz hlavičky na stránku samu
             dostane aria-current="page" (v šabloně nebývá)
@@ -27,7 +28,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CONFIG = "cms.toml"                              # složka stránek, manifest a adresa webu ([deploy])
 SITE_FILE = "content/site.json"
 PARTIALS = ("header", "footer")
-KINDS = frozenset({"handbuilt", "owner"})          # druhy stránek, které nesou hlavičku a patičku
+KINDS = frozenset({"handbuilt", "owner", "generated"})   # druhy stránek, všechny nesou hlavičku a patičku
+GENERATED = "generated"                          # stránky z generátoru (build/kusy.py, kolekce Hotové kusy)
 ENTITY_KEY, ENTITY_TYPE = "business", "LocalBusiness"
 TITLE_MAX, DESCRIPTION_MAX = 70, 170
 
@@ -428,7 +430,8 @@ def verify(data=None, pages=None):
             data.template(name)
         except BuildError as e:
             fails.append(str(e))
-    files = {p.stem for p in (data.root / data.source).glob("*.html")}
+    base = data.root / data.source
+    files = {p.relative_to(base).with_suffix("").as_posix() for p in base.rglob("*.html")}
     src, man = data.source, data.manifest_rel
     for slug in sorted(files - set(manifest)):
         fails.append("%s/%s.html: stránka není v %s" % (src, slug, man))
@@ -436,6 +439,8 @@ def verify(data=None, pages=None):
         if it.get("output") != "%s/%s.html" % (src, slug) or it.get("kind") not in KINDS:
             fails.append("%s: položka %s má mít output %s/%s.html a kind %s"
                          % (man, slug, src, slug, " nebo ".join(sorted(KINDS))))
+        elif it.get("kind") == GENERATED and not it.get("source"):
+            fails.append("%s: generovaná položka %s nemá source (skript generátoru)" % (man, slug))
     if pages is None:
         pages = {slug: data.page(slug) for slug in sorted(manifest) if slug in files}
     for slug in sorted(set(manifest) - set(pages)):

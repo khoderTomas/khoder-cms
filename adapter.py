@@ -23,6 +23,7 @@ cms.toml:
   [deploy]  source (složka stránek), site (adresa webu), pages (manifest stránek)
   [editor]  adapter (modul adaptéru), journal (journal úprav, výchozí .cms/journal), css (styly
             editačního pohledu pro prvky webu, servíruje se jako <base>/_admin/site.css)
+  [collections.<klíč>] kolekce položek s fotkami a stavem, které editor spravuje v panelu (collection.py)
   [publish] build a sitemap (Python skripty s argumenty, spouští se ve worktree publikace),
             sitemap_file (cesta sitemapy v repu), deploy_ssh (cíl ssh deploye, CMS_DEPLOY_SSH ho přebíjí),
             deploy = "direct" (bez ssh: deploy.py z checkoutu editoru rovnou na [deploy.target])
@@ -37,7 +38,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-VERSION = "0.2.0"     # verze balíčku: tag v0.2.0, CHANGELOG.md
+VERSION = "0.3.0"     # verze balíčku: tag v0.3.0, CHANGELOG.md
 CONTRACT = 1          # verze rozhraní adaptéru (Rules, Site, cms.toml), Site.contract adaptéru webu
 CONFIG = "cms.toml"
 # Ruční přepis: prvek s tímhle atributem editor uložil přímo do stránky, protože text bral build z dat
@@ -203,8 +204,9 @@ class Site:
         return "%s/%s.html" % (self.source, slug)
 
     def page_slug(self, rel):
-        """Slug stránky z cesty v repu, nebo None."""
-        m = re.fullmatch(re.escape(self.source) + r"/([^/]+)\.html", rel)
+        """Slug stránky z cesty v repu, nebo None. Slug smí mít podsložky (kusy/horcicova-sala, stránka
+        položky kolekce), žádný díl cesty nezačíná tečkou."""
+        m = re.fullmatch(re.escape(self.source) + r"/((?:[^/.][^/]*/)*[^/.][^/]*)\.html", rel)
         return m.group(1) if m else None
 
     # ── build stránky v paměti ──
@@ -314,6 +316,14 @@ class Site:
         except SiteError as e:
             return False, str(e), {}
         return True, "", pages
+
+    # ── kolekce položek (0.3.0, cms.toml [collections], collection.py) ──
+    def collection_reach(self, key):
+        """Stránky (slugy), které se se změnou dat kolekce key přestaví, None = všechny stránky, které
+        generátor napíše jinak (výchozí). Ruční stránka, která kolekci vypisuje (bez generátoru), se
+        přestaví buildem v paměti pod overlay se souborem kolekce: adaptér ji tu uvede a overlay ten
+        soubor přijme. generate dostane v overrides i manifest stránek s řádky nových položek."""
+        return None
 
     # ── generátor ──
     def shared_files(self):

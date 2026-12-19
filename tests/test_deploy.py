@@ -275,6 +275,42 @@ class CmsModeTest(DeployBase):
         self.assertIn("assets/novy.png", str(cm.exception))
         self.assertEqual(self.read("send.php"), b"<?php echo 1;\n")
 
+    def with_media(self):
+        self.config = self.config.replace('dotfiles = [".htaccess"]',
+                                          'dotfiles = [".htaccess"]\nmedia = ["foto/kusy/*.webp"]')
+
+    def test_cms_deploys_new_media_files(self):
+        """Fotky kolekce z editoru: nový soubor podle [deploy] media režim cms nasadí s HTML."""
+        self.with_media()
+        self.deploy()
+        r = self.deploy(caller="cms", sha=self.ship({"dist/foto/kusy/ab-1600.webp": b"RIFFfoto",
+                                                     "dist/a.html": PAGE.format("nový kus")}))
+        self.assertEqual(r["changed"], ["foto/kusy/ab-1600.webp", "a.html"])
+        self.assertEqual(self.read("foto/kusy/ab-1600.webp"), b"RIFFfoto")
+
+    def test_cms_refuses_changed_media_and_other_files(self):
+        """Přepsat soubor podle media, který na cíli už je, ani jiný typ režim cms nesmí."""
+        self.with_media()
+        self.ship({"dist/foto/kusy/ab-1600.webp": b"RIFFfoto"})
+        self.deploy()
+        self.ship({"dist/foto/kusy/ab-1600.webp": b"RIFFjina", "dist/foto/kusy/x.png": b"png"})
+        with self.assertRaisesRegex(D.DeployError, "mimo HTML a sitemapu") as cm:
+            self.deploy(caller="cms")
+        self.assertIn("foto/kusy/ab-1600.webp", str(cm.exception))
+        self.assertIn("foto/kusy/x.png", str(cm.exception))
+        self.assertEqual(self.read("foto/kusy/ab-1600.webp"), b"RIFFfoto")
+
+    def test_cms_without_media_refuses_photos(self):
+        """Web bez [deploy] media (bez kolekce): nová fotka v režimu cms dál neprojde."""
+        self.deploy()
+        self.ship({"dist/foto/kusy/ab-1600.webp": b"RIFFfoto"})
+        with self.assertRaisesRegex(D.DeployError, "mimo HTML a sitemapu"):
+            self.deploy(caller="cms")
+
+    def test_media_must_be_list_of_globs(self):
+        with self.assertRaisesRegex(D.DeployError, "media je seznam"):
+            D.load_config('[deploy]\nmedia = "foto/*.webp"\n')
+
     def test_cms_reads_config_only_from_outside(self):
         with self.assertRaisesRegex(D.DeployError, "jen z --config"):
             self.deploy(caller="cms", config=False)

@@ -238,12 +238,21 @@ def write_string(raw, path, new):
     return res
 
 
+def _ids(xs):
+    """Pořadí id položek seznamu objektů s id (kolekce), jinak None."""
+    if xs and all(isinstance(x, dict) and "id" in x for x in xs):
+        return [x["id"] for x in xs]
+    return None
+
+
 def _changes(a, b, path=()):
     """Cesty, na kterých se strom b liší od a (objekt se stejnými klíči a seznam se stejnou délkou
     po položkách, jinak celá hodnota)."""
     if isinstance(a, dict) and isinstance(b, dict) and set(a) == set(b):
         return [p for k in a for p in _changes(a[k], b[k], path + (k,))]
     if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        if _ids(a) != _ids(b):
+            return [path]       # přeskládané položky s id: změna celého seznamu, ne úpravy na místě
         return [p for i, (x, y) in enumerate(zip(a, b)) for p in _changes(x, y, path + (i,))]
     return [] if a == b and type(a) is type(b) else [path]
 

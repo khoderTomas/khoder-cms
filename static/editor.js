@@ -54,6 +54,8 @@
     return '<svg class="k-ic' + (size ? ' k-ic--' + size : '') + '" aria-hidden="true"><use href="' + ICON + esc(name) + '"/></svg>';
   }
   var UI = MODE === 'edit' ? ' ke-ui' : '';   // prvky nad stránkou webu nesou tokeny sady
+  var COLLS = {};                             // kolekce webu {klíč: {label, item}} (meta ke-collections)
+  try { COLLS = JSON.parse(meta('ke-collections') || '{}') || {}; } catch (e) { COLLS = {}; }
 
   /* ── API: /api/… editoru webu jde pod BASE, nabídky (/api/nabidky/…) mají BASE prázdnou ── */
   function api(method, url, body) {
@@ -88,6 +90,12 @@
       return '<button class="k-opt" type="button" role="menuitem" data-tool="' + t + '">' + kic(icon) + label
         + (t === 'keChanges' ? '<span class="k-count k-opt__count" data-ke-count>0</span>' : '') + '</button>';
     };
+    // kolekce položek z dat webu (cms.toml [collections], cms/collection.py): nástroj s názvem kolekce
+    var collTools = '', collOpts = '';
+    Object.keys(COLLS).forEach(function (k) {
+      collTools += tool('keColl-' + k, 'package', esc(COLLS[k].label));
+      collOpts += opt('keColl-' + k, 'package', esc(COLLS[k].label));
+    });
     bar = document.createElement('div');
     bar.className = 'ke-bar ke-ui';
     bar.setAttribute('role', 'toolbar');
@@ -99,9 +107,9 @@
       + '<button class="k-seg__opt" type="button" role="radio" aria-checked="true" id="keModeEdit">Upravit</button>'
       + '<button class="k-seg__opt" type="button" role="radio" aria-checked="false" id="keModeView">Náhled</button></div>'
       + '<span class="ke-spacer"></span>'
-      + tool('keSeo', 'search', 'SEO') + tool('keExtra', 'scan-text', 'Další texty') + tool('keFind', 'replace', 'Najít a nahradit') + tool('keChanges', 'history', 'Změny')
+      + collTools + tool('keSeo', 'search', 'SEO') + tool('keExtra', 'scan-text', 'Další texty') + tool('keFind', 'replace', 'Najít a nahradit') + tool('keChanges', 'history', 'Změny')
       + '<details class="k-menu ke-more"><summary class="k-ibtn" aria-label="Další nástroje">' + kic('ellipsis') + '</summary>'
-      + '<div class="k-pop" role="menu">' + opt('keSeo', 'search', 'SEO') + opt('keExtra', 'scan-text', 'Další texty') + opt('keFind', 'replace', 'Najít a nahradit')
+      + '<div class="k-pop" role="menu">' + collOpts + opt('keSeo', 'search', 'SEO') + opt('keExtra', 'scan-text', 'Další texty') + opt('keFind', 'replace', 'Najít a nahradit')
       + opt('keChanges', 'history', 'Změny') + '</div></details>'
       + (PUBLISH ? '<button class="k-btn k-btn--primary k-btn--sm ke-pub" type="button" id="kePublish">' + kic('send') + '<span class="ke-lbl">Publikovat</span></button>' : '');
     document.body.insertBefore(bar, document.body.firstChild);
@@ -712,6 +720,241 @@
     cb.addEventListener('change', function () { yes.disabled = !cb.checked; });
   }
   if ($('#keFind')) $('#keFind').onclick = function () { if (openDrawer === 'find') closeDrawer(); else renderFind(); };
+
+  /* ── panel kolekce (0.3.0, cms/collection.py): položky z dat webu s poli, fotkami a stavem. Seznam podle
+     stavu (pořadí tažením nebo šipkami = pořadí na webu), formulář položky: fotky (první je hlavní, zmenší
+     je prohlížeč na WebP, kde ho neumí uložit, na JPEG; EXIF a GPS se zahodí), pole z cms.toml, stav.
+     Uložení jde jako každá úprava do journalu: panel Změny, Vrátit, na web až Publikovat. ── */
+  var coll = null;          // {key, meta, v, items, counts, tab, edit: null | {id, item, stav, fotky}}
+  function collOpen(key, itemId) {
+    api('GET', '/api/collection?key=' + encodeURIComponent(key)).then(function (r) {
+      if (!r.ok) { failDialog(r.body); return; }
+      coll = {key: key, meta: r.body.collection, v: r.body.v, items: r.body.items, counts: r.body.counts,
+              tab: sess('ke-coll-tab-' + key) || r.body.collection.states[0][0], edit: null};
+      var it = itemId && coll.items.filter(function (x) { return x.id === itemId; })[0];
+      if (it) collEdit(it); else collList();
+    }, offline);
+  }
+  function collItems(st) { return coll.items.filter(function (x) { return x.stav === st; }); }
+  function collSrc(src) { return BASE + '/' + String(src).replace(/^\/+/, ''); }   // data smí mít /foto/…
+  function collThumb(it) {
+    var ph = (it.fotky || [])[0];
+    return ph ? '<img class="k-thumb ke-co-thumb" src="' + esc(collSrc(ph.src_male)) + '" alt="">'
+      : '<span class="k-thumb k-thumb--empty ke-co-thumb">' + kic('image') + '</span>';
+  }
+  function collSub(it) {
+    var f = coll.meta.fields.filter(function (x) { return x.key !== coll.meta.fields[0].key && x.type !== 'textarea' && it[x.key]; })[0];
+    return f ? it[f.key] : '';
+  }
+  function collList() {
+    coll.edit = null;
+    var m = coll.meta, b = drawer('coll', m.label);
+    sheetEl.classList.add('ke-co-sheet');
+    var seg = '<div class="k-seg k-seg--sm ke-co-seg" role="radiogroup" aria-label="Stav">' + m.states.map(function (s) {
+      return '<button class="k-seg__opt" type="button" role="radio" aria-checked="' + (s[0] === coll.tab) + '" data-tab="' + esc(s[0]) + '">'
+        + esc(s[1]) + ' <span class="k-seg__count">' + (coll.counts[s[0]] || 0) + '</span></button>';
+    }).join('') + '</div>';
+    var list = collItems(coll.tab);
+    var rows = list.map(function (it, i) {
+      return '<li class="ke-co-row" draggable="true" data-id="' + esc(it.id) + '">'
+        + '<span class="ke-co-grip" aria-hidden="true">⋮⋮</span>' + collThumb(it)
+        + '<button class="ke-co-open" type="button" data-open="' + esc(it.id) + '"><b>' + esc(it[m.fields[0].key] || it.id) + '</b>'
+        + (collSub(it) ? '<span>' + esc(collSub(it)) + '</span>' : '') + '</button>'
+        + '<span class="ke-co-move"><button class="k-ibtn" type="button" data-move="-1" aria-label="Posunout výš"' + (i ? '' : ' disabled') + '>' + kic('arrow-up') + '</button>'
+        + '<button class="k-ibtn" type="button" data-move="1" aria-label="Posunout níž"' + (i < list.length - 1 ? '' : ' disabled') + '>' + kic('arrow-down') + '</button></span></li>';
+    }).join('');
+    b.innerHTML = '<div class="ke-co-top">' + seg + '<button class="k-btn k-btn--primary k-btn--sm" type="button" data-add>' + kic('plus')
+      + 'Přidat ' + esc(m.item) + '</button></div>'
+      + (list.length ? '<ul class="ke-co-list">' + rows + '</ul><p class="ke-hint">Pořadí tažením nebo šipkami = pořadí na webu.</p>'
+        : '<div class="ke-empty">V téhle části zatím nic není.</div>');
+    b.onclick = function (e) {
+      var t = e.target.closest('[data-tab]');
+      if (t) { coll.tab = t.dataset.tab; sess('ke-coll-tab-' + coll.key, coll.tab); collList(); return; }
+      if (e.target.closest('[data-add]')) { collEdit(null); return; }
+      var o = e.target.closest('[data-open]');
+      if (o) { collEdit(coll.items.filter(function (x) { return x.id === o.dataset.open; })[0]); return; }
+      var mv = e.target.closest('[data-move]');
+      if (mv) {
+        var ids = collItems(coll.tab).map(function (x) { return x.id; }), id = mv.closest('[data-id]').dataset.id, i = ids.indexOf(id), j = i + Number(mv.dataset.move);
+        if (j < 0 || j >= ids.length) return;
+        ids.splice(i, 1); ids.splice(j, 0, id);
+        collSave('order', {stav: coll.tab, ids: ids}, 'Pořadí uloženo.');
+      }
+    };
+    // tažení řádku (myš); na telefonu šipky
+    var dragId = null, ul = $('.ke-co-list', b);
+    if (ul) {
+      ul.addEventListener('dragstart', function (e) { var r = e.target.closest('[data-id]'); dragId = r && r.dataset.id; if (r) r.classList.add('is-drag'); });
+      ul.addEventListener('dragend', function (e) { var r = e.target.closest('[data-id]'); if (r) r.classList.remove('is-drag'); });
+      ul.addEventListener('dragover', function (e) {
+        if (!dragId) return;
+        e.preventDefault();
+        var over = e.target.closest('[data-id]'), me = $('[data-id="' + dragId + '"]', ul);
+        if (!over || over === me) return;
+        var box = over.getBoundingClientRect();
+        ul.insertBefore(me, e.clientY > box.top + box.height / 2 ? over.nextSibling : over);
+      });
+      ul.addEventListener('drop', function (e) {
+        e.preventDefault();
+        if (!dragId) return;
+        dragId = null;
+        var ids = $$('[data-id]', ul).map(function (r) { return r.dataset.id; });
+        if (ids.join() !== collItems(coll.tab).map(function (x) { return x.id; }).join()) collSave('order', {stav: coll.tab, ids: ids}, 'Pořadí uloženo.');
+      });
+    }
+  }
+  function collField(f, it) {
+    var id = 'keCoF-' + f.key, v = it ? (it[f.key] || '') : '';
+    var lab = '<span class="k-field__label">' + esc(f.label) + (f.required ? '<span class="k-field__req" aria-hidden="true">*</span>' : '') + '</span>';
+    var ctl;
+    if (f.type === 'textarea') ctl = '<textarea class="k-input" id="' + id + '" data-f="' + esc(f.key) + '" rows="5">' + esc(v) + '</textarea>';
+    else if (f.type === 'choice') ctl = '<span class="k-select"><select class="k-input" id="' + id + '" data-f="' + esc(f.key) + '"><option value=""></option>'
+      + f.options.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === v ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></span>';
+    else ctl = '<input class="k-input" id="' + id + '" data-f="' + esc(f.key) + '" value="' + esc(v) + '"' + (f.required ? ' required' : '') + '>';
+    return '<label class="k-field" for="' + id + '">' + lab + ctl + '</label>';
+  }
+  function collPhotos() {
+    var e = coll.edit, max = coll.meta.photos.max;
+    return e.fotky.map(function (ph, i) {
+      if (ph.busy) return '<li class="ke-co-ph is-busy"><span class="k-thumb k-thumb--empty">' + kic('loader-circle') + '</span><span class="ke-co-phcap">Nahrávám…</span></li>';
+      return '<li class="ke-co-ph" draggable="true" data-ph="' + i + '"><img src="' + esc(ph.preview || collSrc(ph.src_male)) + '" alt="">'
+        + (i === 0 ? '<span class="k-chip ke-co-main">Hlavní</span>' : '')
+        + '<button class="k-ibtn ke-co-phx" type="button" data-phx="' + i + '" aria-label="Odebrat fotku ' + (i + 1) + '">' + kic('x') + '</button>'
+        + '<input class="k-input k-input--sm ke-co-alt" data-alt="' + i + '" value="' + esc(ph.alt || '') + '" placeholder="Popis fotky (alt)" aria-label="Popis fotky ' + (i + 1) + '"></li>';
+    }).join('') + (e.fotky.length < max ? '<li class="ke-co-ph ke-co-add"><label class="ke-co-drop">' + kic('upload') + '<span>Fotky</span>'
+      + '<input class="k-sr" type="file" accept="image/*" multiple data-files></label></li>' : '');
+  }
+  function collEdit(it) {
+    var m = coll.meta;
+    coll.edit = {id: it ? it.id : null, stav: it ? it.stav : coll.tab,
+                 fotky: (it ? it.fotky || [] : []).map(function (p) { return Object.assign({}, p); })};
+    var b = drawer('coll', it ? (it[m.fields[0].key] || it.id) : 'Nový ' + m.item);
+    sheetEl.classList.add('ke-co-sheet');
+    b.innerHTML = '<button class="k-link ke-co-back" type="button" data-back>' + kic('arrow-left', 14) + m.label + '</button>'
+      + '<div class="k-field"><span class="k-field__label">Fotky <span class="k-field__opt">první je hlavní, pořadí tažením</span></span>'
+      + '<ul class="ke-co-phs" data-phs>' + collPhotos() + '</ul></div>'
+      + m.fields.map(function (f) { return collField(f, it); }).join('')
+      + '<div class="k-field"><span class="k-field__label">Stav</span><div class="k-seg ke-co-seg" role="radiogroup" aria-label="Stav">'
+      + m.states.map(function (s) { return '<button class="k-seg__opt" type="button" role="radio" aria-checked="' + (s[0] === coll.edit.stav) + '" data-st="' + esc(s[0]) + '">' + esc(s[1]) + '</button>'; }).join('')
+      + '</div></div>'
+      + '<div class="ke-co-foot"><button class="k-btn k-btn--primary" type="button" data-save>Uložit</button>'
+      + '<button class="k-btn k-btn--secondary" type="button" data-back>Zavřít</button>'
+      + (it ? '<span class="ke-spacer"></span><button class="k-btn k-btn--danger k-btn--sm" type="button" data-del>' + kic('trash-2') + 'Smazat ' + esc(m.item) + '</button>' : '')
+      + '</div><p class="ke-hint">Uložení je jako u textů: úprava v panelu Změny, Vrátit, a na web až Publikovat.</p>';
+    var phs = $('[data-phs]', b);
+    b.onclick = function (e) {
+      if (e.target.closest('[data-back]')) { collList(); return; }
+      var st = e.target.closest('[data-st]');
+      if (st) { coll.edit.stav = st.dataset.st; $$('[data-st]', b).forEach(function (x) { x.setAttribute('aria-checked', String(x === st)); }); return; }
+      var x = e.target.closest('[data-phx]');
+      if (x) { coll.edit.fotky.splice(Number(x.dataset.phx), 1); phs.innerHTML = collPhotos(); return; }
+      if (e.target.closest('[data-save]')) { collSubmit(e.target.closest('[data-save]')); return; }
+      if (e.target.closest('[data-del]')) {
+        var name = it[m.fields[0].key] || it.id;
+        ask({title: 'Smazat ' + m.item + ' „' + name + '“?', yes: 'Smazat', yesIcon: 'trash-2',
+             desc: 'Zmizí z výpisů. Když už byl na webu, jeho stránka zůstane s textem, že už není v nabídce, vyhledávače ji přestanou ukazovat. Vrátit jde v panelu Změny.',
+             done: function (yes) { if (yes) collSave('delete', {id: it.id}, 'Smazáno. Na web až Publikovat.'); }});
+      }
+    };
+    b.oninput = function (e) { var a = e.target.closest('[data-alt]'); if (a) coll.edit.fotky[Number(a.dataset.alt)].alt = a.value; };
+    b.onchange = function (e) { if (e.target.matches('[data-files]')) { collUpload(Array.prototype.slice.call(e.target.files), phs); e.target.value = ''; } };
+    var from = null;
+    phs.addEventListener('dragstart', function (e) { var li = e.target.closest('[data-ph]'); from = li ? Number(li.dataset.ph) : null; });
+    phs.addEventListener('dragover', function (e) { if (from !== null) e.preventDefault(); });
+    phs.addEventListener('drop', function (e) {
+      e.preventDefault();
+      var li = e.target.closest('[data-ph]');
+      if (from === null || !li) return;
+      var to = Number(li.dataset.ph), ph = coll.edit.fotky.splice(from, 1)[0];
+      coll.edit.fotky.splice(to, 0, ph);
+      from = null;
+      phs.innerHTML = collPhotos();
+    });
+    var first = $('[data-f]', b);
+    if (first && !it) first.focus();
+  }
+  // zmenšení v prohlížeči: delší strana nejvýš max px, EXIF otočení použije prohlížeč, metadata se nepřenesou
+  function collShrink(file, max) {
+    var load = window.createImageBitmap ? createImageBitmap(file, {imageOrientation: 'from-image'}) : Promise.reject(new Error('createImageBitmap'));
+    return load.then(function (img) {
+      var k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      var blob = function (type, q) { return new Promise(function (ok) { c.toBlob(ok, type, q); }); };
+      return blob('image/webp', 0.82).then(function (bl) { return bl && bl.type === 'image/webp' ? bl : blob('image/jpeg', 0.85); })
+        .then(function (bl) { return {blob: bl, w: c.width, h: c.height}; });
+    });
+  }
+  function collB64(blob) {
+    return new Promise(function (ok, no) {
+      var r = new FileReader();
+      r.onload = function () { ok(String(r.result).split(',')[1]); };
+      r.onerror = no;
+      r.readAsDataURL(blob);
+    });
+  }
+  function collUpload(files, phs) {
+    var e = coll.edit, sizes = coll.meta.photos.sizes, room = coll.meta.photos.max - e.fotky.length;
+    if (files.length > room) toast('Víc fotek se nevejde, beru prvních ' + room + '.', 'info');
+    files.slice(0, Math.max(0, room)).forEach(function (f) {
+      var slot = {busy: true};
+      e.fotky.push(slot);
+      phs.innerHTML = collPhotos();
+      var big;
+      collShrink(f, sizes[0]).then(function (r) { big = r; return collShrink(f, sizes[1]); })
+        .then(function (sm) { return Promise.all([collB64(big.blob), collB64(sm.blob)]); })
+        .then(function (b64) { return api('POST', '/api/collection/photo', {key: coll.key, big: b64[0], small: b64[1]}); })
+        .then(function (r) {
+          var i = e.fotky.indexOf(slot);
+          if (!r.ok) { if (i >= 0) e.fotky.splice(i, 1); toast(r.body.error || 'Fotku se nepodařilo nahrát.', 'err'); }
+          else if (i >= 0) { r.body.photo.preview = URL.createObjectURL(big.blob); e.fotky[i] = r.body.photo; }
+          if (coll.edit === e) phs.innerHTML = collPhotos();
+        }, function () {
+          var i = e.fotky.indexOf(slot);
+          if (i >= 0) e.fotky.splice(i, 1);
+          if (coll.edit === e) phs.innerHTML = collPhotos();
+          toast('Fotku ' + f.name + ' se nepodařilo zpracovat. Zkus JPEG nebo jinou fotku.', 'err');
+        });
+    });
+  }
+  function collSubmit(btn) {
+    var e = coll.edit, b = sheetEl;
+    if (e.fotky.some(function (p) { return p.busy; })) { toast('Počkej, až se fotky nahrají.', 'info'); return; }
+    var fields = {};
+    $$('[data-f]', b).forEach(function (x) { fields[x.dataset.f] = x.value; });
+    var fotky = e.fotky.map(function (p) { return {src: p.src, src_male: p.src_male, w: p.w, h: p.h, alt: p.alt || ''}; });
+    btn.disabled = true;
+    collSave(e.id ? 'update' : 'add', {id: e.id, stav: e.stav, item: {fields: fields, fotky: fotky}}, 'Uloženo. Na web až Publikovat.', btn);
+  }
+  function collSave(op, d, msg, btn) {
+    api('POST', '/api/collection', Object.assign({key: coll.key, op: op, v: coll.v}, d)).then(function (r) {
+      if (btn) btn.disabled = false;
+      if (!r.ok) {
+        if (r.body.code === 'stale') { toast(r.body.error, 'info'); collOpen(coll.key, coll.edit && coll.edit.id); return; }
+        failDialog(r.body);
+        return;
+      }
+      setCount(r.body.count);
+      var text = warned(r.body.unchanged ? 'Beze změny.' : msg, r.body.warnings);
+      // po uložení seznam; přidaný kus na záložce svého stavu
+      if (op === 'add' && d.stav) { coll.tab = d.stav; sess('ke-coll-tab-' + coll.key, d.stav); }
+      if ((r.body.pages || []).indexOf(SLUG) >= 0 || (op === 'delete' && SLUG.split('/').pop() === d.id)) {
+        // stránka, na které editor stojí, se změnila: znovu načíst a panel otevřít
+        sess('ke-after', JSON.stringify({toast: text, drawer: 'coll', coll: coll.key}));
+        location.reload();
+        return;
+      }
+      coll.v = r.body.v || coll.v;
+      if (r.body.items) { coll.items = r.body.items; coll.counts = r.body.counts; }
+      toast(text, 'ok');
+      collList();
+    }, function () { if (btn) btn.disabled = false; offline(); });
+  }
+  Object.keys(COLLS).forEach(function (k) {
+    var t = $('#keColl-' + k);
+    if (t) t.onclick = function () { if (openDrawer === 'coll' && coll && coll.key === k) closeDrawer(); else collOpen(k); };
+  });
+  if (MODE === 'edit' && /^#kolekce-/.test(location.hash) && COLLS[location.hash.slice(9)]) collOpen(location.hash.slice(9));
 
   /* ── panel SEO (B12, prototyp prototype/cms-b12, varianta A): oddíly Vyhledávání, Sdílení, Strukturovaná
      data, O vás a FAQ. Hlavička, texty JSON-LD a FAQ jsou texty stránky (cms/seo.py); O vás jsou údaje
@@ -2695,6 +2938,7 @@
       if (after.drawer === 'seo' && $('#keSeo')) renderSeo();
       if (after.drawer === 'extra' && $('#keExtra')) xPanel({});
       if (after.drawer === 'find') renderFind();
+      if (after.drawer === 'coll' && COLLS[after.coll]) collOpen(after.coll);
     } catch (e) { /* nic */ }
   }
 })();

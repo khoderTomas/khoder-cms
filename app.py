@@ -14,8 +14,11 @@ GET  /                 seznam stránek (šasi hostitele)
      /<soubor>         soubory webu ze složky stránek (ne HTML stránky) bez přihlášení: náhled v sandboxu je
                        načítá bez přihlašovacích údajů; chybějící /assets/* → 302 na web
      /api/pages | status | journal | changes | source | seo | find | publish/preview | publish/status
+     /api/collection?key=<kolekce>   panel kolekce (položky, stavy, otisk dat), collection.panel
 POST /api/save | attrs | undo | discard | unlock | lock | source | seo | replace | publish | deploy
-     (attrs = panel Další texty: alt, title, aria-label, placeholder a text v SVG, apply.save_attrs)
+     | collection | collection/photo
+     (attrs = panel Další texty: alt, title, aria-label, placeholder a text v SVG, apply.save_attrs;
+      collection = akce panelu kolekce, collection/photo = fotka do čekárny, collection.py)
 """
 import collections
 import html
@@ -31,6 +34,7 @@ import adapter as AD
 import apply as A
 import blocks as B
 import buildlock
+import collection as CO
 import publish as P
 import replace as R
 import view as V
@@ -45,12 +49,12 @@ TYPES = {".html": HTML, ".css": "text/css; charset=utf-8", ".js": "text/javascri
          ".woff2": "font/woff2", ".woff": "font/woff", ".mp4": "video/mp4", ".webm": "video/webm",
          ".pdf": "application/pdf"}
 KINDS = {"handbuilt": "ruční", "generated": "generovaná", "owner": "owner"}
-WRITES = {"save", "attrs", "undo", "discard", "source", "seo", "replace"}
+WRITES = {"save", "attrs", "undo", "discard", "source", "seo", "replace", "collection"}
 # Náhled: skripty webu běží v sandboxu bez allow-same-origin, takže API editoru nečtou a nezapíšou
 SANDBOX = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms"
 # Editační pohled: jen editor.js (nonce), styly a písma webu, obrázky i z webu (chybějící /assets → 302)
 EDIT_CSP = ("default-src 'self'; script-src 'nonce-%s'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-            "font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https:; media-src 'self' https:; "
+            "font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' https:; "
             "connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
 
 
@@ -227,7 +231,7 @@ class Web:
             return self._out(200, TYPES.get(f.suffix.lower(), "application/octet-stream"), f.read_bytes())
         slug = sub.strip("/")
         slug = slug[:-5] if slug.endswith(".html") else slug
-        if slug and "/" not in slug and slug in self.editor.registry():
+        if slug and slug in self.editor.registry():         # slug smí mít podsložku (stránka položky kolekce)
             return self._page(slug, q)
         f = self._dist_path(sub.lstrip("/"))
         if f is not None:
@@ -255,7 +259,8 @@ class Web:
             metas = {"ke-role": role, "ke-until": hhmm(until) if until else "",
                      "ke-publish": "1" if self.publish else "0", "ke-path": ed.page_rel(slug),
                      "ke-title-suffix": AD.RULES.title_suffix, "ke-parts": json.dumps(parts),
-                     "ke-menu": json.dumps(AD.RULES.menu)}
+                     "ke-menu": json.dumps(AD.RULES.menu),
+                     "ke-collections": json.dumps(CO.config_metas(ed.site), ensure_ascii=False)}
             if self.offline:
                 metas["ke-offline"] = self.offline
             page = V.edit_view(src, slug, kind, lock, prov, ed.script_rel(slug) if kind == "generated" else ed.page_rel(slug),
@@ -291,6 +296,8 @@ class Web:
             return self._json(self.preview())
         if name == "publish/status":
             return self._json(self.publisher.status())
+        if name == "collection":
+            return self._json(CO.panel(ed, q.get("key", [""])[0]))
         return self._error("Neznámé API.", 404)
 
     # ── POST ──
@@ -354,6 +361,12 @@ class Web:
                           d.get("owners") is True)
             if r.get("ok"):
                 ed.audit("replace", entry=r.get("entry"), pages=r.get("pages"))
+        elif name == "collection":
+            r = CO.save(ed, str(d["key"]), str(d["op"]), d)
+            if r.get("ok") and not r.get("unchanged"):
+                ed.audit("collection", entry=r.get("entry"), pages=r.get("pages"), op=d["op"], item=r.get("id"))
+        elif name == "collection/photo":
+            r = {"ok": True, "photo": CO.stage_photo(ed, CO.get(ed.site, str(d["key"])), d["big"], d["small"])}
         elif name in ("publish", "deploy"):
             if not self.publish:
                 return self._error("Odsud se nepublikuje. Publikuj z %s." % (self.publish_url or "adminu na serveru"),
@@ -473,12 +486,17 @@ class Web:
         elif last:
             meta.append('<span>publikováno naposledy %s%s</span>'
                         % (cz_time(last["t"]), ", " + esc(last["by"]) if last.get("by") else ""))
+        reg = self.editor.registry()
+        home = "index" if "index" in reg else (sorted(reg) or [""])[0]
+        colls = "".join('<a class="k-btn k-btn--secondary" href="%s/%s?e=1#kolekce-%s">%s%s</a>'
+                        % (self.base, home, esc(k), ic("package"), esc(c["label"]))
+                        for k, c in CO.config_metas(self.editor.site).items())
         pub = ('<button class="k-btn k-btn--primary" type="button" id="kePublish"%s>%sPublikovat'
                '<span class="k-btn__count" id="keCount"%s>%d</span></button>'
                % ("" if self.publish and total else " disabled", ic("send"), "" if total else " hidden", total))
         body = ('<div class="k-page-head"><div class="k-page-head__text"><h1 class="k-h1">Web</h1>'
                 '<div class="k-meta w-meta">%s</div></div>'
-                '<div class="k-page-head__actions"><button class="k-btn k-btn--secondary" type="button" id="keFind">%s'
+                '<div class="k-page-head__actions">%s<button class="k-btn k-btn--secondary" type="button" id="keFind">%s'
                 'Najít a nahradit</button>%s</div></div>\n'
                 '<div class="w-notices" id="wNotices"></div>\n'
                 '<div class="k-stack">\n<section class="k-card w-pend" id="wPend" aria-labelledby="h-pend"%s>'
@@ -498,7 +516,7 @@ class Web:
                 '<div class="k-state k-state--row" id="keNone" hidden><p class="k-state__desc">Nic nenalezeno.</p></div>'
                 '</section>\n</div>'
                 % ("".join(x if i == 0 else '<span class="k-meta__dv"></span>' + x for i, x in enumerate(meta)),
-                   ic("search"), pub, "" if total else " hidden", ic("search"), seg, "" if total else " disabled",
+                   colls, ic("search"), pub, "" if total else " hidden", ic("search"), seg, "" if total else " disabled",
                    "\n".join(rows)))
         metas = {"ke-mode": "list", "ke-base": self.base, "ke-role": A.actor()["role"],
                  "ke-publish": "1" if self.publish else "0", "ke-publish-url": self.publish_url or ""}

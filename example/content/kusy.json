@@ -1,0 +1,68 @@
+{
+  "polozky": [
+    {
+      "id": "dubova-skrin-s-posuvnymi-dvermi",
+      "stav": "k-mani",
+      "stav_od": "2026-12-01",
+      "pridano": "2026-12-01",
+      "nazev": "Dubová skříň s posuvnými dveřmi",
+      "material": "Dubový masiv, olejovaný",
+      "rozmer": "180 × 60 × 220 cm",
+      "popis": "Skříň zbyla z větší zakázky, zákazník nakonec zvolil vestavbu. Posuvné dveře jedou na tichém kování a uvnitř jsou dvě police a tyč na ramínka.\n\nRádi ji upravíme na výšku vašeho stropu.",
+      "fotky": [
+        {
+          "src": "foto/kusy/000f050cb2a27968-1600.webp",
+          "src_male": "foto/kusy/000f050cb2a27968-800.webp",
+          "w": 1200,
+          "h": 900,
+          "alt": "Dubová skříň s posuvnými dveřmi"
+        }
+      ]
+    },
+    {
+      "id": "kuchynsky-ostruvek-z-jasanu",
+      "stav": "k-mani",
+      "stav_od": "2026-11-20",
+      "pridano": "2026-11-20",
+      "nazev": "Kuchyňský ostrůvek z jasanu",
+      "material": "Jasan a lakované MDF",
+      "rozmer": "140 × 80 × 90 cm",
+      "popis": "Samostatný ostrůvek se zásuvkami na příbory a otevřenou policí. Pracovní deska je z jednoho kusu jasanu.",
+      "fotky": [
+        {
+          "src": "foto/kusy/345294cfeb10976a-1600.webp",
+          "src_male": "foto/kusy/345294cfeb10976a-800.webp",
+          "w": 1600,
+          "h": 900,
+          "alt": "Kuchyňský ostrůvek z jasanu"
+        },
+        {
+          "src": "foto/kusy/c7749ffc551ac7a2-1600.webp",
+          "src_male": "foto/kusy/c7749ffc551ac7a2-800.webp",
+          "w": 1200,
+          "h": 900,
+          "alt": "Kuchyňský ostrůvek z jasanu, fotka 2"
+        }
+      ]
+    },
+    {
+      "id": "renovovana-komoda-po-babicce",
+      "stav": "prodano",
+      "stav_od": "2026-10-15",
+      "pridano": "2026-09-30",
+      "nazev": "Renovovaná komoda po babičce",
+      "material": "Smrk, šelak",
+      "rozmer": "110 × 50 × 85 cm",
+      "popis": "Komodu jsme rozebrali, vyspravili a znovu nalakovali šelakem.",
+      "fotky": [
+        {
+          "src": "foto/kusy/1fecfd48b54f2754-1600.webp",
+          "src_male": "foto/kusy/1fecfd48b54f2754-800.webp",
+          "w": 1200,
+          "h": 900,
+          "alt": "Renovovaná komoda po babičce"
+        }
+      ]
+    }
+  ]
+}

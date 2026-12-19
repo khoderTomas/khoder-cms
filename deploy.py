@@ -20,8 +20,10 @@ Pravidla:
   soubory mimo git (konfigurace s hesly, feedy, staré assety) zůstanou.
 - Commit musí být na `remote/branch` a navazovat na naposledy nasazený. Starší commit
   nasadí jen režim full s --rollback.
-- Režim cms (vynucený příkaz klíče editoru) nasadí jen změny HTML a sitemap. Když commit
-  nese i jiné nenasazené změny, nenasadí nic. Nastavení nečte z commitu, jen z --config.
+- Režim cms (vynucený příkaz klíče editoru) nasadí jen změny HTML a sitemap a navíc nové soubory
+  podle `media` (globy vůči source, fotky kolekce z editoru): soubor podle media, který na cíli
+  už je, nepustí. Když commit nese i jiné nenasazené změny, nenasadí nic. Nastavení nečte
+  z commitu, jen z --config.
 - IndexNow dostane jen URL ze sitemapy, jejichž obsah se změnil (razítko ?v= se nepočítá).
 - Výstup končí řádkem `OK: Deployed version <verze> to <web>`, verze je zkrácený SHA.
 """
@@ -46,9 +48,9 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 DEPLOY_KEYS = {"source", "branch", "remote", "site", "pages", "pages_field", "php", "dotfiles",
-               "file_mode", "state", "target", "indexnow"}
+               "file_mode", "state", "target", "indexnow", "media"}
 DEFAULTS = {"source": "dist", "branch": "main", "remote": "origin", "site": "", "pages": None,
-            "pages_field": "output", "php": [], "dotfiles": [], "file_mode": "644", "state": None}
+            "pages_field": "output", "php": [], "dotfiles": [], "file_mode": "644", "state": None, "media": []}
 PHP_EXT = (".php", ".phtml", ".phar", ".pht", ".phps", ".php3", ".php4", ".php5", ".php7", ".php8")
 SITEMAP = re.compile(r"sitemap[^/]*\.xml\Z")
 STAMP = re.compile(rb'((?<![\w-])(?:href|src)=")([^"?#:]+?\.(?:css|js))(?:\?v=[^"]*)?"')
@@ -118,6 +120,8 @@ def load_config(text, origin="cms.toml"):
     cfg["indexnow"] = d.get("indexnow")
     cfg["source"] = cfg["source"].strip("/")
     cfg["site"] = cfg["site"].rstrip("/")
+    if not isinstance(cfg["media"], list) or not all(isinstance(x, str) and x for x in cfg["media"]):
+        raise DeployError("%s: media je seznam globů (třeba [\"foto/kusy/*.webp\"])." % origin)
     try:
         cfg["file_mode"] = int(str(cfg["file_mode"]), 8)
     except ValueError:
@@ -318,6 +322,10 @@ class LocalTarget:
     def changed(self, out, state_files):
         return {rel for rel, data in out.items() if self.read(rel) != data}
 
+    def is_new(self, rel, state_files):
+        """Soubor na cíli ještě není (režim cms smí nasadit jen nové soubory podle media)."""
+        return self.read(rel) is None
+
     def content_changed(self, rel, src, state_files):
         cur = self.read(rel)
         return cur is None or unstamp(cur) != unstamp(src)
@@ -377,6 +385,10 @@ class _Staged:
         if self.stage is not None:
             shutil.rmtree(self.stage, ignore_errors=True)
             self.stage = None
+
+    def is_new(self, rel, state_files):
+        """Vzdáleně nečteme: nový je soubor, který poslední deploy nenasadil (bez stavu nevíme, tedy ne)."""
+        return state_files is not None and rel not in state_files
 
     def content_changed(self, rel, src, state_files):
         """Obsah vzdáleně nečteme: rozhoduje blob z posledního deploye (bez stavu nevíme nic)."""
@@ -698,7 +710,8 @@ class Deployer:
             state_files = state.get("files") if state else None
             changed = target.changed(out, state_files)
             if caller == "cms":
-                blocked = sorted(r for r in changed if phase(r) == 0)
+                blocked = sorted(r for r in changed if phase(r) == 0
+                                 and not (_matches(r, cfg["media"]) and target.is_new(r, state_files)))
                 if blocked:
                     raise DeployError(
                         "Commit nese nenasazené změny mimo HTML a sitemapu, ty nasadí jen plný deploy "

@@ -110,6 +110,15 @@ class StringsTest(unittest.TestCase):
 
 
 class Merge3Test(unittest.TestCase):
+    def test_reordered_items_with_id_conflict_instead_of_moving_change(self):
+        # editor přeskládal kolekci, main mezitím opravil kus a: oprava nesmí přejít na kus b
+        def doc(order, mat_a="Dub"):
+            items = {"a": {"id": "a", "material": mat_a}, "b": {"id": "b", "material": "Buk"}}
+            return json.dumps({"polozky": [items[i] for i in order]}, ensure_ascii=False, indent=2)
+        self.assertIsNone(J.merge3(doc("ba"), doc("ab"), doc("ab", "OPRAVA")))
+        same = J.merge3(doc("ab", "Jasan"), doc("ab"), doc("ab"))      # bez přeskládání sloučení po položkách
+        self.assertEqual(json.loads(same)["polozky"][0]["material"], "Jasan")
+
     BASE = '{"a": {"t": "jedna", "u": "dva"}, "b": ["x", "y"]}\n'
 
     def test_values_on_one_line_merge_by_path_in_theirs_format(self):

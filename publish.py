@@ -6,7 +6,8 @@ kterém editor běží, se během publikace nemění: sloučení, build i commit
 worktree (ADR 0014, cms/gitsync.py). B = HEAD checkoutu, T = origin/main.
   1. git: checkout na main, žádný merge ani rebase, soubory z journalu nezměnil nikdo jiný.
      Pod zámkem publikace (čeká na něj i sync hostitele) fetch a sloučení zdrojů z journalu
-     git merge-file (úpravy / B / T): ruční a owner stránky a zdroje generátoru.
+     git merge-file (úpravy / B / T): ruční a owner stránky a zdroje generátoru. Nový soubor
+     z editoru (stránka a fotka položky kolekce) se bere celý, smazaný se smaže, když ho main nezměnil.
      Generované stránky a sitemap se neslučují, vzniknou buildem z T. Konflikt, stránka
      smazaná v T nebo se změněným druhem = seznam dotčených úprav a nic se nezmění.
   2. worktree z T se sloučenými zdroji, build a kontrola webu (cms.toml [publish] build)
@@ -301,6 +302,8 @@ class Publisher:
             if not slug:
                 continue
             kb, kt = (reg_b.get(slug) or {}).get("kind"), (reg_t.get(slug) or {}).get("kind")
+            if kb is None:
+                continue                            # nová stránka z editoru (položka kolekce): rozhodne obsah
             if kt is None:
                 conflicts.append(self._conflict(p, entries, base, target, "v main stránka zmizela"))
             elif kt != kb:
@@ -313,10 +316,16 @@ class Publisher:
         merged = {}
         for p in sources:
             b, t = blobs["%s:%s" % (base, p)], blobs["%s:%s" % (target, p)]
-            if t is None:
+            if ours[p] is None:                     # editor soubor smazal (nepublikovaná položka kolekce, fotka)
+                if b is None or t == b:
+                    merged[p] = None
+                else:
+                    conflicts.append(self._conflict(p, entries, base, target, "editor soubor smazal, v main se změnil"))
+                continue
+            if t is None and b is not None:
                 conflicts.append(self._conflict(p, entries, base, target, "v main soubor zmizel"))
                 continue
-            data, n = G.merge(p, ours[p], b, t)
+            data, n = G.merge(p, ours[p], b, t)     # nový soubor z editoru (b i t None) se bere celý
             if n:
                 conflicts.append(self._conflict(p, entries, base, target, None, b, t))
             else:
@@ -439,6 +448,10 @@ class Publisher:
         bez změny proti T je commit T."""
         for p, data in merged.items():
             f = wt.path / p
+            if data is None:
+                if f.exists():
+                    f.unlink()
+                continue
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(data)
         self._step("build", "running")

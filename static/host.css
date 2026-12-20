@@ -164,4 +164,21 @@
 /* Pole na dotyku aspoň 16 px, jinak iOS při psaní zoomuje (sada má 13 px se specifičtějšími selektory) */
 @media (pointer: coarse) {
   .k-input, .k-affix > input, select.k-input, textarea.k-input { font-size: 16px !important; }
+  .h-site { display: inline-block; line-height: 44px; vertical-align: middle; }   /* block kvůli ellipsis */
+}
+
+/* ── Seznam stránek na telefonu (návrh 0.4.0): karta místo tabulky, klepnutí kamkoli otevře úpravy ── */
+@media (max-width: 639px) {
+  .k-card__table:has(> .w-list) { overflow: visible; }
+  .w-list, .w-list tbody { display: block; width: 100%; }
+  .w-list thead { display: none; }
+  .w-list tbody tr { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; padding: 12px 16px; border-top: 1px solid var(--line-2); }
+  .w-list tbody td { display: block; padding: 0; border: 0; background: none !important; box-shadow: none !important; }
+  .w-list .is-wrap { min-width: 0; }
+  .w-list .w-col-opt, .w-list .k-table__actions > .k-btn { display: none; }
+  .w-list tbody td:nth-child(4) { grid-row: 2; grid-column: 1; }
+  .w-list tbody td:nth-child(4):empty { display: none; }
+  .w-list tbody td:last-child { grid-row: 1 / span 2; grid-column: 2; position: relative; z-index: 1; }
+  .w-list .w-open { font-size: 15px; }
+  .w-list .w-open::after { content: ""; position: absolute; inset: 0; }
 }

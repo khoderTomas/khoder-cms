@@ -72,7 +72,7 @@ CSS = ("tokens.css", "components.css", "editor.css", "host.css")
 PUBLIC_STATIC = ("tokens.css", "components.css", "host.css")      # styly přihlašovací stránky
 LOGIN_CSP = ("default-src 'none'; style-src 'self'; img-src 'self' data:; form-action 'self'; "
              "frame-ancestors 'none'; base-uri 'none'")
-OFFLINE = "Server editoru neodpovídá. Zkus to za chvíli znovu."
+OFFLINE = "Server editoru neodpovídá. Zkuste to za chvíli znovu."
 ICON_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 _FILES = {}
 
@@ -244,7 +244,7 @@ class App:
                 " k-notice--" + kind if kind else "", "alert" if kind == "err" else "status",
                 ic("circle-alert" if kind == "err" else "info"), esc(text))
         n = {"chyba": notice("err", "Špatný uživatel nebo heslo."),
-             "brzda": notice("err", "Moc pokusů o přihlášení. Zkus to znovu za %s." % plural_minutes(left)),
+             "brzda": notice("err", "Moc pokusů o přihlášení. Zkuste to znovu za %s." % plural_minutes(left)),
              "odhlaseno": notice("", "Odhlášeno.")}.get(state, "")
         bad = ' aria-invalid="true"' if state == "chyba" else ""
         dis = " disabled" if state == "brzda" else ""
@@ -452,7 +452,7 @@ class Handler(BaseHTTPRequestHandler):
         """Bez přihlášení: stránka → přihlašovací formulář, API → 401 s hláškou pro editor.js."""
         if self.command == "GET" and not path.startswith("/api/"):
             return self._see_other("%s?dalsi=%s" % (LOGIN, urllib.parse.quote(safe_next(self.path), safe="")))
-        return self._json_error("Přihlášení vypršelo. Obnov stránku a přihlas se znovu.", 401)
+        return self._json_error("Přihlášení vypršelo. Obnovte stránku a přihlaste se znovu.", 401)
 
     def _post_ok(self):
         if self.headers.get("X-KE") != "1":

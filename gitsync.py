@@ -219,7 +219,8 @@ class Git:
         coauthors = jména z trailerů Co-authored-by (commit agenta, třeba Claude Code)."""
         fmt = "%h%x1f%s%x1f%an%x1f%cI%x1f%(trailers:key=Co-authored-by,valueonly,separator=%x1d)%x1e"
         tail = ["--", *paths] if paths else []
-        raw = self.out("log", "--format=" + fmt, "-n", str(limit), "%s..%s" % (a, b), *tail)
+        # ne self.out(): strip() bere i oddělovače \x1e a \x1f, poslední commit bez spoluautora by vypadl
+        raw = self.run("log", "--format=" + fmt, "-n", str(limit), "%s..%s" % (a, b), *tail).stdout.decode("utf-8", "replace")
         out = []
         for rec in raw.split("\x1e"):
             parts = rec.strip("\n").split("\x1f")

@@ -351,7 +351,7 @@ def _find(editor, q, sig, fs):
             continue
         lock = None
         if kind == "owner" and slug not in editor.unlocked:
-            lock = "Owner stránka: nahradit v ní jde až po odemčení."
+            lock = "Zamčená stránka: nahradit v ní jde až po odemčení."
         files.append({"path": rel, "kind": kind, "slug": slug, "n": sum(len(h[3]) for h in hits), "lock": lock,
                       "pages": [slug], "where": _where({h[0] for h in hits}), "sample": first})
         internal[rel] = {"type": "html", "slug": slug, "hits": hits}
@@ -470,7 +470,7 @@ def replace(editor, q, rep, files, sig, confirm=None, owners=False):
     files = list(dict.fromkeys(files))
     by = {f["path"]: f for f in pub["files"]}
     if not files:
-        raise A.Fail("Vyber aspoň jeden soubor.", code="empty", status=422)
+        raise A.Fail("Vyberte aspoň jeden soubor.", code="empty", status=422)
     if any(p not in by for p in files):
         raise A.Fail("Ve vybraném souboru se hledaný text nenašel. Hledání jsem spustil znovu.", code="stale", status=409)
     locked = [by[p] for p in files if by[p]["lock"]]
@@ -490,7 +490,7 @@ def replace(editor, q, rep, files, sig, confirm=None, owners=False):
     if confirm != token:
         return dict(plan["summary"], confirm=token, owners=own)
     if own and not owners:
-        raise A.Fail("Nahrazení mění i owner stránky (%s), potvrď je v dialogu." % ", ".join("/" + p for p in own),
+        raise A.Fail("Nahrazení mění i zamčené stránky (%s), potvrďte je v dialogu." % ", ".join("/" + p for p in own),
                      code="owners", status=403)
 
     with A.write_lock(editor.root):
@@ -595,9 +595,7 @@ def _plan_pages(editor, pub, internal, files, rep, fs, parts):
             state[prel] = fs.sha(prel)
             gen.append(page)
         if foreign:
-            raise A.Fail("Zkušební build mění i stránky, kterých se nahrazení netýká (%s). %s/ neodpovídá zdrojům: "
-                         "spusť %s a zkontroluj git diff."
-                         % (", ".join("/" + p for p in foreign[:6]), site.source, site.build_hint()), code="drift", status=409)
+            raise A.foreign_fail(site, foreign, "kterých se nahrazení netýká")
         writes.update(texts)
     # stránky, které převzaly FAQ ze změněné stránky (adapter.Site.followers)
     changed = {s: writes[editor.page_rel(s)] for s in set(pages) | set(gen)}

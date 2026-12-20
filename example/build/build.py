@@ -73,7 +73,7 @@ def generated_drift(data):
             continue
         path = data.root / data.source / (slug + ".html")
         if path.is_file() and path.read_text(encoding="utf-8") != W.render(slug, pages[slug], data):
-            out.append("%s/%s.html: stránka neodpovídá datům %s (spusť python build/build.py)" % (data.source, slug, K.DATA))
+            out.append("%s/%s.html: stránka neodpovídá datům %s (spusťte python build/build.py)" % (data.source, slug, K.DATA))
     for slug in sorted(set(pages) - set(manifest)):
         out.append("%s/%s.html: kus z %s nemá řádek v %s" % (data.source, slug, K.DATA, data.manifest_rel))
     return out

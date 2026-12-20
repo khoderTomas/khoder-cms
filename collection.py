@@ -245,7 +245,7 @@ def stage_photo(editor, coll, big_b64, small_b64):
     try:
         big, small = base64.b64decode(big_b64, validate=True), base64.b64decode(small_b64, validate=True)
     except (ValueError, TypeError):
-        raise Fail("Fotka nepřišla celá, zkus ji nahrát znovu.", status=400)
+        raise Fail("Fotka nepřišla celá, zkuste ji nahrát znovu.", status=400)
     try:
         fmt, w, h = _check_photo(big, coll.sizes[0])
         fmt2, _, _ = _check_photo(small, coll.sizes[1])
@@ -282,7 +282,7 @@ def _photo_bytes(editor, coll, src):
         raise Fail("Fotka %s nepatří do kolekce." % src, status=400)
     f = upload_dir(editor) / name
     if not f.is_file():
-        raise Fail("Fotka %s se ztratila z čekárny, nahraj ji znovu." % name, code="photo", status=409)
+        raise Fail("Fotka %s se ztratila, nahrajte ji znovu." % name, code="photo", status=409)
     return f.read_bytes()
 
 
@@ -319,7 +319,7 @@ def clean_item(coll, src, old=None):
         if f["type"] == "choice" and v and v not in dict(f["options"]):
             raise Fail("Pole %s nemá volbu %r." % (f["label"], v), status=422)
         if f["required"] and not v:
-            raise Fail("Vyplň pole %s." % f["label"], code="required", status=422)
+            raise Fail("Vyplňte pole %s." % f["label"], code="required", status=422)
         out[f["key"]] = v
     photos = src.get("fotky", (old or {}).get("fotky", []))
     if not isinstance(photos, list) or len(photos) > coll.max_photos:

@@ -17,7 +17,7 @@ worktree (ADR 0014, cms/gitsync.py). B = HEAD checkoutu, T = origin/main.
      bez trailera Claude, jsou to ruční úpravy) a push. Když main mezitím ujel, kroky 1 až 4
      se jednou zopakují. Pak mark_published s commitem a posun checkoutu (merge --ff-only).
   5. deploy toho commitu na serveru (cms-deploy v režimu cms: nasadí jen HTML a sitemapu).
-     Když selže, commit zůstává v main a Nasadit znovu (redeploy) ho zkusí znovu.
+     Když selže, commit zůstává v main a Nahrát znovu (redeploy) ho zkusí znovu.
   6. smoke na produkci: stránky z úprav vrací 200 (text se neporovnává)
 Deploy, build, remote, adresa webu, stažení stránky i složka worktree jdou injektovat kvůli testům.
 
@@ -53,17 +53,24 @@ import gitsync as G
 import htmltext as H
 import provenance as PV
 import seo as S
+from fail import for_admin
 from journal import sha
 
 # Deploy: ssh klíčem s vynuceným příkazem (cms-deploy v režimu cms) na cíl z cms.toml [publish]
 # deploy_ssh, proměnná CMS_DEPLOY_SSH ho přebíjí.
-STEPS = [("git", "Sloučení s main"), ("build", "Build a verify"), ("sitemap", "Sitemap"),
-         ("commit", "Commit a push"), ("deploy", "Deploy"), ("smoke", "Kontrola na webu")]
+# Názvy kroků čte majitel webu. Technicky: sloučení s main, build a verify, sitemap, commit a push, deploy, smoke.
+STEPS = [("git", "Načtení cizích změn"), ("build", "Sestavení a kontrola stránek"),
+         ("sitemap", "Mapa webu pro vyhledávače"), ("commit", "Uložení verze"), ("deploy", "Nahrání na web"),
+         ("smoke", "Kontrola na webu")]
 REDEPLOY = ("deploy", "smoke")
 DEPLOYED = re.compile(r"OK: Deployed version (\S+)")
 AUTHOR = re.compile(r"\s*([^<>]*\S)\s*<([^<>\s]+@[^<>\s]+)>\s*")
-CONFLICT = "Úpravy z editoru se střetly se změnami v main, nic se nezměnilo."
-CONFLICT_HOW = "Zahoď je v panelu Změny a po stažení nového main je udělej znovu."
+CONFLICT = "Totéž místo na webu mezitím změnil i někdo jiný, nic se nezměnilo."
+CONFLICT_HOW = "Zahoďte svou úpravu v panelu Změny a po načtení nové verze webu ji udělejte znovu."
+ASK_ADMIN = "Publikovat teď nejde, napište správci webu."
+KINDS = {"handbuilt": "běžná", "generated": "ze šablony", "owner": "zamčená"}
+
+UNEXPECTED = for_admin("Publikace se nepovedla, napište správci webu.", "neočekávaná chyba: %r")
 
 
 class StepFail(Exception):
@@ -126,7 +133,7 @@ def conflict_text(conflicts):
         for e in c["edits"]:
             lines.append("%s: „%s“" % (e["label"], e["text"]) if e["text"] else e["label"])
         if c["commits"]:
-            lines.append("  v main: " + "; ".join(c["commits"]))
+            lines.append("  cizí změny: " + "; ".join(c["commits"]))
     lines.append(CONFLICT_HOW)
     return "\n".join(lines)
 
@@ -175,7 +182,7 @@ class Publisher:
         return self._thread is not None and self._thread.is_alive()
 
     def redeploy_info(self):
-        """Publikovaný commit, který se nenasadil (Nasadit znovu), nebo None."""
+        """Publikovaný commit, který se nenasadil (Nahrát znovu), nebo None."""
         pending = self.journal.undeployed()
         if not pending:
             return None
@@ -219,8 +226,8 @@ class Publisher:
         n, lines = self.repo.log(target, base, limit=3)
         what = ("1 commit, který v %s/%s není" if n == 1
                 else "%d %s, které v %%s/%%s nejsou" % (n, "commity" if n <= 4 else "commitů"))
-        return ("Checkout má %s (%s). Publikovat jde jen nad %s: nejdřív je pushni nebo zahoď."
-                % (what % (self.remote, self.branch), "; ".join(lines), self.branch))
+        return for_admin(ASK_ADMIN, "Checkout má %s (%s). Publikovat jde jen nad %s, nejdřív je potřeba push, "
+                         "nebo je zahodit." % (what % (self.remote, self.branch), "; ".join(lines), self.branch))
 
     # ── náhled před publikací ──
     def default_message(self, entries):
@@ -246,18 +253,20 @@ class Publisher:
         rc, branch = self._git("rev-parse", "--abbrev-ref", "HEAD")
         branch = branch.strip()
         if rc:
-            return ["Tohle není git repozitář, publikovat nejde."]
+            return [for_admin(ASK_ADMIN, "složka webu není git repozitář.")]
         if branch != self.branch:
-            out.append("Publikovat jde jen z větve %s, teď je checkoutnutá %s." % (self.branch, branch))
+            out.append(for_admin(ASK_ADMIN, "publikuje se jen z větve %s, teď je checkoutnutá %s."
+                                 % (self.branch, branch)))
         for name in ("MERGE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD"):
             rc, p = self._git("rev-parse", "--git-path", name)
             if not rc and (self.root / p.strip()).exists():
-                out.append("V gitu právě běží merge nebo rebase, nejdřív ho dokonči.")
+                out.append(for_admin(ASK_ADMIN, "v gitu právě běží merge nebo rebase, nejdřív ho dokončit."))
                 break
         stale = self.journal.stale_files()
         if stale:
-            out.append("Soubory s úpravami z editoru změnil i někdo jiný (%s). Zkontroluj git diff, publikovat teď nejde."
-                       % (", ".join(stale[:6]) + (" …" if len(stale) > 6 else "")))
+            out.append(for_admin("Soubory s vašimi úpravami změnil i někdo jiný mimo editor. " + ASK_ADMIN,
+                                 "zkontrolovat git diff (%s)."
+                                 % (", ".join(stale[:6]) + (" …" if len(stale) > 6 else ""))))
         if not files:
             out.append("Není co publikovat.")
         return out
@@ -281,7 +290,9 @@ class Publisher:
             out["commit_list"] = self.repo.log_detail(base, target, limit=8)
             _, out["conflicts"] = self._merge(entries, files, base, target)
         except G.GitError as e:
-            out["problems"].append("Stav %s/%s se nepodařilo zjistit: %s" % (self.remote, self.branch, e))
+            out["problems"].append(for_admin("Cizí změny webu se nepodařilo načíst, publikovat teď nejde. "
+                                             "Zkuste to za chvíli znovu.",
+                                             "stav %s/%s nejde zjistit: %s" % (self.remote, self.branch, e)))
             return out
         if out["conflicts"]:
             out["problems"].append(CONFLICT + " " + CONFLICT_HOW)
@@ -305,10 +316,10 @@ class Publisher:
             if kb is None:
                 continue                            # nová stránka z editoru (položka kolekce): rozhodne obsah
             if kt is None:
-                conflicts.append(self._conflict(p, entries, base, target, "v main stránka zmizela"))
+                conflicts.append(self._conflict(p, entries, base, target, "stránku mezitím někdo z webu odebral"))
             elif kt != kb:
-                conflicts.append(self._conflict(p, entries, base, target, "v main se změnil druh stránky (%s → %s)"
-                                                % (kb, kt)))
+                conflicts.append(self._conflict(p, entries, base, target, "stránce mezitím někdo změnil druh (%s → %s)"
+                                                % (KINDS.get(kb, kb), KINDS.get(kt, kt))))
         bad = {c["path"] for c in conflicts}
         sources = [p for p in files if p not in derived and p not in bad]
         blobs = self.repo.blobs(["%s:%s" % (r, p) for r in (base, target) for p in sources])
@@ -320,10 +331,11 @@ class Publisher:
                 if b is None or t == b:
                     merged[p] = None
                 else:
-                    conflicts.append(self._conflict(p, entries, base, target, "editor soubor smazal, v main se změnil"))
+                    conflicts.append(self._conflict(p, entries, base, target,
+                                                    "v editoru je smazaný, někdo jiný ho mezitím změnil"))
                 continue
             if t is None and b is not None:
-                conflicts.append(self._conflict(p, entries, base, target, "v main soubor zmizel"))
+                conflicts.append(self._conflict(p, entries, base, target, "soubor mezitím někdo z webu odebral"))
                 continue
             data, n = G.merge(p, ours[p], b, t)     # nový soubor z editoru (b i t None) se bere celý
             if n:
@@ -382,10 +394,14 @@ class Publisher:
                 self._publish(message.strip() or self.default_message(self.journal.unpublished()), author)
             with self._lock:
                 self.state["state"] = "done"
-        except (StepFail, buildlock.Busy, G.GitError) as e:
+        except (StepFail, buildlock.Busy) as e:
             self._failed(str(e))
+        except G.Busy as e:
+            self._failed(for_admin("Právě běží jiná publikace nebo aktualizace webu. Zkuste to za pár minut znovu.", e))
+        except G.GitError as e:
+            self._failed(for_admin("Publikace se nepovedla, napište správci webu.", e))
         except Exception as e:                               # noqa: BLE001 — stav musí skončit
-            self._failed("Neočekávaná chyba: %r" % e)
+            self._failed(UNEXPECTED % e)
         return self.status()
 
     def _failed(self, msg):
@@ -417,26 +433,27 @@ class Publisher:
                 if conflicts:
                     raise StepFail(conflict_text(conflicts))
                 n, _ = self.repo.log(base, target, limit=0)
-                self._step("git", "done", "sloučeno s %s z main" % plural(n, "novým commitem", "novými commity",
-                                                                       "novými commity") if n else "main beze změn")
+                self._step("git", "done", plural(n, "cizí změna načtená", "cizí změny načtené", "cizích změn načtených")
+                           if n else "žádné cizí změny")
                 # 2.–4. build, sitemap a commit ve worktree z T, push
                 with G.Worktree(self.repo, target, self.work_dir) as wt:
                     commit, count = self._build_commit(wt, merged, files, message, author)
                     try:
                         pushed = commit == target or wt.git.push(self.remote, self.branch) == "ok"
                     except G.GitError as e:
-                        raise StepFail("Push selhal, nic se nepublikovalo. Úpravy zůstávají v editoru.\n%s" % e)
+                        raise StepFail(for_admin("Verzi se nepodařilo uložit, nic se nepublikovalo. Úpravy zůstávají "
+                                                 "v editoru.", e))
                 if pushed:
                     break
-                self._step("git", "running", "main se mezitím změnil, slučuji znovu")
+                self._step("git", "running", "web mezitím změnil někdo jiný, načítám znovu")
             else:
-                raise StepFail("main se během publikace změnil dvakrát po sobě, nic se nepublikovalo. Zkus to znovu.")
+                raise StepFail("Web během publikace dvakrát změnil někdo jiný, nic se nepublikovalo. Zkuste to znovu.")
             self.journal.mark_published([e["id"] for e in entries], commit, by=_author_name(author))
             with self._lock:
                 self.state["commit"] = commit[:12]
                 self.state["pages"] = _pages(entries)
-            done = ("%s · %s" % (commit[:12], plural(count, "soubor", "soubory", "souborů")) if count
-                    else "%s · main už úpravy obsahuje" % commit[:12])
+            done = ("verze %s · %s" % (commit[:12], plural(count, "soubor", "soubory", "souborů")) if count
+                    else "verze %s · web už tyhle úpravy obsahuje" % commit[:12])
             note = self._advance(commit, files)
             self._step("commit", "done", done + ("\n" + note if note else ""))
 
@@ -459,35 +476,38 @@ class Publisher:
         if self.build_cmd:
             rc, out = self._run(self.build_cmd, timeout=900, env=env, cwd=wt.path)
             if rc:
-                raise StepFail("Build nebo verify selhal, nic se nepublikovalo.\n%s" % _tail(out))
-            m = re.search(r"BUILD OK[^\n]*", out)
-            self._step("build", "done", m.group(0) if m else "build a verify prošly")
+                raise StepFail(for_admin("Stránky neprošly sestavením nebo kontrolou, nic se nepublikovalo. "
+                                         "Napište správci webu.", "build nebo verify selhal.\n%s" % _tail(out)))
+            self._step("build", "done", "stránky prošly kontrolou")
         else:
-            self._step("build", "done", "web build nemá")
+            self._step("build", "done", "tenhle web se nesestavuje")
 
         self._step("sitemap", "running")
         if self.sitemap_cmd:
             rc, out = self._run(self.sitemap_cmd, timeout=120, env=env, cwd=wt.path)
             if rc:
-                raise StepFail("Sitemap selhala: %s" % _tail(out, 6))
-            self._step("sitemap", "done", "lastmod podle gitu")
+                raise StepFail(for_admin("Mapu webu se nepodařilo vytvořit, nic se nepublikovalo. "
+                                         "Napište správci webu.", "sitemap selhala: %s" % _tail(out, 6)))
+            self._step("sitemap", "done", "data posledních změn doplněná")
         else:
-            self._step("sitemap", "done", "web sitemapu negeneruje")
+            self._step("sitemap", "done", "tenhle web mapu nevytváří")
 
         self._step("commit", "running")
         changed = wt.git.dirty()
         extra = sorted(changed - self._allowed(wt.path, merged, files))
         if extra:
-            raise StepFail("Build změnil soubory mimo úpravy z editoru (%s). Zdroje v main a %s/ spolu nesedí, "
-                           "nic se nepublikovalo." % (", ".join(extra[:6]) + (" …" if len(extra) > 6 else ""),
-                                                      self.site.source))
+            raise StepFail(for_admin("Při sestavení se změnily i stránky, kterých se vaše úpravy netýkají, "
+                                     "nic se nepublikovalo. Napište správci webu.",
+                                     "build změnil soubory mimo úpravy z editoru (%s), zdroje v main a %s/ spolu nesedí."
+                                     % (", ".join(extra[:6]) + (" …" if len(extra) > 6 else ""), self.site.source)))
         if not changed:
             return wt.git.rev("HEAD"), 0
         ident = []
         if author:                                          # uživatel adminu je autor i committer
             m = AUTHOR.fullmatch(author)
             if not m:
-                raise StepFail("Autor commitu musí být ve tvaru „Jméno <e-mail>“, ne %r." % author)
+                raise StepFail(for_admin("Verzi se nepodařilo uložit, napište správci webu.",
+                                         "autor commitu musí být ve tvaru „Jméno <e-mail>“, ne %r." % author))
             ident = ["-c", "user.name=" + m.group(1), "-c", "user.email=" + m.group(2)]
         wt.git.run("add", "-A", "--", *sorted(changed))
         wt.git.run(*ident, "commit", "-q", "-m", message, *(["--author", author] if author else []))
@@ -514,27 +534,27 @@ class Publisher:
         try:
             r = G.advance(self.repo, commit, owned=files)
         except G.GitError as e:
-            return "Checkout se neposunul (%s), úpravy jsou v main." % e
+            return "Pro správce webu: checkout se neposunul (%s), úpravy jsou v main." % e
         if r["blocked"]:
-            return ("Checkout se neposunul, rozpracované soubory mimo editor (%s) mění i main. Posune ho další sync."
-                    % ", ".join(r["blocked"][:6]))
+            return ("Pro správce webu: checkout se neposunul, rozpracované soubory mimo editor (%s) mění i main. "
+                    "Posune ho další sync." % ", ".join(r["blocked"][:6]))
         return ""
 
     # ── deploy a smoke ──
     def start_redeploy(self):
-        """Nasadit znovu: deploy a smoke posledního publikovaného commitu, který se nenasadil."""
+        """Nahrát znovu: deploy a smoke posledního publikovaného commitu, který se nenasadil."""
         with self._lock:
             if self.running():
                 raise buildlock.Busy("Publikace právě běží.")
             if not self.journal.undeployed():
-                raise A.Fail("Není co nasadit znovu, publikované úpravy jsou nasazené.", code="empty", status=409)
+                raise A.Fail("Není co nahrát znovu, publikované úpravy na webu jsou.", code="empty", status=409)
             self.state = self._fresh("running", REDEPLOY)
             self._current = None
             self._thread = threading.Thread(target=self.redeploy, daemon=True)
             self._thread.start()
 
     def redeploy(self):
-        """Nasadit znovu synchronně (vlákno ze start_redeploy(), testy volají přímo)."""
+        """Nahrát znovu synchronně (vlákno ze start_redeploy(), testy volají přímo)."""
         with self._lock:
             if self.state["state"] != "running":
                 self.state = self._fresh("running", REDEPLOY)
@@ -542,7 +562,7 @@ class Publisher:
         try:
             pending = self.journal.undeployed()
             if not pending:
-                raise StepFail("Není co nasadit znovu, publikované úpravy jsou nasazené.")
+                raise StepFail("Není co nahrát znovu, publikované úpravy na webu jsou.")
             commit = pending[-1]["commit"]                  # nejnovější publikace, starší commity jsou v ní
             with self._lock:
                 self.state["commit"] = commit[:12]
@@ -553,24 +573,25 @@ class Publisher:
         except StepFail as e:
             self._failed(str(e))
         except Exception as e:                               # noqa: BLE001 — stav musí skončit
-            self._failed("Neočekávaná chyba: %r" % e)
+            self._failed(UNEXPECTED % e)
         return self.status()
 
     def _deploy(self, commit, entries):
         self._step("deploy", "running")
         if not self.deploy_cmd:
-            raise StepFail("Úpravy jsou v main (commit %s), deploy není nastavený (cms.toml [publish] deploy_ssh "
-                           "nebo deploy = \"direct\")." % commit[:12])
+            raise StepFail(for_admin("Úpravy jsou uložené, ale nahrání na web není nastavené. Napište správci webu.",
+                                     "commit %s je v main, chybí cms.toml [publish] deploy_ssh nebo deploy = \"direct\"."
+                                     % commit[:12]))
         rc, out = self._run([c.replace("{sha}", commit) for c in self.deploy_cmd], timeout=600)
         m = DEPLOYED.search(out)
         if rc or not m:
-            raise StepFail("Úpravy jsou v main (commit %s), ale deploy selhal. Nasadit znovu ho zkusí znovu.\n%s"
-                           % (commit[:12], _tail(out)))
+            raise StepFail(for_admin("Úpravy jsou uložené, ale na web se nenahrály. Zkuste tlačítko Nahrát znovu.",
+                                     "commit %s je v main, deploy selhal.\n%s" % (commit[:12], _tail(out))))
         version = m.group(1)
         with self._lock:
             self.state["version"] = version
         self.journal.mark_deployed([e["id"] for e in self.journal.undeployed()], version)
-        self._step("deploy", "done", "OK: Deployed version %s" % version)
+        self._step("deploy", "done", "verze %s" % version)
         self._smoke(entries, version)
 
     def _smoke(self, entries, version):
@@ -590,8 +611,8 @@ class Publisher:
             if code != 200:
                 bad.append("/%s vrací %s" % (slug, code))
         if bad:
-            raise StepFail("Nasazeno (verze %s), ale stránka na webu neodpovídá: %s" % (version, "; ".join(bad)))
-        self._step("smoke", "done", "%s vrací 200" % plural(len(slugs), "stránka", "stránky", "stránek"))
+            raise StepFail("Úpravy jsou na webu (verze %s), ale některá stránka se nenačetla: %s" % (version, "; ".join(bad)))
+        self._step("smoke", "done", plural(len(slugs), "stránka se načetla", "stránky se načetly", "stránek se načetlo"))
 
 
 def _has_pin(path):
@@ -904,12 +925,12 @@ class _Lits:
                     continue
                 b, a = self.j.before_bytes(e, path), self.j.after_bytes(e, path, self.entries)
                 if b is None or a is None:
-                    raise A.Fail("%s se od úpravy %s změnil i mimo editor, zahodit ji jde jen ručně přes git."
+                    raise A.Fail("%s se od úpravy %s změnil i mimo editor, zahodit ji může jen správce webu přes git."
                                  % (_src_name(path), e.get("label", e["id"])), code="conflict", status=409)
                 sb, lb, kb = self.parse(path, b)
                 sa, la, ka = self.parse(path, a)
                 if kb != ka:
-                    raise A.Fail("Úprava %s změnila v %s i kód mimo texty, zahodit ji jde jen ručně přes git."
+                    raise A.Fail("Úprava %s změnila v %s i kód mimo texty, zahodit ji může jen správce webu přes git."
                                  % (e.get("label", e["id"]), path), code="conflict", status=409)
                 out.update({(path, i): sb[x.a:x.z] for i, (x, y) in enumerate(zip(lb, la))
                             if sb[x.a:x.z] != sa[y.a:y.z]})
@@ -984,7 +1005,7 @@ def discard(editor, slug, confirm=None):
 
     with A.write_lock(editor.root):
         if any(_file_sha(editor.root, p) != h for p, h in state.items()):
-            raise A.Fail("Soubory se mezitím změnily. Otevři Změny znovu.", code="stale", status=409)
+            raise A.Fail("Soubory se mezitím změnily. Otevřete Změny znovu.", code="stale", status=409)
         e = j.discard(writes, [x["id"] for x in covers], slug=slug, pages=pages, label="/%s · zahození změn" % slug)
     return {"ok": True, "entry": e["id"], "discarded": len(covers), "pages": pages, "files": sorted(writes),
             "notes": notes}
@@ -994,8 +1015,8 @@ def _no_replace(entries):
     """Nahrazení sahá do mnoha souborů: se stránkou ho zahodit nejde, jen celé přes Vrátit."""
     e = next((x for x in entries if x.get("kind") == "replace"), None)
     if e:
-        raise A.Fail("Stránku mění i Najít a nahradit („%s“ → „%s“) na %s. Nejdřív ho vrať v panelu Změny, "
-                     "pak stránku zahoď." % (_cut(e.get("before") or "", 40), _cut(e.get("after") or "", 40),
+        raise A.Fail("Stránku mění i Najít a nahradit („%s“ → „%s“) na %s. Nejdřív ho vraťte v panelu Změny, "
+                     "pak stránku zahoďte." % (_cut(e.get("before") or "", 40), _cut(e.get("after") or "", 40),
                                              plural(len(e.get("pages") or []), "stránce", "stránkách", "stránkách")),
                      code="conflict", status=409)
 
@@ -1008,7 +1029,7 @@ def _discard_file(editor, rel, entries, seed, head):
     """Ruční a owner stránka: celý soubor z HEAD."""
     other = sorted({f["path"] for e in seed for f in e["files"]} - {rel})
     if other:
-        raise A.Fail("Úpravy stránky zapsaly i jiné soubory (%s), zahodit je jde jen ručně přes git." % ", ".join(other),
+        raise A.Fail("Úpravy stránky zapsaly i jiné soubory (%s), zahodit je může jen správce webu přes git." % ", ".join(other),
                      code="conflict", status=409)
     return seed, {rel: head}, {rel: _file_sha(editor.root, rel)}, _file_notes(editor.journal, rel, entries, seed, head)
 
@@ -1025,9 +1046,7 @@ def _file_notes(j, rel, entries, seed, head):
 
 
 def _foreign(site, foreign):
-    return A.Fail("Zkušební build mění i stránky, kterých se zahazované úpravy netýkají (%s). %s/ neodpovídá "
-                  "zdrojům: spusť %s a zkontroluj git diff."
-                  % (", ".join("/" + p for p in foreign[:6]), site.source, site.build_hint()), code="drift", status=409)
+    return A.foreign_fail(site, foreign, "kterých se zahazované úpravy netýkají")
 
 
 def _discard_sources(editor, slug, kind, entries, done, seed, head, sources):
@@ -1041,7 +1060,7 @@ def _discard_sources(editor, slug, kind, entries, done, seed, head, sources):
     if kind != "generated":
         other = sorted({f["path"] for e in seed for f in e["files"]} - sources - {editor.page_rel(s) for s in reg})
         if other:
-            raise A.Fail("Úpravy stránky zapsaly i jiné soubory (%s), zahodit je jde jen ručně přes git."
+            raise A.Fail("Úpravy stránky zapsaly i jiné soubory (%s), zahodit je může jen správce webu přes git."
                          % ", ".join(other), code="conflict", status=409)
     lits = _Lits(j, entries, sources)
     closure = {e["id"] for e in seed}
@@ -1067,7 +1086,7 @@ def _discard_sources(editor, slug, kind, entries, done, seed, head, sources):
         cur, cl, ck = lits.parse(path, data)
         first = next(e for e in covers if any(k[0] == path for k in lits.of(e)))
         if ck != lits.parse(path, j.before_bytes(first, path))[2]:
-            raise A.Fail("%s se od úprav změnil i mimo texty, zahodit je jde jen ručně přes git." % _src_name(path),
+            raise A.Fail("%s se od úprav změnil i mimo texty, zahodit je může jen správce webu přes git." % _src_name(path),
                          code="conflict", status=409)
         s = cur
         for _, i in sorted((k for k in target if k[0] == path), key=lambda k: -cl[k[1]].a):
@@ -1147,7 +1166,8 @@ def drift(editor):
         if ok:
             gen = outputs
         else:
-            problems.append("Zkušební build generovaných stránek selhal: %s" % _tail(err, 2))
+            problems.append(for_admin("Stránky ze šablony teď nejde sestavit, napište správci webu.",
+                                      "zkušební build generovaných stránek selhal: %s" % _tail(err, 2)))
     differ, fails = [], []
     for slug, v in sorted(reg.items()):
         try:
@@ -1160,10 +1180,11 @@ def drift(editor):
             differ.append(slug)
         fails += editor.check(slug, cur)
     if differ:
-        problems.append("%s/ neodpovídá zdrojům u %d %s (%s). Spusť %s a zkontroluj git diff."
-                        % (editor.site.source, len(differ), "stránky" if len(differ) == 1 else "stránek",
-                           ", ".join("/" + s for s in differ[:5]) + (" …" if len(differ) > 5 else ""),
-                           editor.site.build_hint()))
+        problems.append(for_admin("Některé stránky neodpovídají uloženým textům, napište správci webu.",
+                                  "%s/ neodpovídá zdrojům u %d %s (%s), spustit %s a zkontrolovat git diff."
+                                  % (editor.site.source, len(differ), "stránky" if len(differ) == 1 else "stránek",
+                                     ", ".join("/" + s for s in differ[:5]) + (" …" if len(differ) > 5 else ""),
+                                     editor.site.build_hint())))
     if fails:
-        problems.append("Verify hlásí %s, první: %s" % (plural(len(fails), "chybu", "chyby", "chyb"), fails[0]))
+        problems.append("Kontrola webu hlásí %s, první: %s" % (plural(len(fails), "chybu", "chyby", "chyb"), fails[0]))
     return problems

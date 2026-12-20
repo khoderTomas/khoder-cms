@@ -4,6 +4,19 @@ Verze se řídí [sémantickým verzováním](https://semver.org/lang/cs/). Do v
 verze (0.x.0) změnit rozhraní adaptéru nebo `cms.toml`. Co pak v adaptéru upravit, píše `UPGRADING.md`.
 Opravná verze (0.x.y) rozhraní nemění.
 
+## 0.4.1 (2026-12-20)
+
+Texty editoru pro majitele webu. Rozhraní adaptéru 1 i průběh publikace beze změny.
+
+- Kroky publikace: Načtení cizích změn, Sestavení a kontrola stránek, Mapa webu pro vyhledávače,
+  Uložení verze, Nahrání na web, Kontrola na webu. Dialog a upozornění mluví o verzi a cizích změnách
+  místo o commitech a větvi `main`, tlačítko Nasadit znovu se jmenuje Nahrát znovu.
+- Editor uživateli vyká ve všech hláškách.
+- Chyba, kterou nevyřeší uživatel, řekne, co se stalo, a že má napsat správci webu. Technický detail
+  stojí zvlášť za „Pro správce webu:“.
+- Oprava: ve výpisu cizích změn chyběla nejstarší, když neměla spoluautora. Střet pak neřekl, kdo
+  místo změnil.
+
 ## 0.4.0 (2026-12-20)
 
 Editor na telefonu. Rozhraní adaptéru 1 beze změny, aktualizace je jen `git subtree pull`.

@@ -53,7 +53,7 @@ from journal import Conflict, Journal
 LD_RE = re.compile(r'(<script type="application/ld\+json">)(.*?)(</script>)', re.S)
 
 
-LOCK_PART_ROLE = "Menu a patičku mění admin: změna se propíše na všechny stránky, i na owner stránky."
+LOCK_PART_ROLE = "Menu a patičku mění admin: změna se propíše na všechny stránky, i na zamčené stránky."
 WHY_PIN_ATOM = "Úprava smazala nebo zdvojila pevný prvek (číslo, ikonu) v textu, který build bere z dat nebo ze skriptu."
 LOCK_ENTITY_ROLE = "Údaje o vás a výchozí témata mění admin: změna se propíše na všechny stránky, které je nesou."
 _ARIA_CURRENT = re.compile(r'[ \t\r\n]+aria-current="[^"]*"')    # počítá build (adaptér), v šabloně není
@@ -83,6 +83,22 @@ def actor():
 def _actor_name():
     a = actor()
     return None if a["login"] == LOCAL["login"] else (a.get("name") or a["login"])
+
+
+def _drift_fail(what, rel, site):
+    """Stránka nesedí na sdílený soubor (šablonu): uživateli co se stalo, příkaz pro správce zvlášť."""
+    return Fail("%s se liší od společné šablony, nic jsem nezapsal. Napište správci webu." % what,
+                code="drift", status=409,
+                details=["Pro správce webu: stránka neodpovídá %s, spustit %s." % (rel, site.build_hint())])
+
+
+def foreign_fail(site, foreign, which):
+    """Zkušební build mění i stránky, kterých se zápis netýká (which = „kterých se změna netýká“)."""
+    return Fail("Uložení by změnilo i stránky, %s. Nic jsem nezapsal, napište správci webu." % which,
+                code="drift", status=409,
+                details=["Stránky: %s" % ", ".join("/" + p for p in foreign[:6]) + (" …" if len(foreign) > 6 else ""),
+                         "Pro správce webu: %s/ neodpovídá zdrojům, spustit %s a zkontrolovat git diff."
+                         % (site.source, site.build_hint())])
 
 
 _LOCKS = {}
@@ -197,14 +213,14 @@ class Editor:
                 return "Zkušební build generované stránky selhal, úpravy jsou zamčené: %s" % pv.error[-300:]
             return None
         if k == "owner" and slug not in self.unlocked:
-            return "Owner stránka: nejdřív ji odemkni (jen role admin, na 30 minut)."
+            return "Zamčená stránka: nejdřív ji odemkněte (jen role admin, na 30 minut)."
         return None
 
     def source_lock(self, slug):
         """Proč nejde uložit celý zdroj stránky (generovaná stránka má zdroj ve skriptu)."""
         if self.kind(slug) == "generated":
             return ("Generovaná stránka: zdrojem je %s, %s by build přepsal. "
-                    "Texty uprav v editoru, skript přes Clauda." % (self.script_rel(slug), self.page_rel(slug)))
+                    "Texty upravte v editoru, skript přes Clauda." % (self.script_rel(slug), self.page_rel(slug)))
         return self.lock_reason(slug)
 
     # ── generované stránky ──
@@ -298,7 +314,7 @@ class Editor:
         if why:
             raise Fail(why, code="locked", status=403)
         if block is None:
-            raise Fail("Stránka se mezitím změnila. Načti ji znovu.", code="stale", status=409)
+            raise Fail("Stránka se mezitím změnila. Načtěte ji znovu.", code="stale", status=409)
         try:
             new_inner = H.reconstruct(src, block, after_html)
         except H.EditError as e:
@@ -328,12 +344,12 @@ class Editor:
         if got != new_inner and H.norm(got) != H.norm(new_inner):
             notes.append("Build text ještě upravil: „%s“" % H.norm(got))
         if notes and confirm != token:
-            return {"confirm": token, "message": "Po buildu vypadá text jinak, než jsi napsal.", "details": notes}
+            return {"confirm": token, "message": "Po buildu vypadá text jinak, než jste napsali.", "details": notes}
 
         rel = self.page_rel(slug)
         with write_lock(self.root):
             if self.read_page(slug) != src or self._stale_followers(followers):
-                raise Fail("Stránka se mezitím změnila. Načti ji znovu.", code="stale", status=409)
+                raise Fail("Stránka se mezitím změnila. Načtěte ji znovu.", code="stale", status=409)
             new_text = H.norm(block_text(src, block, got))
             files = {rel: cand.encode("utf-8")}
             files.update({self.page_rel(p): c.encode("utf-8") for p, (_, c) in followers.items()})
@@ -398,7 +414,7 @@ class Editor:
         if not changed:
             return {"ok": True, "unchanged": True}
         if any(PV.read(self.root, fk) != pv.srcs[fk] for fk in changed):
-            raise Fail("Stránka nebo zdroj se mezitím změnily. Načti stránku znovu.", code="stale", status=409)
+            raise Fail("Stránka nebo zdroj se mezitím změnily. Načtěte stránku znovu.", code="stale", status=409)
 
         # 2. zkušební build dotčených stránek, build v paměti a kontrola každé změněné stránky
         reg = self.registry()
@@ -438,7 +454,7 @@ class Editor:
         if notes and confirm != token:
             return {"confirm": token, "message": "Úprava změní víc než tenhle blok.", "details": notes, "owners": own}
         if own and not owners:
-            raise Fail("Změna mění i owner stránky (%s), potvrď je v dialogu." % ", ".join("/" + p for p in own),
+            raise Fail("Změna mění i zamčené stránky (%s), potvrďte je v dialogu." % ", ".join("/" + p for p in own),
                        code="owners", status=403)
 
         # 4. zápis: zdroje i všechny změněné stránky v jednom záznamu journalu
@@ -446,7 +462,7 @@ class Editor:
             if (self.read_page(slug) != src or not self._fresh(plan["state"])
                     or any(PV.read(self.root, fk) != pv.srcs[fk] for fk in changed)):
                 _PART_PLANS.pop(pkey, None)
-                raise Fail("Stránka nebo zdroj se mezitím změnily. Načti stránku znovu.", code="stale", status=409)
+                raise Fail("Stránka nebo zdroj se mezitím změnily. Načtěte stránku znovu.", code="stale", status=409)
             new_text = H.norm(block_text(src, block, got))
             entry = self.journal.write({rel: text.encode("utf-8") for rel, text in writes.items()},
                                        slug=slug, pages=[slug] + pages, block=block.n,
@@ -502,7 +518,7 @@ class Editor:
                                 "nebo skriptu se na něj už nepropíšou."]}
         with write_lock(self.root):
             if self.read_page(slug) != src or self._stale_followers(followers):
-                raise Fail("Stránka se mezitím změnila. Načti ji znovu.", code="stale", status=409)
+                raise Fail("Stránka se mezitím změnila. Načtěte ji znovu.", code="stale", status=409)
             new_text = H.norm(block_text(cand, target))
             files = {rel: cand.encode("utf-8")}
             files.update({self.page_rel(p): c.encode("utf-8") for p, (_, c) in followers.items()})
@@ -527,12 +543,10 @@ class Editor:
         mine = [b.n for b in B.blocks(src) if b.part == rel]
         tblocks = B.blocks(tpl, part=rel)
         if len(mine) != len(tblocks) or block.n not in mine:
-            raise Fail("Sdílená část stránky neodpovídá %s, nic jsem nezapsal. Spusť %s."
-                       % (rel, self.site.build_hint()), code="drift", status=409)
+            raise _drift_fail("Sdílená část stránky", rel, self.site)
         tb = tblocks[mine.index(block.n)]
         if _page_part(block.inner(src)) != tb.inner(tpl):
-            raise Fail("Text na stránce neodpovídá %s, nic jsem nezapsal. Spusť %s."
-                       % (rel, self.site.build_hint()), code="drift", status=409)
+            raise _drift_fail("Text na stránce", rel, self.site)
         try:
             new_inner = _page_part(H.reconstruct(src, block, after_html))
         except H.EditError as e:
@@ -562,12 +576,12 @@ class Editor:
                     "after": after, "pages": [{"slug": p, "kind": reg[p]["kind"]} for p in pages],
                     "owners": own, "details": notes}
         if own and not owners:
-            raise Fail("Změna mění i owner stránky (%s), potvrď je v dialogu." % ", ".join("/" + p for p in own),
+            raise Fail("Změna mění i zamčené stránky (%s), potvrďte je v dialogu." % ", ".join("/" + p for p in own),
                        code="owners", status=403)
         with write_lock(self.root):
             if not self._fresh(plan["state"]):
                 _PART_PLANS.pop(key, None)
-                raise Fail("Stránky nebo %s se mezitím změnily. Načti stránku znovu." % rel, code="stale", status=409)
+                raise Fail("Stránky nebo %s se mezitím změnily. Načtěte stránku znovu." % rel, code="stale", status=409)
             entry = self.journal.write({k: v.encode("utf-8") for k, v in plan["writes"].items()}, slug=None,
                                        kind="replace", pages=pages, block=None, part=rel,
                                        label="Sdílený text · %s" % rel, before=before[:300], after=after[:300])
@@ -651,10 +665,7 @@ class Editor:
                     warnings += self.check(p, cand)
                     built[p] = cand
                 if foreign:
-                    raise Fail("Zkušební build mění i stránky, kterých se změna netýká (%s). %s/ neodpovídá "
-                               "zdrojům: spusť %s a zkontroluj git diff."
-                               % (", ".join("/" + p for p in foreign[:6]), site.source, site.build_hint()),
-                               code="drift", status=409)
+                    raise foreign_fail(site, foreign, "kterých se změna netýká")
             followers = self.faq_followers(built, warnings)
         writes = dict(texts)
         writes.update({self.page_rel(p): c for p, c in built.items()})
@@ -685,12 +696,12 @@ class Editor:
             i, a = int(c["i"]), str(c["a"])
             x = nodes[i] if 0 <= i < len(nodes) else None
             if x is None or a not in x.names or (i, a) in seen:
-                raise Fail("Text na stránce už není tam, kde byl. Načti stránku znovu.", code="stale", status=409)
+                raise Fail("Text na stránce už není tam, kde byl. Načtěte stránku znovu.", code="stale", status=409)
             seen.add((i, a))
             span = _attr_span(src, x.node, a)
             old = C.norm(src[span[0]:span[1]])
             if old != _squash(c["old"]):
-                raise Fail("%s „%s“ se mezitím změnil. Načti stránku znovu." % (C.ATTR_LABELS[a], _cut(old)),
+                raise Fail("%s „%s“ se mezitím změnil. Načtěte stránku znovu." % (C.ATTR_LABELS[a], _cut(old)),
                            code="stale", status=409)
             if x.lock:
                 raise Fail(x.lock, code="role" if x.lock == LOCK_PART_ROLE else "locked", status=403)
@@ -732,10 +743,10 @@ class Editor:
                     "details": [pins[0]["pin"], "Uložím ho přímo do stránky. Prvek se tím od zdroje odpojí: "
                                 "další změny dat nebo generátoru se na něj už nepropíšou."]}
         if notes and confirm != token:
-            return {"confirm": token, "message": "Po buildu vypadá text jinak, než jsi napsal.", "details": notes}
+            return {"confirm": token, "message": "Po buildu vypadá text jinak, než jste napsali.", "details": notes}
         with write_lock(self.root):
             if self.read_page(slug) != src or self._stale_followers(followers):
-                raise Fail("Stránka se mezitím změnila. Načti ji znovu.", code="stale", status=409)
+                raise Fail("Stránka se mezitím změnila. Načtěte ji znovu.", code="stale", status=409)
             files = {rel: cand.encode("utf-8")}
             files.update({self.page_rel(p): c.encode("utf-8") for p, (_, c) in followers.items()})
             entry = self.journal.write(files, slug=slug, pages=[slug] + sorted(followers), block="attrs",
@@ -750,15 +761,13 @@ class Editor:
         tnodes = C.attr_nodes(tpl, "handbuilt", part=rel)
         mine = [x for x in nodes if x.part == rel]
         if len(mine) != len(tnodes) or any(x.names != t.names for x, t in zip(mine, tnodes)):
-            raise Fail("Sdílená část stránky neodpovídá %s, nic jsem nezapsal. Spusť %s."
-                       % (rel, self.site.build_hint()), code="drift", status=409)
+            raise _drift_fail("Sdílená část stránky", rel, self.site)
         edits = []
         for r in rows:
             t = tnodes[mine.index(r["x"])]
             span = _attr_span(tpl, t.node, r["a"])
             if C.norm(tpl[span[0]:span[1]]) != r["old"]:
-                raise Fail("Text na stránce neodpovídá %s, nic jsem nezapsal. Spusť %s."
-                           % (rel, self.site.build_hint()), code="drift", status=409)
+                raise _drift_fail("Text na stránce", rel, self.site)
             edits.append((span, _attr_enc(r["a"], r["new"])))
         return _splice_attrs(tpl, edits)
 
@@ -787,12 +796,12 @@ class Editor:
                     "changes": [{"i": r["i"], "a": r["a"], "old": r["old"], "new": r.get("got", r["new"]),
                                  "part": r["x"].part} for r in rows]}
         if own and not owners:
-            raise Fail("Změna mění i owner stránky (%s), potvrď je v dialogu." % ", ".join("/" + p for p in own),
+            raise Fail("Změna mění i zamčené stránky (%s), potvrďte je v dialogu." % ", ".join("/" + p for p in own),
                        code="owners", status=403)
         with write_lock(self.root):
             if self.read_page(slug) != src or not self._fresh(plan["state"]):
                 _PART_PLANS.pop(key, None)
-                raise Fail("Stránky nebo %s se mezitím změnily. Načti stránku znovu." % parts, code="stale", status=409)
+                raise Fail("Stránky nebo %s se mezitím změnily. Načtěte stránku znovu." % parts, code="stale", status=409)
             entry = self.journal.write({k: v.encode("utf-8") for k, v in plan["writes"].items()}, slug=None,
                                        kind="replace", pages=pages, block=None, part=parts,
                                        label="Další texty · %s" % parts, before=_attr_sum(rows, "old"),
@@ -808,7 +817,7 @@ class Editor:
             raise Fail(why, code="locked", status=403)
         src = self.read_page(slug)
         if B.page_hash(src) != base:
-            raise Fail("Soubor se mezitím změnil. Načti ho znovu.", code="stale", status=409)
+            raise Fail("Soubor se mezitím změnil. Načtěte ho znovu.", code="stale", status=409)
         content = content.replace("\r\n", "\n")
         if "\r\n" in src:
             content = content.replace("\n", "\r\n")
@@ -819,7 +828,7 @@ class Editor:
         followers = self.faq_followers({slug: cand}, warnings)
         with write_lock(self.root):
             if self.read_page(slug) != src or self._stale_followers(followers):
-                raise Fail("Soubor se mezitím změnil. Načti ho znovu.", code="stale", status=409)
+                raise Fail("Soubor se mezitím změnil. Načtěte ho znovu.", code="stale", status=409)
             files = {self.page_rel(slug): cand.encode("utf-8")}
             files.update({self.page_rel(p): c.encode("utf-8") for p, (_, c) in followers.items()})
             entry = self.journal.write(files, slug=slug, pages=[slug] + sorted(followers),
@@ -841,7 +850,7 @@ class Editor:
     def seo_lock(self, slug, sp=None):
         k = self.kind(slug)
         if k == "owner" and slug not in self.unlocked:
-            return "Owner stránka: nejdřív ji odemkni (jen role admin, na 30 minut)."
+            return "Zamčená stránka: nejdřív ji odemkněte (jen role admin, na 30 minut)."
         if sp is not None and sp.error:
             return "Zkušební build generované stránky selhal, SEO je jen ke čtení: %s" % sp.error[-300:]
         return None
@@ -1056,7 +1065,7 @@ class Editor:
             return {"confirm": token, "file": rel, "message": "Uložit údaje o vás?", "changes": summary,
                     "pages": [{"slug": p, "kind": reg[p]["kind"]} for p in pages], "owners": own}
         if shared and own and not owners:
-            raise Fail("Změna mění i owner stránky (%s), potvrď je v dialogu." % ", ".join("/" + p for p in own),
+            raise Fail("Změna mění i zamčené stránky (%s), potvrďte je v dialogu." % ", ".join("/" + p for p in own),
                        code="owners", status=403)
         before = " · ".join("%s: %s" % (x["label"], _seo_text(x["old"])) for x in summary)[:300]
         after = " · ".join("%s: %s" % (x["label"], _seo_text(x["new"])) for x in summary)[:300]

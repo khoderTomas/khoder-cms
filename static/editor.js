@@ -1878,7 +1878,7 @@
     return false;
   }
   function placeFloat(c) {
-    if (c.float.classList.contains('ke-float--touch') && phone()) return;        // na telefonu sedí dole nad klávesnicí (CSS)
+    if (c.float.classList.contains('ke-float--touch') && phone()) { c.float.style.position = c.float.style.top = c.float.style.left = ''; return; }        // na telefonu sedí dole nad klávesnicí (CSS)
     var f = c.float, r = c.el.getBoundingClientRect();
     f.style.position = c.fixed ? 'fixed' : 'absolute';
     var oy = c.fixed ? 0 : scrollY, ox = c.fixed ? 0 : scrollX;

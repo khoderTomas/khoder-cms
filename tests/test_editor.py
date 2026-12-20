@@ -278,6 +278,7 @@ class StaticTest(unittest.TestCase):
         for rule in ("--h-control: 44px", "font-size: 16px", ".k-kbd { display: none; }", ".ke-bar { height: 60px; }",
                      "body.ke-edit [data-ke]"):
             self.assertIn(rule, touch)
+        self.assertIn(".ke-dock { display: none; }", css[:css.index("@media (max-width: 639px) {\n  /* nahoře")])   # mimo telefon skrytá
         phone = css[css.index("@media (max-width: 639px) {\n  /* nahoře"):]
         for rule in (".ke-dock {", "body.ke-kb", ".ke-float.ke-float--touch", "var(--ke-kb, 0px)", ".ke-co-foot {"):
             self.assertIn(rule, phone)

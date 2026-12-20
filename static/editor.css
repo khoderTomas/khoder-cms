@@ -446,6 +446,8 @@ textarea.k-input.ke-seo-field { min-height: 0; padding: 5px 10px; line-height: 2
   body.ke-edit [data-ke][contenteditable="true"] { outline: 2px solid currentColor !important; }
 }
 /* fotky položky kolekce: šipky a Hlavní pod fotkou (myš i dotyk) */
+/* spodní lišta jen na telefonu (styl v @media max-width 639px), jinde skrytá */
+.ke-dock { display: none; }
 .ke-co-phbar { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .ke-co-phis { color: var(--muted); font-size: var(--text-12); }
 /* výběr stránky ukazuje název, ne adresu: písmo rozhraní místo neproporcionálního */

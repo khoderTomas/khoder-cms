@@ -48,7 +48,7 @@ TYPES = {".html": HTML, ".css": "text/css; charset=utf-8", ".js": "text/javascri
          ".webp": "image/webp", ".avif": "image/avif", ".gif": "image/gif", ".ico": "image/x-icon",
          ".woff2": "font/woff2", ".woff": "font/woff", ".mp4": "video/mp4", ".webm": "video/webm",
          ".pdf": "application/pdf"}
-KINDS = {"handbuilt": "ruční", "generated": "generovaná", "owner": "owner"}
+KINDS = {"handbuilt": "běžná", "generated": "ze šablony", "owner": "zamčená"}
 WRITES = {"save", "attrs", "undo", "discard", "source", "seo", "replace", "collection"}
 # Náhled: skripty webu běží v sandboxu bez allow-same-origin, takže API editoru nečtou a nezapíšou
 SANDBOX = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms"
@@ -475,7 +475,7 @@ class Web:
         seg = "".join('<button class="k-seg__opt" type="button" role="radio" aria-checked="%s" data-kind="%s">%s '
                       '<span class="k-seg__count">%d</span></button>'
                       % ("true" if not k else "false", k, label, len(pages) if not k else counts.get(k, 0))
-                      for k, label in (("", "Vše"), ("handbuilt", "Ruční"), ("generated", "Generované"), ("owner", "Owner")))
+                      for k, label in (("", "Vše"), ("handbuilt", "Běžné"), ("generated", "Ze šablony"), ("owner", "Zamčené")))
         last = self.editor.journal.last_published()
         meta = ['<span><b>%s</b></span>' % P.plural(len(pages), "stránka", "stránky", "stránek")]
         if self.site:

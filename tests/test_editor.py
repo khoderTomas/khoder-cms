@@ -150,6 +150,8 @@ class ServiceTest(ServerCase):
         self.assertEqual(r.status, 303)
         r, _ = self.c.req("GET", "/assets/style.css")              # soubory webu pro náhled v sandboxu
         self.assertEqual(r.status, 200)
+        r, body = self.c.req("GET", "/favicon.ico")                # web bez ikony: 204, ne přesměrování na přihlášení
+        self.assertEqual((r.status, body), (204, ""))
 
     def test_unknown_host_is_refused(self):
         r, _ = self.c.req("GET", "/health", host="evil.example.com")
@@ -249,6 +251,42 @@ class ServiceTest(ServerCase):
         self.assertEqual(r.status, 200)
         self.assertIn('<symbol id="ke-i-', body)
         self.assertIn("/_admin/ui.css", body)
+
+
+class StaticTest(unittest.TestCase):
+    """Statika motoru: komentáře v CSS sedí, dotykový režim a telefon jsou v CSS i JS (0.4.0)."""
+
+    def test_css_comments_close_what_they_open(self):
+        # zbloudilé „*/“ za komentářem zneplatní pravidlo za ním (0.3.0: :root v components.css a s ním ikony masek)
+        for f in sorted(E.STATIC.glob("*.css")):
+            rest = re.sub(r"/\*.*?\*/", "", f.read_text(encoding="utf-8"), flags=re.S)
+            self.assertNotIn("*/", rest, f.name)
+            self.assertNotIn("/*", rest, f.name)
+
+    def test_mask_icons_live_in_root(self):
+        text = re.sub(r"/\*.*?\*/", "", (E.STATIC / "components.css").read_text(encoding="utf-8"), flags=re.S)
+        root = re.search(r":root \{(.*?)\n\}", text, re.S)
+        self.assertIsNotNone(root)
+        for var in ("--k-icon-check:", "--k-icon-chevron:"):
+            self.assertIn(var, root.group(1))
+        ui = re.sub(r"/\*.*?\*/", "", E.Host.ui_css(), flags=re.S)     # /_admin/ui.css: tokeny pod .ke-ui
+        self.assertTrue(any("--k-icon-check:" in b for b in re.findall(r"\.ke-ui \{(.*?)\n\}", ui, re.S)))
+
+    def test_touch_and_phone_rules(self):
+        css = (E.STATIC / "editor.css").read_text(encoding="utf-8")
+        touch = css[css.index("@media (pointer: coarse)"):]
+        for rule in ("--h-control: 44px", "font-size: 16px", ".k-kbd { display: none; }", ".ke-bar { height: 60px; }",
+                     "body.ke-edit [data-ke]"):
+            self.assertIn(rule, touch)
+        phone = css[css.index("@media (max-width: 639px) {\n  /* nahoře"):]
+        for rule in (".ke-dock {", "body.ke-kb", ".ke-float.ke-float--touch", "var(--ke-kb, 0px)", ".ke-co-foot {"):
+            self.assertIn(rule, phone)
+        self.assertIn(".w-list .w-open::after", (E.STATIC / "host.css").read_text(encoding="utf-8"))
+        js = (E.STATIC / "editor.js").read_text(encoding="utf-8")
+        for code in ("ke-dock", "visualViewport", "--ke-kb", "ke-float--touch", "data-phmv", "data-phmain",
+                     "matchMedia('(pointer: coarse)')", "jpeg([0.8, 0.7, 0.6])"):
+            self.assertIn(code, js)
+        self.assertNotIn("ppc-audit", js)                         # příklad odkazu obecný, ne z jednoho webu
 
 
 class LocalTest(ServerCase):

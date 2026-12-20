@@ -486,6 +486,8 @@ class Handler(BaseHTTPRequestHandler):
             if app.web.public("GET", path):             # soubory webu pro náhled v sandboxu
                 self.user = None
                 return self._web("GET", path, q)
+            if path == "/favicon.ico":                  # prohlížeč se ptá sám; bez ikony webu nic, ne přihlášení
+                return self._send(b"", TEXT_CT, 204)
             if not self._auth_ok():
                 return self._deny(path)
             return self._web("GET", path, q)

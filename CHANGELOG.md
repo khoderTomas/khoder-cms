@@ -4,6 +4,31 @@ Verze se řídí [sémantickým verzováním](https://semver.org/lang/cs/). Do v
 verze (0.x.0) změnit rozhraní adaptéru nebo `cms.toml`. Co pak v adaptéru upravit, píše `UPGRADING.md`.
 Opravná verze (0.x.y) rozhraní nemění.
 
+## 0.4.0 (2026-12-20)
+
+Editor na telefonu. Rozhraní adaptéru 1 beze změny, aktualizace je jen `git subtree pull`.
+
+- Dotykový režim (`pointer: coarse`): ovládací prvky aspoň 44 px, pole s písmem 16 px (iOS jinak
+  při psaní stránku přiblíží), bez nápověd klávesových zkratek, lišta 60 px.
+- Co jde upravit, je na dotyku vidět bez najetí myší: přerušovaný obrys v barvě textu bloku,
+  upravovaný blok plný. Klepnutí na zamčený blok ukáže důvod.
+- Lišta úprav textu na dotyku: Tučně, Kurzíva, Odkaz, Zrušit, Uložit. Na telefonu sedí dole nad
+  klávesnicí (`visualViewport`), klepnutí na ni nebere bloku fokus ani výběr.
+- Spodní lišta na telefonu (pod 640 px): první dvě kolekce, Změny s počtem, Další (ostatní kolekce,
+  SEO, Další texty, Najít a nahradit) a Publikovat. Panely leží mezi horní a spodní lištou.
+- Fotky položky kolekce: šipky a Hlavní pod fotkou (při dvou a více fotkách), řazení bez tažení.
+  Formulář položky má Uložit stále na očích.
+- Fotky z WebKitu (Safari, Chrome pro iOS), kde canvas neumí WebP: JPEG s kvalitou podle velikosti
+  (0,8, 0,7, 0,6 do zhruba 0,2 B na pixel), místo pevné 0,85 (fotka 1920 px měla 1,3 MB).
+- Seznam stránek na telefonu jako karty, klepnutí kamkoli na kartu otevře úpravy. Druhy stránek
+  srozumitelně: běžná, ze šablony, zamčená (dřív ruční, generovaná, owner). Výběr stránky v liště
+  ukazuje název stránky místo adresy.
+- Oprava: zbloudilé `*/` v `components.css` zneplatnilo `:root` a s ním ikony zaškrtávátka a šipky
+  výběru. Test hlídá, že každý komentář v CSS motoru sedí.
+- Drobnosti: „Není co publikovat.“ v dialogu jen jednou, `/favicon.ico` bez ikony webu vrátí 204
+  místo přesměrování na přihlášení, obecný příklad adresy odkazu, prázdná volba výběru v kolekci
+  ukazuje „Výchozí“.
+
 ## 0.3.0 (2026-12-19)
 
 Kolekce položek z dat webu. Rozhraní adaptéru 1, web bez kolekce se neupravuje, co přidat pro kolekci,

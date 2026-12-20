@@ -95,6 +95,17 @@ class RepoBase(unittest.TestCase):
         return (self.work / name).read_text(encoding="utf-8")
 
 
+class LogDetailTest(RepoBase):
+    def test_commit_without_coauthor_is_listed(self):
+        base = git(self.other, "rev-parse", "HEAD")
+        for i, trailer in enumerate(("", "\n\nCo-authored-by: Claude <a@example.com>", "")):
+            (self.other / "dist/b.html").write_text("<p>b%d</p>\n" % i, encoding="utf-8", newline="")
+            git(self.other, "commit", "-q", "-am", "změna %d%s" % (i, trailer))
+        got = G.Git(self.other).log_detail(base, "HEAD")
+        self.assertEqual([(c["subject"], c["author"], c["coauthors"]) for c in got],
+                         [("změna 2", "Test", []), ("změna 1", "Test", ["Claude"]), ("změna 0", "Test", [])])
+
+
 class AdvanceTest(RepoBase):
     def test_unrelated_dirty_file_stays_and_checkout_moves(self):
         target = self.main_commit({"dist/b.html": "<p>b main</p>\n"})

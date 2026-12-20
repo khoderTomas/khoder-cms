@@ -221,7 +221,7 @@ class ServiceTest(ServerCase):
             self.assertEqual(r.status, 401)
         r, body = self.c.login("jana", "spatne-heslo-123", ip="203.0.113.5")
         self.assertEqual(r.status, 429)
-        self.assertIn("Moc pokusů o přihlášení. Zkus to znovu za 15 minut.", body)
+        self.assertIn("Moc pokusů o přihlášení. Zkuste to znovu za 15 minut.", body)
         r, _ = self.c.login("jana", "heslo-jany-123", ip="203.0.113.5")
         self.assertEqual(r.status, 429)                           # ani správné heslo
         r, _ = self.c.login("jana", "heslo-jany-123", ip="198.51.100.7")
@@ -579,7 +579,7 @@ class InstallGuideTest(unittest.TestCase):
                       self.guide.replace("\n   ", " "))
         self.assertIn("die \"režim cms umí jen deploy, dry-run a status\"",
                       (CMS / "bin" / "cms-deploy").read_text(encoding="utf-8"))
-        self.assertIn("Push selhal, nic se nepublikovalo", (CMS / "publish.py").read_text(encoding="utf-8"))
+        self.assertIn("Verzi se nepodařilo uložit, nic se nepublikovalo", (CMS / "publish.py").read_text(encoding="utf-8"))
         flow = self.install["github-deploy.yml"]
         for name in ("secrets.DEPLOY_KEY", "secrets.DEPLOY_KNOWN_HOSTS", "vars.DEPLOY_SSH"):
             self.assertIn(name, flow)
@@ -588,6 +588,35 @@ class InstallGuideTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TextsTest(unittest.TestCase):
+    """Texty editoru čte majitel webu: vykání, kroky publikace bez slov z gitu, detail pro správce zvlášť."""
+    FILES = ("app.py", "apply.py", "collection.py", "editor.py", "journal.py", "publish.py", "replace.py", "seo.py",
+             "static/editor.js")
+    INFORMAL = re.compile(
+        r"(?<![\w-])(?i:zkus|počkej|načti|ulož|zruš|klikni|klepni|přepiš|uprav|oprav|vyber|vyplň|potvrď|spusť|zkontroluj|"
+        r"otevři|vrať|zahoď|odemkni|obnov|přihlas|publikuj|označ|nahraj|dokonči|udělej|napiš|tebe|tobě|tvůj|tvoje|jsi|"
+        r"\w+(?:íš|áš|eš))(?![\w-])")
+
+    def test_formal_address(self):
+        bad = ["%s:%d %s" % (f, i, m.group(0)) for f in self.FILES
+               for i, line in enumerate((CMS / f).read_text(encoding="utf-8").splitlines(), 1)
+               for m in self.INFORMAL.finditer(line)]
+        self.assertEqual(bad, [])
+
+    def test_publish_steps(self):
+        self.assertEqual([k for k, _ in P.STEPS], ["git", "build", "sitemap", "commit", "deploy", "smoke"])
+        for _, label in P.STEPS:
+            self.assertNotRegex(label.lower(), r"main|build|verify|sitemap|commit|push|deploy")
+
+    def test_admin_detail_is_separate(self):
+        msg, tech = P.for_admin("Publikovat teď nejde.", "větev x").split("\n")
+        self.assertEqual((msg, tech), ("Publikovat teď nejde.", "Pro správce webu: větev x"))
+        e = P.A.foreign_fail(AD.load(EXAMPLE), ["kontakt"], "kterých se změna netýká")
+        self.assertNotIn("git", e.msg)
+        self.assertEqual((e.code, e.status), ("drift", 409))
+        self.assertTrue(any("git diff" in d for d in e.details), e.details)
 
 
 class SmokeTest(unittest.TestCase):
@@ -608,7 +637,7 @@ class SmokeTest(unittest.TestCase):
     def test_page_without_new_text_passes(self):
         steps = self.run_smoke({})
         self.assertEqual(steps[-1][:2], ("smoke", "done"))
-        self.assertIn("3 stránky vrací 200", steps[-1][2])
+        self.assertIn("3 stránky se načetly", steps[-1][2])
 
     def test_missing_page_fails(self):
         with self.assertRaises(P.StepFail) as cm:

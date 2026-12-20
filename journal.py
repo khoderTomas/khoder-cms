@@ -14,7 +14,7 @@ Zahodit (publish.discard) je záznam kind=discard: pending → discard. Nese baj
 discarded, takže se nepublikují a z panelu Změny zmizí.
 
 Publikace: published s commit (úpravy jsou na větvi), po deployi i version.
-Published bez version = commit čeká na Nasadit znovu.
+Published bez version = commit čeká na Nahrát znovu.
 
 Záznam nese user (kdo úpravu udělal, ze who()); audit všech akcí je audit.jsonl ve stejné složce.
 """
@@ -171,7 +171,7 @@ class Journal:
             if later:
                 raise Conflict("Soubor %s se od úpravy změnil zahozením změn stránky /%s. Tuhle úpravu už vrátit "
                                "nejde, zahodit ji jde na její stránce." % (", ".join(changed), later[-1].get("slug", "")))
-            raise Conflict("Soubor se od úpravy změnil (%s). Nejdřív vrať pozdější úpravy."
+            raise Conflict("Soubor se od úpravy změnil (%s). Nejdřív vraťte pozdější úpravy."
                            % ", ".join(changed))
         self._restore(e)
         e["state"] = "undone"

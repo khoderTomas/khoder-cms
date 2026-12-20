@@ -310,7 +310,7 @@ class Web:
         except ValueError:
             return self._error("Neplatný požadavek.", 400)
         if name in WRITES and self.publisher.running():
-            return self._error("Právě běží publikace. Počkej, až doběhne.", 409, code="busy")
+            return self._error("Právě běží publikace. Počkejte, až doběhne.", 409, code="busy")
         if name == "save":
             r = ed.save_block(d["slug"], int(d["n"]), d["h"], d["page"], d["html"], d.get("confirm"), d.get("owners") is True)
             if r.get("ok") and not r.get("unchanged"):
@@ -369,7 +369,7 @@ class Web:
             r = {"ok": True, "photo": CO.stage_photo(ed, CO.get(ed.site, str(d["key"])), d["big"], d["small"])}
         elif name in ("publish", "deploy"):
             if not self.publish:
-                return self._error("Odsud se nepublikuje. Publikuj z %s." % (self.publish_url or "adminu na serveru"),
+                return self._error("Odsud se nepublikuje. Publikujte z %s." % (self.publish_url or "adminu na serveru"),
                                    403, code="publish_off")
             if name == "publish":
                 self.publisher.start(str(d.get("message") or ""), author=A.author(A.actor()))

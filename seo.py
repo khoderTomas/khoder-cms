@@ -611,7 +611,7 @@ def entity_panel(data, slug, carriers, page_obj, lock=None, shared_lock=None):
     exp = entity_expected(data, slug)
     drift = None
     if page_obj != exp:
-        drift = "Údaje o vás na stránce neodpovídají %s. Spusť build (Claude Code)." % ent["file"]
+        drift = "Údaje o vás na stránce nejsou aktuální, napište správci webu. Pro správce webu: neodpovídají %s, spustit build." % ent["file"]
     fields = []
     for k, lab in ent.get("text", ()):
         v = _dig(exp, k)

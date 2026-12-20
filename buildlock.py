@@ -72,7 +72,7 @@ def acquire(who, wait=60.0):
                     pass
                 continue
             if time.time() > end:
-                raise Busy("Build právě běží jinde (%s)." % holder().get("who", "?"))
+                raise Busy("Web se právě sestavuje jinde (%s). Zkuste to za chvíli znovu." % holder().get("who", "?"))
             time.sleep(0.2)
             continue
         with os.fdopen(fd, "w", encoding="utf-8") as f:

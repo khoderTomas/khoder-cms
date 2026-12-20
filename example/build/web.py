@@ -307,7 +307,7 @@ def check(slug, s, data=None, others=None):
             fails.append("%s: %s" % (b, e))
             break
         if nxt != cur:
-            fails.append("%s: %s neodpovídá datům (spusť python build/build.py)" % (b, STEP_LABEL[name]))
+            fails.append("%s: %s neodpovídá datům (spusťte python build/build.py)" % (b, STEP_LABEL[name]))
         cur = nxt
     if kind in KINDS:
         try:

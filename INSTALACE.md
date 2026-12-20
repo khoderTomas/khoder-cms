@@ -115,7 +115,7 @@ Příkazy jako `cms` (`sudo -iu cms`), kromě řádků se `sudo`, ty pouští sp
    ```
    Na GitHubu: Settings › Deploy keys › Add deploy key a **zaškrtněte Allow write access**. Když má
    `main` pravidla, která vyžadují pull request, přidejte v rulesetu do Bypass list položku Deploy keys.
-   Jinak publikace skončí hláškou „Push selhal, nic se nepublikovalo“.
+   Jinak publikace skončí hláškou „Verzi se nepodařilo uložit, nic se nepublikovalo“.
 2. **Checkout a data.**
    ```
    git clone git@github.com:vas-ucet/mojedilna.git ~/web
@@ -206,8 +206,8 @@ Web pak `root /var/www/mojedilna;`, `try_files $uri $uri.html =404;` a `error_pa
 
 - `curl -s https://editor.mojedilna.cz/health` vrátí `ok`.
 - `https://editor.mojedilna.cz` v prohlížeči přesměruje na přihlášení a po přihlášení ukáže seznam stránek.
-- Malá úprava textu a Publikovat: kroky Sloučení s main, Build a verify, Sitemap, Commit a push, Deploy
-  a Kontrola na webu skončí zeleně a commit je v `main` na GitHubu.
+- Malá úprava textu a Publikovat: kroky Načtení cizích změn, Sestavení a kontrola stránek, Mapa webu
+  pro vyhledávače, Uložení verze, Nahrání na web a Kontrola na webu skončí zeleně a commit je v `main` na GitHubu.
 
 ## Web na jiném serveru
 

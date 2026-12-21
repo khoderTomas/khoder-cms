@@ -289,6 +289,23 @@ class StaticTest(unittest.TestCase):
             self.assertIn(code, js)
         self.assertNotIn("ppc-audit", js)                         # příklad odkazu obecný, ne z jednoho webu
 
+    def test_phone_keyboard(self):
+        # 0.4.2: s klávesnicí se stránka nepřiblíží, horní lišta zmizí a kurzor zůstane nad lištou úprav
+        css = (E.STATIC / "editor.css").read_text(encoding="utf-8")
+        start = css.index("@media (max-width: 639px) {\n  /* nahoře")
+        phone = css[start:css.index("\n}", start)]                # jen blok telefonu, jinde by pravidla vadila
+        for rule in ("body.ke-editing .ke-bar, body.ke-kb .ke-bar { visibility: hidden; }",
+                     "body.ke-kb .ke-sheet.k-drawer { top: var(--ke-vvtop, 0px); }",
+                     "body.ke-kb .ke-co-foot { position: static; }", ".ke-float__note.is-open"):
+            self.assertIn(rule, phone)
+        js = (E.STATIC / "editor.js").read_text(encoding="utf-8")
+        self.assertIn("if (MODE === 'edit' && ios()) {", js)      # viewport se mění jen v úpravě stránky a jen na iOS
+        for code in ("maximum-scale=1", "function revealCaret()", "'--ke-vvtop'", "requestAnimationFrame(kbd)",
+                     "addEventListener('selectionchange'",
+                     "addEventListener('touchmove', function () { panned = true; }", "if (cur && !panned) revealCaret();",
+                     "if (!cur || cur.fixed) return;", "bar.getBoundingClientRect().top > -1 ? v.offsetTop : 0", "h > 80 && (v.scale < 1.05 || writing)"):
+            self.assertIn(code, js)
+
 
 class LocalTest(ServerCase):
     public = False

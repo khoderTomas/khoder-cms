@@ -493,6 +493,20 @@ textarea.k-input.ke-seo-field { min-height: 0; padding: 5px 10px; line-height: 2
   .ke-float--touch .ke-float__row { flex-wrap: nowrap; }
   .ke-float--touch .ke-fmt { width: 44px; padding: 0; font-size: 17px; }
   body.ke-editing { padding-bottom: 140px; }
+  /* Khoder CMS 0.4.2, klávesnice a úprava textu: nahoře nic, ať zbyde co nejvíc místa pro text. Horní lišta by
+     s klávesnicí stejně ujížděla (iOS posouvá viditelnou část po stránce), panel se posadí na začátek viditelné části. */
+  body.ke-editing .ke-bar, body.ke-kb .ke-bar { visibility: hidden; }
+  body.ke-editing .ke-banners, body.ke-kb .ke-banners { position: static; }
+  body.ke-kb .ke-sheet.k-drawer { top: var(--ke-vvtop, 0px); }
+  /* lišta úprav na klávesnici: nižší, bez rezervy pro domovský proužek, za klávesnicí plynule, poznámka na jeden řádek */
+  .ke-float.ke-float--touch { padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); transition: bottom .18s ease-out; }
+  body.ke-kb .ke-float.ke-float--touch { padding-bottom: 6px; }
+  .ke-float--touch .ke-float__note { align-items: center; padding: 4px 8px; }
+  .ke-float--touch .ke-float__note > .k-ic { margin-top: 0; }
+  .ke-float--touch .ke-float__note > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ke-float--touch .ke-float__note.is-open > span { white-space: normal; }
+  /* formulář v panelu s klávesnicí: patička s Uložit a Smazat nejede nad klávesnicí, zůstane na konci formuláře */
+  body.ke-kb .ke-co-foot { position: static; }
   /* formulář položky: Uložit pořád po ruce */
   .ke-co-foot { position: sticky; bottom: -16px; z-index: 2; margin: 0 -20px -16px; padding: 10px 20px 16px; background: var(--surface); border-top: 1px solid var(--line-2); }
   .ke-co-foot + .ke-hint { display: none; }

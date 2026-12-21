@@ -152,15 +152,20 @@
     // --ke-vvtop = kde viditelná část začíná: iOS ji s klávesnicí posouvá po stránce a pevná horní lišta by ujela,
     // proto ji s klávesnicí CSS na telefonu schová a panel se posadí sem. Přepočet jednou za snímek.
     if (window.visualViewport) {
-      var kbdRaf = 0;
+      var kbdRaf = 0, kbH = visualViewport.height, kbScale = visualViewport.scale;
       var kbd = function () {
         kbdRaf = 0;
         var v = visualViewport, h = Math.max(0, Math.round(innerHeight - v.height - v.offsetTop));
         var ds = document.documentElement.style;
         ds.setProperty('--ke-kb', h + 'px');
         ds.setProperty('--ke-vvtop', Math.max(0, Math.round(v.offsetTop)) + 'px');
-        document.body.classList.toggle('ke-kb', h > 80);
-        if (cur) revealCaret();
+        // viditelnou část zmenší i přiblížení prsty: bez rozepsaného pole to klávesnice není a lišty zůstanou
+        var a = document.activeElement, writing = !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+        document.body.classList.toggle('ke-kb', h > 80 && (v.scale < 1.05 || writing));
+        // klávesnice se otevřela nebo zavřela (ne přiblížení ani lišta prohlížeče): kurzor znovu hlídat i po posunu prstem
+        if (Math.abs(v.scale - kbScale) > .01) { kbScale = v.scale; kbH = v.height; }
+        else if (Math.abs(v.height - kbH) > 80) { kbH = v.height; panned = false; }
+        if (cur && !panned) revealCaret();
       };
       var kbdSoon = function () { if (!kbdRaf) kbdRaf = requestAnimationFrame(kbd); };
       visualViewport.addEventListener('resize', kbdSoon);
@@ -1898,7 +1903,8 @@
   // Telefon: iOS při psaní posune stránku jen tak, aby kurzor nebyl pod klávesnicí, o liště úprav nad ní neví.
   // Řádek s kurzorem proto vytáhneme nad lištu a pod horní okraj viditelné části. Jednou za snímek; kde lišta
   // skončí, se počítá z viditelné části okna (lišta k ní teprve dojíždí).
-  var caretRaf = 0;
+  // Kdo si při psaní odroluje prstem jinam, toho stránka ke kurzoru vrátí, až když zase píše nebo kurzor přesune.
+  var caretRaf = 0, panned = false;
   function caretBox() {
     var s = getSelection();
     if (!s.rangeCount || !s.focusNode || !cur.el.contains(s.focusNode)) return null;
@@ -1917,17 +1923,23 @@
     if (caretRaf || !cur || !cur.float || !cur.float.classList.contains('ke-float--touch') || !phone()) return;
     caretRaf = requestAnimationFrame(function () {
       caretRaf = 0;
-      if (!cur) return;
+      if (!cur || cur.fixed) return;                            // pevný prvek webu (menu) se stránkou nejede
       var q = caretBox() || cur.el.getBoundingClientRect();     // bez kurzoru aspoň začátek bloku
       var v = window.visualViewport, top = (v ? v.offsetTop : 0) + 8;
       var bottom = (v ? v.offsetTop + v.height : innerHeight) - cur.float.offsetHeight - 12;
-      if (q.bottom > bottom) scrollBy(0, Math.max(0, Math.min(q.bottom - bottom, q.top - top)));
-      else if (q.top < top) scrollBy(0, q.top - top);
+      var d = q.bottom > bottom ? Math.max(0, Math.min(q.bottom - bottom, q.top - top)) : Math.min(0, q.top - top);
+      if (!d) return;
+      var y = scrollY;
+      scrollBy({top: d, behavior: 'instant'});
+      // přilepený prvek (sticky) se stránkou nejede: posun kurzoru nepomohl, stránku vrátit
+      var dy = scrollY - y, q2 = caretBox() || cur.el.getBoundingClientRect();
+      if (dy && Math.abs(q.top - q2.top) < Math.abs(dy) / 2) scrollBy({top: -dy, behavior: 'instant'});
     });
   }
   if (MODE === 'edit') {
-    document.addEventListener('selectionchange', function () { if (cur) revealCaret(); });
-    document.addEventListener('input', function (e) { if (cur && cur.el.contains(e.target)) revealCaret(); }, true);
+    document.addEventListener('selectionchange', function () { if (cur) { panned = false; revealCaret(); } });
+    document.addEventListener('input', function (e) { if (cur && cur.el.contains(e.target)) { panned = false; revealCaret(); } }, true);
+    document.addEventListener('touchmove', function () { panned = true; }, {capture: true, passive: true});
   }
   function placeFloat(c) {
     if (c.float.classList.contains('ke-float--touch') && phone()) { c.float.style.position = c.float.style.top = c.float.style.left = ''; return; }        // na telefonu sedí dole nad klávesnicí (CSS)
@@ -1956,6 +1968,7 @@
     var r = e && document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null;
     if (r && el.contains(r.startContainer)) { var s = getSelection(); s.removeAllRanges(); s.addRange(r); }
     place();
+    panned = false;
     revealCaret();
   }
 

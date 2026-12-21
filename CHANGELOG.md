@@ -13,6 +13,7 @@ Editor na telefonu s klávesnicí. Rozhraní adaptéru 1 beze změny, aktualizac
 - Horní lišta se při psaní a s klávesnicí schová, na text zbyde víc místa.
 - Lišta úprav je nižší a za klávesnicí jede plynule. Poznámka v ní má jeden řádek, klepnutí ji rozbalí.
 - Řádek s kurzorem zůstává nad lištou úprav, i když se klávesnice otevře nebo změní výšku.
+  Rolovat prstem při psaní jde dál, ke kurzoru se stránka vrátí až s dalším psaním.
 - Panel (kolekce, SEO, Další texty) s klávesnicí začíná nahoře ve viditelné části okna a patička
   formuláře s Uložit a Smazat je na jeho konci, pole tak mají víc místa.
 

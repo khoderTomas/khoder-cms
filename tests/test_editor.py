@@ -303,7 +303,7 @@ class StaticTest(unittest.TestCase):
         for code in ("maximum-scale=1", "function revealCaret()", "'--ke-vvtop'", "requestAnimationFrame(kbd)",
                      "addEventListener('selectionchange'",
                      "addEventListener('touchmove', function () { panned = true; }", "if (cur && !panned) revealCaret();",
-                     "if (!cur || cur.fixed) return;", "bar.getBoundingClientRect().top > -1 ? v.offsetTop : 0", "h > 80 && (v.scale < 1.05 || writing)"):
+                     "if (cur.fixed) return;", "bar.getBoundingClientRect().top > -1 ? v.offsetTop : 0", "h > 80 && (v.scale < 1.05 || writing)"):
             self.assertIn(code, js)
 
     def test_phone_edit_bar_on_top(self):
@@ -319,6 +319,7 @@ class StaticTest(unittest.TestCase):
         self.assertIn(".ke-bar { height: 60px; }", css)           # stejně vysoká jako horní lišta, stránka se nepohne
         for rule in ("body.ke-pan .ke-float.ke-float--touch { opacity: 0;",
                      "body.ke-editing.ke-kb { padding-bottom: calc(var(--ke-kb, 0px) + 60px); }",      # místo pod patičkou
+                     ".ke-float--touch.ke-float--under { height: 60px; }", "transform: translateY(var(--ke-note, 0px))",
                      "body.ke-kb .ke-sheet.k-drawer::after {", "body.ke-kb .ke-sheet .k-drawer__body { padding-bottom: 72px; }"):
             self.assertIn(rule, phone)
         self.assertLess(phone.index("body.ke-editing { padding-bottom"), phone.index("body.ke-editing.ke-kb { padding-bottom"))
@@ -326,6 +327,9 @@ class StaticTest(unittest.TestCase):
         for code in ("document.body.classList.add('ke-pan')", "document.body.classList.remove('ke-pan')",
                      "document.body.classList.remove('ke-editing', 'ke-pan')",                         # konec úpravy lištu neschová
                      "top = from + cur.float.offsetHeight + 8", "classList.contains('ke-kb') ? 44 : 12",
+                     "function noteAway()", "cur.fixed || cur.sticky || scrollY < 1", "scrollToCaret();\n      noteAway();",
+                     "nt.classList.toggle('is-open'); revealCaret();", "classList.remove('ke-pan'); noteAway(); }",
+                     "addEventListener('scroll', noteAway, {capture: true, passive: true})",
                      "var fieldUp = function () {", "over = q.bottom - (b.bottom - 44)",
                      "addEventListener('focusin', fieldSoon)", "panned = false; fieldSoon(); }",
                      "addEventListener('touchmove', function () { fieldTill = 0; clearTimeout(fieldT); }"):

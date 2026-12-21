@@ -11,7 +11,8 @@ Lišta úprav na telefonu nahoře. Rozhraní adaptéru 1 beze změny, aktualizac
 - Lišta úprav při psaní nahradí horní lištu, dřív seděla nad klávesnicí. Chrome na iPhonu tam kreslí
   vlastní průhledná tlačítka a mezi lištou a klávesnicí prosvítal web. Stránka se otevřením úpravy nepohne.
 - Když se při psaní posouvá stránka prstem, lišta úprav na chvíli zmizí a po dojezdu stojí zase nahoře.
-- Řádek s kurzorem zůstává pod lištou úprav a kousek nad klávesnicí, i na konci patičky.
+- Řádek s kurzorem zůstává pod lištou úprav a kousek nad klávesnicí, i na konci patičky. V menu a na začátku
+  stránky, kde se text níž posunout nedá, stojí poznámka lišty pod ním.
 - Pole v panelu (kolekce, SEO, Další texty) se po klepnutí posune celé nad tlačítka Chromu a plocha panelu
   pokračuje až za klávesnici.
 

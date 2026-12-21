@@ -175,7 +175,7 @@
         // Prst posouvá viditelnou část po stránce a pevná lišta úprav by za ní poskakovala: schovat, po dojezdu ukázat na místě.
         if (cur && panned && ds.getPropertyValue('--ke-vvtop') !== top) document.body.classList.add('ke-pan');
         clearTimeout(panT);
-        panT = setTimeout(function () { document.body.classList.remove('ke-pan'); }, 140);
+        panT = setTimeout(function () { document.body.classList.remove('ke-pan'); noteAway(); }, 140);
         ds.setProperty('--ke-kb', h + 'px');
         ds.setProperty('--ke-vvtop', top);
         // viditelnou část zmenší i přiblížení prsty: bez rozepsaného pole to klávesnice není a lišty zůstanou
@@ -1893,7 +1893,7 @@
       f.addEventListener('mousedown', function (e) { e.preventDefault(); });
       f.onclick = function (e) {
         var nt = e.target.closest('.ke-float__note');
-        if (nt) { nt.classList.toggle('is-open'); return; }       // na telefonu jednořádková, klepnutí ji rozbalí
+        if (nt) { nt.classList.toggle('is-open'); revealCaret(); return; }       // na telefonu jednořádková, klepnutí ji rozbalí a lištu zvětší
         var a = e.target.closest('[data-a]');
         if (!a) return;
         if (a.dataset.a === 'bold' || a.dataset.a === 'italic') { document.execCommand(a.dataset.a); revealCaret(); return; }
@@ -1938,30 +1938,49 @@
     }
     return null;
   }
+  // Poznámka lištu úprav zvýší přes horní lištu, kterou nahrazuje. Text na začátku stránky, v pevném menu nebo v přilepené
+  // hlavičce pod ni posun stránky nedostane, poznámka se tam proto odsune pod upravovaný text.
+  function noteAway() {
+    if (!cur || !cur.float || !cur.float.classList.contains('ke-float--touch')) return;
+    var f = cur.float, note = $('.ke-float__note', f);
+    f.classList.remove('ke-float--under');
+    if (!note || !phone() || !(cur.fixed || cur.sticky || scrollY < 1)) return;
+    var b = cur.el.getBoundingClientRect();
+    if (b.top >= f.getBoundingClientRect().bottom) return;
+    f.style.setProperty('--ke-note', Math.max(0, Math.round(b.bottom + 10 - note.getBoundingClientRect().top)) + 'px');
+    f.classList.add('ke-float--under');
+  }
   function revealCaret() {
     if (caretRaf || !cur || !cur.float || !cur.float.classList.contains('ke-float--touch') || !phone()) return;
     caretRaf = requestAnimationFrame(function () {
       caretRaf = 0;
-      if (!cur || cur.fixed) return;                            // pevný prvek webu (menu) se stránkou nejede
-      var q = caretBox() || cur.el.getBoundingClientRect();     // bez kurzoru aspoň začátek bloku
-      // Souřadnice prvků počítá Chrome od začátku layout viewportu, WebKit na iOS od začátku viditelné části.
-      // Prozradí to pevná horní lišta: s posunutou viditelnou částí má na iOS záporný okraj, v Chromu pořád 0.
-      var v = window.visualViewport, from = v && bar.getBoundingClientRect().top > -1 ? v.offsetTop : 0, top = from + cur.float.offsetHeight + 8;
-      // dole rezerva na tlačítka, která prohlížeč kreslí nad klávesnici
-      var bottom = from + (v ? v.height : innerHeight) - (document.body.classList.contains('ke-kb') ? 44 : 12);
-      var d = q.bottom > bottom ? Math.max(0, Math.min(q.bottom - bottom, q.top - top)) : Math.min(0, q.top - top);
-      if (!d) return;
-      var y = scrollY;
-      scrollBy({top: d, behavior: 'instant'});
-      // přilepený prvek (sticky) se stránkou nejede: posun kurzoru nepomohl, stránku vrátit
-      var dy = scrollY - y, q2 = caretBox() || cur.el.getBoundingClientRect();
-      if (dy && Math.abs(q.top - q2.top) < Math.abs(dy) / 2) scrollBy({top: -dy, behavior: 'instant'});
+      if (!cur) return;
+      cur.float.classList.remove('ke-float--under');            // posun počítá s celou výškou lišty
+      scrollToCaret();
+      noteAway();
     });
+  }
+  function scrollToCaret() {
+    if (cur.fixed) return;                                    // pevný prvek webu (menu) se stránkou nejede
+    var q = caretBox() || cur.el.getBoundingClientRect();     // bez kurzoru aspoň začátek bloku
+    // Souřadnice prvků počítá Chrome od začátku layout viewportu, WebKit na iOS od začátku viditelné části.
+    // Prozradí to pevná horní lišta: s posunutou viditelnou částí má na iOS záporný okraj, v Chromu pořád 0.
+    var v = window.visualViewport, from = v && bar.getBoundingClientRect().top > -1 ? v.offsetTop : 0, top = from + cur.float.offsetHeight + 8;
+    // dole rezerva na tlačítka, která prohlížeč kreslí nad klávesnici
+    var bottom = from + (v ? v.height : innerHeight) - (document.body.classList.contains('ke-kb') ? 44 : 12);
+    var d = q.bottom > bottom ? Math.max(0, Math.min(q.bottom - bottom, q.top - top)) : Math.min(0, q.top - top);
+    if (!d) return;
+    var y = scrollY;
+    scrollBy({top: d, behavior: 'instant'});
+    // přilepený prvek (sticky) se stránkou nejede: posun kurzoru nepomohl, stránku vrátit
+    var dy = scrollY - y, q2 = caretBox() || cur.el.getBoundingClientRect();
+    if (dy && Math.abs(q.top - q2.top) < Math.abs(dy) / 2) { scrollBy({top: -dy, behavior: 'instant'}); cur.sticky = true; }
   }
   if (MODE === 'edit') {
     document.addEventListener('selectionchange', function () { if (cur) { panned = false; revealCaret(); } });
     document.addEventListener('input', function (e) { if (cur && cur.el.contains(e.target)) { panned = false; revealCaret(); } }, true);
     document.addEventListener('touchmove', function () { panned = true; }, {capture: true, passive: true});
+    document.addEventListener('scroll', noteAway, {capture: true, passive: true});      // stránka i rolovací menu webu
   }
   function placeFloat(c) {
     if (c.float.classList.contains('ke-float--touch') && phone()) { c.float.style.position = c.float.style.top = c.float.style.left = ''; return; }        // na telefonu nahoře místo horní lišty (CSS)

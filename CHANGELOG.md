@@ -4,6 +4,18 @@ Verze se řídí [sémantickým verzováním](https://semver.org/lang/cs/). Do v
 verze (0.x.0) změnit rozhraní adaptéru nebo `cms.toml`. Co pak v adaptéru upravit, píše `UPGRADING.md`.
 Opravná verze (0.x.y) rozhraní nemění.
 
+## 0.4.3 (2026-12-21)
+
+Lišta úprav na telefonu nahoře. Rozhraní adaptéru 1 beze změny, aktualizace je jen `git subtree pull`.
+
+- Lišta úprav při psaní nahradí horní lištu, dřív seděla nad klávesnicí. Chrome na iPhonu tam kreslí
+  vlastní průhledná tlačítka a mezi lištou a klávesnicí prosvítal web. Stránka se otevřením úpravy nepohne.
+- Když se při psaní posouvá stránka prstem, lišta úprav na chvíli zmizí a po dojezdu stojí zase nahoře.
+- Řádek s kurzorem zůstává pod lištou úprav a kousek nad klávesnicí, i na konci patičky. V menu a na začátku
+  stránky, kde se text níž posunout nedá, stojí poznámka lišty pod ním.
+- Pole v panelu (kolekce, SEO, Další texty) se po klepnutí posune celé nad tlačítka Chromu a plocha panelu
+  pokračuje až za klávesnici.
+
 ## 0.4.2 (2026-12-21)
 
 Editor na telefonu s klávesnicí. Rozhraní adaptéru 1 beze změny, aktualizace je jen `git subtree pull`.

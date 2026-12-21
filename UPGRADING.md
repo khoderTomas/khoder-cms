@@ -9,7 +9,7 @@ Příkazy se pouštějí z kořene repa webu s čistým pracovním stromem. Tag 
 ## První převzetí
 
 ```
-git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.4.2 --squash
+git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.4.3 --squash
 ```
 
 Web podle ukázky pak nastaví skill `nastaveni-webu` (`example/.claude/skills/`).
@@ -20,7 +20,7 @@ Web podle ukázky pak nastaví skill `nastaveni-webu` (`example/.claude/skills/`
    v tomhle souboru jejich oddíly.
 2. Stáhněte novou verzi:
    ```
-   git subtree pull --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.4.2 --squash
+   git subtree pull --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.4.3 --squash
    ```
 3. Upravte adaptér podle oddílů verzí. Pak musí projít `python build/build.py` (končí `BUILD OK`)
    a `python cms/coverage.py`.
@@ -41,6 +41,15 @@ Editor a `coverage.py` ho při startu porovnají s číslem motoru (`CONTRACT` v
 Když nesedí, skončí chybou „Adaptér … je napsaný pro rozhraní …“. Upravte adaptér podle oddílů
 verzí níž a teprve potom číslo zvyšte. Číslo bez úpravy adaptéru nepřepisujte, kontrola by pak nic
 nechránila.
+
+## 0.4.3
+
+Rozhraní 1 beze změny, adaptér ani `cms.toml` se neupravují: stačí `git subtree pull` na `v0.4.3`.
+Mění se jen chování editoru na telefonu (`cms/static/editor.js`, `cms/static/editor.css`).
+
+Na iPhonu ověřte po nasazení, nejlépe i v Chromu: lišta úprav je při psaní nahoře místo horní lišty a řádek
+s kurzorem zůstává mezi ní a klávesnicí, i v patičce. V panelu (kolekce, SEO, Další texty) je pole, do kterého
+píšete, celé nad tlačítky, která Chrome kreslí nad klávesnici, a mezi nimi neprosvítá web.
 
 ## 0.4.2
 

@@ -290,7 +290,7 @@ class StaticTest(unittest.TestCase):
         self.assertNotIn("ppc-audit", js)                         # příklad odkazu obecný, ne z jednoho webu
 
     def test_phone_keyboard(self):
-        # 0.4.2: s klávesnicí se stránka nepřiblíží, horní lišta zmizí a kurzor zůstane nad lištou úprav
+        # 0.4.2: s klávesnicí se stránka nepřiblíží, horní lišta zmizí a stránka jede za kurzorem
         css = (E.STATIC / "editor.css").read_text(encoding="utf-8")
         start = css.index("@media (max-width: 639px) {\n  /* nahoře")
         phone = css[start:css.index("\n}", start)]                # jen blok telefonu, jinde by pravidla vadila
@@ -304,6 +304,31 @@ class StaticTest(unittest.TestCase):
                      "addEventListener('selectionchange'",
                      "addEventListener('touchmove', function () { panned = true; }", "if (cur && !panned) revealCaret();",
                      "if (!cur || cur.fixed) return;", "bar.getBoundingClientRect().top > -1 ? v.offsetTop : 0", "h > 80 && (v.scale < 1.05 || writing)"):
+            self.assertIn(code, js)
+
+    def test_phone_edit_bar_on_top(self):
+        # 0.4.3: nad klávesnici kreslí Chrome na iOS vlastní tlačítka, lišta úprav je proto nahoře místo horní lišty
+        css = (E.STATIC / "editor.css").read_text(encoding="utf-8")
+        start = css.index("@media (max-width: 639px) {\n  /* nahoře")
+        phone = css[start:css.index("\n}", start)]
+        rules = re.findall(r"\n  \.ke-float\.ke-float--touch \{(.*?)\}", phone, re.S)
+        self.assertEqual(len(rules), 1)                           # druhé pravidlo by polohu lišty přebilo
+        for decl in ("position: fixed", "top: var(--ke-vvtop, 0px)", "bottom: auto", "min-height: 60px"):
+            self.assertIn(decl, rules[0])
+        self.assertNotIn("--ke-kb", rules[0])
+        self.assertIn(".ke-bar { height: 60px; }", css)           # stejně vysoká jako horní lišta, stránka se nepohne
+        for rule in ("body.ke-pan .ke-float.ke-float--touch { opacity: 0;",
+                     "body.ke-editing.ke-kb { padding-bottom: calc(var(--ke-kb, 0px) + 60px); }",      # místo pod patičkou
+                     "body.ke-kb .ke-sheet.k-drawer::after {", "body.ke-kb .ke-sheet .k-drawer__body { padding-bottom: 72px; }"):
+            self.assertIn(rule, phone)
+        self.assertLess(phone.index("body.ke-editing { padding-bottom"), phone.index("body.ke-editing.ke-kb { padding-bottom"))
+        js = (E.STATIC / "editor.js").read_text(encoding="utf-8")
+        for code in ("document.body.classList.add('ke-pan')", "document.body.classList.remove('ke-pan')",
+                     "document.body.classList.remove('ke-editing', 'ke-pan')",                         # konec úpravy lištu neschová
+                     "top = from + cur.float.offsetHeight + 8", "classList.contains('ke-kb') ? 44 : 12",
+                     "var fieldUp = function () {", "over = q.bottom - (b.bottom - 44)",
+                     "addEventListener('focusin', fieldSoon)", "panned = false; fieldSoon(); }",
+                     "addEventListener('touchmove', function () { fieldTill = 0; clearTimeout(fieldT); }"):
             self.assertIn(code, js)
 
 

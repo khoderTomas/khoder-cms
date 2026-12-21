@@ -484,29 +484,37 @@ textarea.k-input.ke-seo-field { min-height: 0; padding: 5px 10px; line-height: 2
   .ke-sheet.k-drawer { bottom: calc(67px + env(safe-area-inset-bottom)); width: 100vw; }
   body.ke-kb .ke-dock, body.ke-editing .ke-dock { display: none; }
   body.ke-kb .ke-sheet.k-drawer { bottom: var(--ke-kb, 0px); }
-  /* úprava textu: lišta dole přes celou šířku, nad klávesnicí */
+  /* Khoder CMS 0.4.3, úprava textu: lišta úprav nahradí horní lištu ve stejné výšce, stránka se nepohne. Dole nad
+     klávesnicí nesedí: prohlížeče tam kreslí vlastní průhledná tlačítka a lišta nad nimi visela uprostřed stránky.
+     --ke-vvtop = kde s klávesnicí začíná viditelná část. Když ji prst posouvá, lišta na chvíli zmizí (ke-pan), ať neposkakuje. */
   .ke-float.ke-float--touch {
-    position: fixed; top: auto; right: 0; bottom: var(--ke-kb, 0px); left: 0; max-width: none;
-    padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 0;
-    box-shadow: 0 -6px 18px rgb(0 0 0 / 0.08);
+    position: fixed; top: var(--ke-vvtop, 0px); right: 0; bottom: auto; left: 0; max-width: none; min-height: 60px;
+    padding: 7px 8px 8px; border-width: 0 0 1px; border-radius: 0; box-shadow: none; transition: opacity .15s ease-out;
   }
+  body.ke-pan .ke-float.ke-float--touch { opacity: 0; transition-duration: .06s; }
+  .ke-float--touch .ke-float__row { order: -1; }                   /* poznámka až pod tlačítky */
   .ke-float--touch .ke-float__row { flex-wrap: nowrap; }
   .ke-float--touch .ke-fmt { width: 44px; padding: 0; font-size: 17px; }
   body.ke-editing { padding-bottom: 140px; }
-  /* Khoder CMS 0.4.2, klávesnice a úprava textu: nahoře nic, ať zbyde co nejvíc místa pro text. Horní lišta by
-     s klávesnicí stejně ujížděla (iOS posouvá viditelnou část po stránce), panel se posadí na začátek viditelné části. */
+  body.ke-editing.ke-kb { padding-bottom: calc(var(--ke-kb, 0px) + 60px); }      /* i konec patičky jde vysunout nad klávesnici */
+  /* Khoder CMS 0.4.2: s klávesnicí by horní lišta ujížděla (iOS posouvá viditelnou část po stránce), proto se schová.
+     Při úpravě textu je na jejím místě lišta úprav, panel se posadí na začátek viditelné části. */
   body.ke-editing .ke-bar, body.ke-kb .ke-bar { visibility: hidden; }
   body.ke-editing .ke-banners, body.ke-kb .ke-banners { position: static; }
   body.ke-kb .ke-sheet.k-drawer { top: var(--ke-vvtop, 0px); }
-  /* lišta úprav na klávesnici: nižší, bez rezervy pro domovský proužek, za klávesnicí plynule, poznámka na jeden řádek */
-  .ke-float.ke-float--touch { padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); transition: bottom .18s ease-out; }
-  body.ke-kb .ke-float.ke-float--touch { padding-bottom: 6px; }
+  /* poznámka v liště úprav na jeden řádek, klepnutí ji rozbalí */
   .ke-float--touch .ke-float__note { align-items: center; padding: 4px 8px; }
   .ke-float--touch .ke-float__note > .k-ic { margin-top: 0; }
   .ke-float--touch .ke-float__note > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ke-float--touch .ke-float__note.is-open > span { white-space: normal; }
   /* formulář v panelu s klávesnicí: patička s Uložit a Smazat nejede nad klávesnicí, zůstane na konci formuláře */
   body.ke-kb .ke-co-foot { position: static; }
+  /* Khoder CMS 0.4.3: Chrome na iOS kreslí nad klávesnici průhlednou lištu s vlastními tlačítky a z viditelné části ji
+     odečte. Panel končí nad ní a jeho plocha pokračuje až za klávesnici, ať mezi tlačítky neprosvítá web. */
+  body.ke-kb .ke-sheet.k-drawer::after {
+    content: ""; position: absolute; top: 100%; right: 0; left: 0; height: var(--ke-kb, 0px); background: var(--surface);
+  }
+  body.ke-kb .ke-sheet .k-drawer__body { padding-bottom: 72px; }      /* i poslední pole a Uložit jde vysunout nad tlačítka */
   /* formulář položky: Uložit pořád po ruce */
   .ke-co-foot { position: sticky; bottom: -16px; z-index: 2; margin: 0 -20px -16px; padding: 10px 20px 16px; background: var(--surface); border-top: 1px solid var(--line-2); }
   .ke-co-foot + .ke-hint { display: none; }

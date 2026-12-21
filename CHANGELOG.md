@@ -4,6 +4,18 @@ Verze se řídí [sémantickým verzováním](https://semver.org/lang/cs/). Do v
 verze (0.x.0) změnit rozhraní adaptéru nebo `cms.toml`. Co pak v adaptéru upravit, píše `UPGRADING.md`.
 Opravná verze (0.x.y) rozhraní nemění.
 
+## 0.4.2 (2026-12-21)
+
+Editor na telefonu s klávesnicí. Rozhraní adaptéru 1 beze změny, aktualizace je jen `git subtree pull`.
+
+- iPhone při klepnutí do textu stránku nepřiblíží (v úpravě stránky `maximum-scale=1`, jen iOS). Prsty
+  přiblížit jde dál.
+- Horní lišta se při psaní a s klávesnicí schová, na text zbyde víc místa.
+- Lišta úprav je nižší a za klávesnicí jede plynule. Poznámka v ní má jeden řádek, klepnutí ji rozbalí.
+- Řádek s kurzorem zůstává nad lištou úprav, i když se klávesnice otevře nebo změní výšku.
+- Panel (kolekce, SEO, Další texty) s klávesnicí začíná nahoře ve viditelné části okna a patička
+  formuláře s Uložit a Smazat je na jeho konci, pole tak mají víc místa.
+
 ## 0.4.1 (2026-12-20)
 
 Texty editoru pro majitele webu. Rozhraní adaptéru 1 i průběh publikace beze změny.

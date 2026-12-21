@@ -303,7 +303,7 @@ class StaticTest(unittest.TestCase):
         for code in ("maximum-scale=1", "function revealCaret()", "'--ke-vvtop'", "requestAnimationFrame(kbd)",
                      "addEventListener('selectionchange'",
                      "addEventListener('touchmove', function () { panned = true; }", "if (cur && !panned) revealCaret();",
-                     "if (!cur || cur.fixed) return;", "h > 80 && (v.scale < 1.05 || writing)"):
+                     "if (!cur || cur.fixed) return;", "bar.getBoundingClientRect().top > -1 ? v.offsetTop : 0", "h > 80 && (v.scale < 1.05 || writing)"):
             self.assertIn(code, js)
 
 

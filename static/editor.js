@@ -1925,8 +1925,10 @@
       caretRaf = 0;
       if (!cur || cur.fixed) return;                            // pevný prvek webu (menu) se stránkou nejede
       var q = caretBox() || cur.el.getBoundingClientRect();     // bez kurzoru aspoň začátek bloku
-      var v = window.visualViewport, top = (v ? v.offsetTop : 0) + 8;
-      var bottom = (v ? v.offsetTop + v.height : innerHeight) - cur.float.offsetHeight - 12;
+      // Souřadnice prvků počítá Chrome od začátku layout viewportu, WebKit na iOS od začátku viditelné části.
+      // Prozradí to pevná horní lišta: s posunutou viditelnou částí má na iOS záporný okraj, v Chromu pořád 0.
+      var v = window.visualViewport, from = v && bar.getBoundingClientRect().top > -1 ? v.offsetTop : 0, top = from + 8;
+      var bottom = from + (v ? v.height : innerHeight) - cur.float.offsetHeight - 12;
       var d = q.bottom > bottom ? Math.max(0, Math.min(q.bottom - bottom, q.top - top)) : Math.min(0, q.top - top);
       if (!d) return;
       var y = scrollY;

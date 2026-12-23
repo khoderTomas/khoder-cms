@@ -263,8 +263,9 @@ jinak vedlo k objednávce, kterou server nepřijme.
    - `secretKey`: na https://dashboard.stripe.com/apikeys **Create secret key**, **Custom permissions**
      a u Checkout Sessions zápis (Write). Nic dalšího klíč nepotřebuje.
    - `webhookSecret`: na https://dashboard.stripe.com/webhooks **Create an event destination**,
-     **Your account**, payload **Snapshot** (nabízený Thin nese jen odkaz a prodej ho nečte). Události
-     `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+     **Your account**, payload **Snapshot** (nabízený Thin nese jen odkaz a prodej ho nečte) a nejnovější
+     **API version**. Verze před 2025-03-31 hlásí částku v měně zákazníka a jeho zaplacená objednávka by
+     čekala na kontrolu, že částka nesedí. Události `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
      `checkout.session.async_payment_failed`, `checkout.session.expired` a `charge.refunded`. Cíl
      **Webhook endpoint** s adresou `https://www.mojedilna.cz/prodej/oznameni.php?gateway=stripe`. Podpis
      začíná `whsec_` a ukáže ho **Reveal secret**.

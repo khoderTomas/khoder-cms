@@ -1,0 +1,24 @@
+# Dočasné: zkouška INSTALACE.md § 6 v čistém Debianu a Ubuntu. Před sloučením se maže.
+name: Návod na Linuxu
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  navod:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    container: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ["debian:trixie", "ubuntu:24.04"]
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      CMS_TEST_PHP: php
+      LANG: C.UTF-8
+    steps:
+      - run: apt-get update && apt-get install -y git sudo python3 caddy nginx curl ca-certificates openssl sqlite3 procps
+      - uses: actions/checkout@v6
+      - run: python3 -u tests/navod.py

@@ -76,8 +76,8 @@ final class Stripe implements Gateway
         if (!is_string($event['id'] ?? null) || !is_array($o)) {
             throw new Refused('invalid-notification', [], 400);
         }
-        $none = ['id' => $event['id'], 'session' => null, 'code' => null, 'status' => null, 'transactionId' => null,
-            'price' => null, 'currencyCode' => null, 'refunded' => null];
+        $none = ['id' => $event['id'], 'session' => null, 'status' => null, 'transactionId' => null, 'price' => null,
+            'currencyCode' => null, 'refunded' => null];
         if ($type === 'charge.refunded') {
             return ['transactionId' => $o['payment_intent'] ?? null, 'refunded' => (int) ($o['amount_refunded'] ?? 0)] + $none;
         }
@@ -86,7 +86,7 @@ final class Stripe implements Gateway
             return null;
         }
         $pay = $type === 'checkout.session.async_payment_failed' ? ['status' => 'FAILED'] : $this->payment($o);
-        return ['session' => $o['id'] ?? null, 'code' => $o['client_reference_id'] ?? null] + $pay + $none;
+        return ['session' => $o['id'] ?? null] + $pay + $none;
     }
 
     public function state(string $id): array

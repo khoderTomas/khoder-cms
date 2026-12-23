@@ -32,9 +32,9 @@ interface Gateway
      * Brána, která v oznámení stav neposílá, si ho tady zjistí dotazem.
      *
      * @param array<string, string> $headers hlavičky s malými písmeny ve jménu
-     * @return ?array{id: string, session: ?string, code: ?string, status: ?string, transactionId: ?string, price: ?int,
-     *     currencyCode: ?string, refunded: ?int} id = jednoznačné číslo události, session = id z create,
-     *     refunded = kolik se z platby celkem vrátilo
+     * @return ?array{id: string, session: ?string, status: ?string, transactionId: ?string, price: ?int,
+     *     currencyCode: ?string, refunded: ?int} id = jednoznačné číslo události, session = id z create, podle něj se
+     *     najde objednávka, refunded = kolik se z platby celkem vrátilo
      */
     public function notification(string $body, array $headers): ?array;
 

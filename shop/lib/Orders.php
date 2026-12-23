@@ -146,7 +146,8 @@ final class Orders
         try {
             $pay = $gateway->create($this->document($order), [
                 'done' => $this->shop->url($this->shop->web['done'] . '?order=' . $order['guid']),
-                'back' => $this->shop->url('/' . basename($this->shop->web['order'], '.html') . '?order=' . $order['guid']),
+                // stránka může být v podsložce, uřízne se jen koncovka
+                'back' => $this->shop->url('/' . preg_replace('~\.html$~', '', $this->shop->web['order']) . '?order=' . $order['guid']),
             ], $now + self::HOLD);
         } catch (RemoteError $e) {
             $this->settle($order['id'], ['status' => 'FAILED'], 'Platbu se nepodařilo založit: ' . $e->getMessage());
@@ -192,10 +193,10 @@ final class Orders
     /** @param array<string, mixed> $n výsledek Gateway::notification */
     public function notified(string $gateway, array $n): void
     {
+        // jen podle id od brány: číslo objednávky má druhý web na témže účtu stejné
         $pay = match (true) {
-            $n['session'] !== null => $this->db->one('SELECT p.* FROM payments p JOIN orders o ON o.id = p.orderId
-                WHERE p.gateway = ? AND (p.sessionId = ? OR (p.sessionId IS NULL AND o.code = ?))',
-                [$gateway, $n['session'], (string) $n['code']]),
+            $n['session'] !== null => $this->db->one('SELECT * FROM payments WHERE gateway = ? AND sessionId = ?',
+                [$gateway, $n['session']]),
             $n['transactionId'] !== null => $this->db->one('SELECT * FROM payments WHERE gateway = ? AND transactionId = ?',
                 [$gateway, $n['transactionId']]),
             default => null,

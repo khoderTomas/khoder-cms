@@ -317,11 +317,31 @@ class PurchaseTest(ShopCase):
         code = w.db("SELECT code FROM orders")[0]["code"]
         self.assertEqual(self.history(code)[-1], "Platbu se nepodařilo založit: Stripe vrátil 500: výpadek")
         w.stripe.down = False
+        # druhý web na témže účtu brány má stejnou číselnou řadu, jeho zaplacená platba sem nepatří
+        self.assertEqual(w.stripe.event("checkout.session.completed", {
+            "id": "cs_test_jiny_web", "client_reference_id": code, "status": "complete", "payment_status": "paid",
+            "amount_total": 247900, "currency": "czk", "payment_intent": "pi_test_jiny_web"}), 200)
+        self.assertEqual(w.db("SELECT statusId, paid FROM orders"), [{"statusId": -4, "paid": 0}])
+        self.assertEqual((self.product()["state"], self.mails(JANA), self.mails(SELLER)), ("free", [], []))
         self.assertEqual(w.order().status, 201)
         w.stripe.down = True                        # rezervace propadla, ale brána nepotvrdí, že je platba zavřená
         w.db("UPDATE claims SET until = 1")
         self.refused(w.order(email="petr@example.com"), 409, "product-claimed")
         self.assertEqual(w.db("SELECT COUNT(*) n FROM claims"), [{"n": 1}])
+
+    def test_order_page_in_subfolder(self):
+        w = self.w
+        web = w.www / "prodej" / "web.php"
+        was = web.read_text(encoding="utf-8")
+        self.addCleanup(web.write_text, was, encoding="utf-8", newline="")
+        self.addCleanup(shutil.rmtree, w.www / "obchod", True)
+        (w.www / "obchod").mkdir()
+        shutil.copy(w.www / "objednavka.html", w.www / "obchod")
+        now = was.replace("'order' => 'objednavka.html'", "'order' => 'obchod/objednavka.html'")
+        self.assertNotEqual(now, was)
+        web.write_text(now, encoding="utf-8", newline="")
+        o = w.order().data["order"]
+        self.assertEqual(w.stripe.last()["_params"]["cancel_url"], "%s/obchod/objednavka?order=%s" % (w.url, o["guid"]))
 
     def test_notification_is_verified_and_counted_once(self):
         w = self.w

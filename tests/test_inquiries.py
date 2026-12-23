@@ -8,19 +8,25 @@ se zkouší jen Python; proměnná CMS_TEST_PHP (cesta k PHP) z chybějícího P
 import calendar
 import datetime
 import json
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
+import urllib.request
 from pathlib import Path
+from unittest import mock
 
 CMS = Path(__file__).resolve().parents[1]
 EXAMPLE = CMS / "example"
 sys.path.insert(0, str(CMS))
 sys.path.insert(0, str(CMS / "tests"))
 import adapter as AD        # noqa: E402
+import app as W             # noqa: E402
 import deploy as D          # noqa: E402
+import editor as E          # noqa: E402
 import inquiries as I       # noqa: E402
 from shop_world import TOKEN, World, free_port, php        # noqa: E402
 
@@ -454,6 +460,245 @@ class SiteTest(unittest.TestCase):
         allowed = AD.read_config(EXAMPLE)["deploy"]["php"]
         for f in php_files:
             self.assertTrue(D._matches(f[len("www/"):], allowed), f)
+
+
+class AdminTest(InquiryCase):
+    """sprava.php: volá ji jen server editoru s tokenem."""
+
+    def add(self, **fields):
+        """Uloží poptávku, vrací její id."""
+        self.assertEqual(self.w.inquiry(**fields), (200, {"ok": True}))
+        self.w.tick()
+        self.w.db("DELETE FROM attempts")
+        return self.w.db("SELECT MAX(id) AS id FROM inquiries")[0]["id"]
+
+    def test_only_with_token(self):
+        w = self.w
+        for token in ("", "spatny", TOKEN[:-1]):
+            r = w.admin("inquiries", token=token)
+            self.assertEqual((r.status, r.error, r.data), (403, "invalid-token", None))
+        self.assertEqual(w.admin("status", {"statusId": 2}, token="spatny", id=1).status, 403)
+        w.write_config(token="kratky")
+        self.assertEqual(w.admin("inquiries", token="kratky").status, 403)     # krátký token by šel uhodnout
+        w.write_config(token=None)
+        self.assertEqual(w.admin("inquiries", token="").status, 403)
+
+    def test_missing_settings_speak_to_webmaster(self):
+        w = self.w
+        away = w.config_path.with_suffix(".pryc")
+        w.config_path.rename(away)
+        try:
+            r = w.admin("inquiries")
+        finally:
+            away.rename(w.config_path)
+        self.logged("Chybí nastavení poptávek")
+        self.assertGreaterEqual(r.status, 400)
+        self.assertRegex(r.message, r"(?i)nastaven")
+        self.assertNotIn(str(w.dir), r.message)
+
+    def test_status_notes_and_delete(self):
+        w = self.w
+        first, second = self.add(), self.add(jmeno="Šimon Říha", telefon="601 234 567", zajem="kus", kus=PIECE_NAME,
+                                             zprava="Je polička ještě k mání?")
+        d = w.admin("inquiries").data
+        self.assertEqual((d["counts"], d["mail"], [x["id"] for x in d["todo"]]), ({"all": 2, "1": 2, "2": 0}, None, [second, first]))
+        self.assertEqual([(x["kind"], x["subject"] and x["subject"]["name"]) for x in d["inquiries"]],
+                         [("Hotový kus", PIECE_NAME), ("Jiný nábytek na míru", None)])
+        self.assertEqual((d["options"]["subject"], d["options"]["none"]), ("Kus", "Na míru"))
+        self.assertEqual(w.admin("status", {"statusId": 2}, id=second, who="Tereza Habrová").data, None)
+        w.admin("status", {"statusId": 2}, id=second)                          # druhé klepnutí nic nepřidá
+        x = w.admin("inquiry", id=second).data
+        self.assertEqual((x["status"], bool(x["closedTime"])), ({"id": 2, "name": "Vyřízená"}, True))
+        self.assertEqual([(h["text"], h["author"]) for h in x["history"]],
+                         [("Označeno jako vyřízené.", "Tereza Habrová"), ("Poptávka přišla z webu.", None)])
+        self.assertEqual((w.admin("count").data, [y["id"] for y in w.admin("inquiries", list=2).data["inquiries"]]), ({"count": 1}, [second]))
+        w.admin("status", {"statusId": 1}, id=second)
+        self.assertIsNone(w.admin("inquiry", id=second).data["closedTime"])
+        self.assertEqual(w.admin("status", {"statusId": 7}, id=second).status, 422)
+        w.admin("notes", {"eshopRemark": "  Vyzvedne v neděli\r\nplatba na místě  "}, id=second)
+        self.assertEqual(w.admin("inquiry", id=second).data["notes"], {"eshopRemark": "Vyzvedne v neděli\nplatba na místě"})
+        self.assertEqual([y["id"] for y in w.admin("inquiries", q="v neděli").data["inquiries"]], [second])       # hledá se i v poznámce
+        w.admin("delete", {}, id=second)
+        self.assertEqual((w.admin("inquiry", id=second).status, w.admin("delete", {}, id=second).error), (404, "inquiry-not-found"))
+        self.assertEqual(w.db("SELECT COUNT(*) AS n FROM history WHERE inquiryId = ?", second), [{"n": 0}])
+
+    def test_search_ignores_case_and_accents_stay(self):
+        a = self.add(jmeno="Šimon Říha", email="simon@example.com", zprava="Dubovou SKŘÍŇ do předsíně, prosím.")
+        b = self.add(jmeno="Eva Malá", email="eva@example.com", telefon="+420 601 234 567", zprava="100% masiv, máte?")
+        for q, want in (("říha", [a]), ("ŘÍHA", [a]), ("skříň", [a]), ("Eva", [b]), ("simon@", [a]), ("601234", [b]), ("601 234", [b]),
+                        ("100%", [b]), ("%", [b]), ("_", []), ("nic takového", []), ("na míru", [b, a])):
+            self.assertEqual([x["id"] for x in self.w.admin("inquiries", q=q).data["inquiries"]], want, q)
+
+    def test_pages(self):
+        w = self.w
+        first = self.add()
+        w.db("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 64) "
+             "INSERT INTO inquiries (creationTime, changeTime, statusId, fields, fullName, email, phone, subject, message, pagePath, pageTitle, suspicious, search) "
+             "SELECT creationTime, changeTime, statusId, fields, fullName, email, phone, subject, message, pagePath, pageTitle, suspicious, search FROM inquiries, n WHERE id = ?", first)
+        d = w.admin("inquiries", page=3).data
+        self.assertEqual(d["paginator"], {"totalCount": 65, "page": 3, "pageCount": 3, "itemsPerPage": 30})
+        self.assertEqual((len(d["inquiries"]), d["inquiries"][-1]["id"], len(d["todo"]), d["counts"]["1"]), (5, first, 50, 65))
+        self.assertEqual(w.admin("inquiries", page=99).data["paginator"]["page"], 3)
+        self.assertEqual(w.admin("inquiries", page="-1", list="nesmysl").data["paginator"]["page"], 1)
+
+    def test_undelivered_mail_goes_out_again(self):
+        w = self.w
+        w.smtp.refuse = {OWNER: "550 no such user"}
+        self.addCleanup(setattr, w.smtp, "refuse", {})
+        a, b = self.add(), self.add(jmeno="Eva Malá")
+        w.db("UPDATE jobs SET status = 'failed'")
+        d = w.admin("inquiries").data
+        self.assertEqual((d["mail"]["failed"], [x["mail"] for x in d["todo"]]), (2, ["failed", "failed"]))
+        self.assertTrue(d["mail"]["error"])
+        self.assertTrue(w.admin("email", {}, id=a).data["error"])              # pořád to nejde, editor řekne proč
+        w.smtp.refuse = {}
+        self.assertEqual(w.admin("email", {}).data, {"error": None})           # bez id všechny nedoručené
+        w.tick()
+        d = w.admin("inquiries").data
+        self.assertEqual((d["mail"], [x["mail"] for x in d["todo"]]), (None, [None, None]))
+        self.assertEqual([m["status"] for x in (a, b) for m in w.admin("inquiry", id=x).data["emails"]], ["done", "done"])
+
+
+class EditorTest(InquiryCase):
+    """Přehled poptávek v editoru: token zná jen server editoru, prohlížeč mluví s ním."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not shutil.which("git"):
+            raise unittest.SkipTest("bez gitu")
+        super().setUpClass()
+        cls.addClassCleanup(mock.patch.object(E, "log").start() and mock.patch.stopall)
+        cls.url = cls.w.editor()
+
+    def call(self, path, data=None):
+        """(stav, hlavičky, odpověď)"""
+        req = urllib.request.Request(self.url + path, headers={"X-KE": "1", "Origin": self.url},
+                                     data=None if data is None else json.dumps(data).encode("utf-8"))
+        try:
+            r = urllib.request.urlopen(req, timeout=60)
+        except urllib.error.HTTPError as e:
+            r = e
+        with r:
+            raw = r.read().decode("utf-8")
+            return r.status, r.headers, json.loads(raw) if r.headers.get_content_type() == "application/json" else raw
+
+    def test_from_overview_to_done(self):
+        self.passes(zajem="kus", kus=PIECE_NAME, page_path="/kontakt")
+        st, headers, page = self.call("/_poptavky")
+        self.assertEqual(st, 200)
+        self.assertIn('<h1 class="k-h1">Poptávky</h1>', page)
+        self.assertNotIn(TOKEN, page)
+        self.assertIn("script-src 'self';", headers["Content-Security-Policy"])
+        self.assertEqual(re.findall(r"<script(?![^>]* src=)[^>]*>", page), [])                # vložené skripty by hlavička nepustila
+        listing = self.call("/")[2]
+        self.assertIn('href="/_poptavky"', listing)
+        self.assertIn('data-count="inquiries"', listing)
+        self.assertEqual(self.call("/api/inquiries/count")[2], {"count": 1})
+        d = self.call("/api/inquiries?list=all")[2]
+        x = d["todo"][0]
+        self.assertEqual((d["options"]["actions"], d["options"]["images"]), (["status", "notes", "delete", "email"], True))
+        self.assertRegex(x["subject"]["image"], r"^/foto/")                    # fotku a odkaz doplní editor z kolekce
+        self.assertTrue(x["subject"]["url"].endswith("/kusy/" + PIECE), x["subject"])
+        for change in ({"op": "status", "statusId": 2}, {"op": "notes", "eshopRemark": "Ozvat se v pátek"}):
+            st, _, r = self.call("/api/inquiries", dict(change, id=x["id"]))
+            self.assertEqual((st, r["ok"], r["error"]), (200, True, None))
+        y = self.call("/api/inquiries/detail?id=%d" % x["id"])[2]
+        self.assertEqual((y["status"]["id"], y["notes"]["eshopRemark"]), (2, "Ozvat se v pátek"))
+        self.assertEqual(self.call("/api/inquiries", {"op": "delete", "id": x["id"]})[0], 200)
+        self.assertEqual(self.call("/api/inquiries/detail?id=%d" % x["id"])[0], 404)
+        self.assertEqual(self.call("/api/inquiries", {"op": "inquiries"})[0], 400)            # čtení ani neznámá akce přes POST nejde
+
+    def test_foreign_text_stays_text(self):
+        """Poptávku píše kdokoli: skript ani odkaz s cizím schématem se nikde neobjeví jako značka."""
+        evil = '<script>alert(1)</script>"><img src=x onerror=alert(2)>'
+        self.passes(jmeno=evil, kus=evil, zprava=evil + "\njavascript:alert(3)", page_title=evil, page_path="//zly.example/x")
+        st, headers, raw = self.call("/api/inquiries")
+        x = raw["todo"][0]
+        self.assertEqual(headers.get_content_type(), "application/json")       # prohlížeč data nikdy nečte jako stránku
+        self.assertEqual((x["fullName"], x["subject"]["name"], x["message"].split("\n")[0]), (evil, evil, evil))
+        self.assertFalse((x["page"]["url"] or "").startswith("//"), x["page"])
+        self.assertNotIn("alert(", self.call("/_poptavky")[2])                  # kostra stránky cizí text nenese
+        letter = self.w.smtp.messages[-1][1]
+        self.assertNotRegex(letter.get_body(("html",)).get_content(), r"<script|<img src=x")
+
+    def test_without_token_editor_says_so(self):
+        web = self.w.app.web
+        self.addCleanup(setattr, web, "inquiries", web.inquiries)
+        web.inquiries = None
+        st, _, page = self.call("/_poptavky")
+        self.assertEqual((st, "ještě není zapnutý" in page, "CMS_INQUIRIES_TOKEN" in page, "inquiries.js" in page), (200, True, True, False))
+        self.assertEqual(self.call("/api/inquiries")[0], 404)
+        self.assertNotIn('data-count="inquiries"', self.call("/")[2])
+
+
+class HostSource:
+    """Zdroj hostitele, který poptávky vede jinde: nic nemění a vidí ho jen admin."""
+
+    roles = ("admin",)
+    actions = ()
+
+    def __init__(self):
+        self.calls = []
+
+    def call(self, action, params=None, data=None, user=""):
+        self.calls.append(action)
+        if action == "count":
+            return {"count": 3}
+        return {"options": {"statuses": [], "actions": ["status", "delete"]}, "counts": {"all": 0}, "todo": [], "inquiries": [], "mail": None}
+
+
+class HostTest(unittest.TestCase):
+    """Web bez [inquiries]: bez zdroje se editor nezmění, se zdrojem hostitele ukáže jeho poptávky."""
+
+    ADMIN, EDITOR = ({"login": r, "name": r, "role": r} for r in ("admin", "editor"))
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name) / "web"
+        shutil.copytree(EXAMPLE, root, ignore=shutil.ignore_patterns("__pycache__", ".cms"))
+        toml = (root / "cms.toml").read_text(encoding="utf-8")
+        cut = re.sub(r"(?ms)^\[inquiries\]\n.*?(?=^\[|\Z)", "", toml)
+        self.assertNotEqual(cut, toml)
+        (root / "cms.toml").write_text(cut, encoding="utf-8", newline="")
+        self.app = E.App(root, check_drift=False)
+
+    def web(self, source=None):
+        w = self.app.web
+        return W.Web(w.editor, w.publisher, w.host, base="/web", check_drift=False, inquiries=source)
+
+    def call(self, web, path, user, data=None):
+        st, headers, body = web.handle("GET" if data is None else "POST", "/web" + path, {}, json.dumps(data or {}).encode("utf-8"), user)
+        return st, json.loads(body) if headers["Content-Type"].startswith("application/json") else body.decode("utf-8")
+
+    def test_web_without_inquiries_is_unchanged(self):
+        web = self.web()
+        self.assertNotIn("_poptavky", self.call(web, "/", self.ADMIN)[1])
+        self.assertEqual(self.call(web, "/_poptavky", self.ADMIN), self.call(web, "/_neni", self.ADMIN))
+        for path in ("inquiries", "inquiries/count", "inquiries/detail"):
+            self.assertEqual(self.call(web, "/api/" + path, self.ADMIN), self.call(web, "/api/neni", self.ADMIN))
+        self.assertEqual(self.call(web, "/api/inquiries", self.ADMIN, {"op": "status"}), self.call(web, "/api/neni", self.ADMIN, {}))
+
+    def test_read_only_source_for_admin(self):
+        source = HostSource()
+        web = self.web(source)
+        self.assertIn('href="/web/_poptavky"', self.call(web, "/", self.ADMIN)[1])
+        self.assertEqual(self.call(web, "/_poptavky", self.ADMIN)[0], 200)
+        self.assertEqual(self.call(web, "/api/inquiries", self.ADMIN)[1]["options"]["actions"], [])          # stránka nenabídne nic
+        for op in I.OPS:
+            self.assertEqual(self.call(web, "/api/inquiries", self.ADMIN, {"op": op, "id": 1})[0], 405, op)
+        self.assertEqual(source.calls, ["inquiries"])                          # ke zdroji se zápis nedostal
+
+    def test_other_role_sees_nothing(self):
+        source = HostSource()
+        web = self.web(source)
+        self.assertNotIn("_poptavky", self.call(web, "/", self.EDITOR)[1])
+        self.assertEqual(self.call(web, "/_poptavky", self.EDITOR)[0], 403)
+        for path in ("inquiries", "inquiries/count", "inquiries/detail"):
+            st, d = self.call(web, "/api/" + path, self.EDITOR)
+            self.assertEqual((st, d["code"]), (403, "role"))
+        self.assertEqual(self.call(web, "/api/inquiries", self.EDITOR, {"op": "status", "id": 1})[0], 403)
+        self.assertEqual(source.calls, [])
 
 
 if __name__ == "__main__":

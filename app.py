@@ -17,11 +17,14 @@ GET  /                 seznam stránek (šasi hostitele)
      /api/collection?key=<kolekce>   panel kolekce (položky, stavy, otisk dat), collection.panel
      /_objednavky      přehled objednávek webu s [shop] (static/orders.js), /_objednavky/<kód>.pdf štítek
      /api/orders | orders/count | orders/detail   data přehledu, dává je PHP část prodeje (shop.Client)
+     /_poptavky        přehled poptávek z formuláře webu (static/inquiries.js)
+     /api/inquiries | inquiries/count | inquiries/detail   data přehledu, dává je zdroj poptávek (inquiries.py)
 POST /api/save | attrs | undo | discard | unlock | lock | source | seo | replace | publish | deploy
-     | collection | collection/photo | orders | orders/sold | orders/release
+     | collection | collection/photo | orders | orders/sold | orders/release | inquiries
      (attrs = panel Další texty: alt, title, aria-label, placeholder a text v SVG, apply.save_attrs;
       collection = akce panelu kolekce, collection/photo = fotka do čekárny, collection.py;
-      orders = akce s objednávkou, orders/sold a orders/release navíc přesunou kus v kolekci)
+      orders = akce s objednávkou, orders/sold a orders/release navíc přesunou kus v kolekci;
+      inquiries = akce s poptávkou)
 """
 import collections
 import hashlib
@@ -39,6 +42,7 @@ import apply as A
 import blocks as B
 import buildlock
 import collection as CO
+import inquiries as IQ
 import publish as P
 import replace as R
 import shop as S
@@ -55,9 +59,11 @@ TYPES = {".html": HTML, ".css": "text/css; charset=utf-8", ".js": "text/javascri
          ".pdf": "application/pdf"}
 KINDS = {"handbuilt": "běžná", "generated": "ze šablony", "owner": "zamčená"}
 WRITES = {"save", "attrs", "undo", "discard", "source", "seo", "replace", "collection", "orders/sold", "orders/release"}
-ORDERS = "/_objednavky"
+ORDERS, INQUIRIES = "/_objednavky", "/_poptavky"
 # akce správy prodeje (shop/sprava.php)
 ORDER_OPS = {"status", "head", "notes", "shipment", "email", "problem", "withdrawal"}
+# Poptávky píše kdokoli z internetu: ve stránce s nimi běží jen skripty ze souborů, vložený text se nespustí
+INQUIRIES_CSP = "script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
 # Náhled: skripty webu běží v sandboxu bez allow-same-origin, takže API editoru nečtou a nezapíšou
 SANDBOX = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms"
 # Editační pohled: jen editor.js (nonce), styly a písma webu, obrázky i z webu (chybějící /assets → 302)
@@ -127,10 +133,11 @@ class Web:
     base = cesta ("" nebo "/web"), site = adresa webu (redirect chybějících assetů, výchozí z cms.toml),
     publish = jde tady publikovat (vývojový editor ne), publish_url = kde se publikuje, když tady ne,
     offline = hláška, když server neodpovídá (výchozí obecná v editor.js),
-    shop = shop.Client pro přehled objednávek webu s [shop] (shop.client), bez něj přehled jen řekne, co chybí."""
+    shop = shop.Client pro přehled objednávek webu s [shop] (shop.client), bez něj přehled jen řekne, co chybí,
+    inquiries = zdroj poptávek (inquiries.py): inquiries.client webu s [inquiries], nebo vlastní zdroj hostitele."""
 
     def __init__(self, editor, publisher, host, base="", site=None, publish=True, publish_url=None,
-                 static_dir=None, check_drift=True, offline=None, shop=None):
+                 static_dir=None, check_drift=True, offline=None, shop=None, inquiries=None):
         self.editor, self.publisher, self.host = editor, publisher, host
         self.base = base.rstrip("/")
         self.site = (editor.site.url if site is None else site).rstrip("/")
@@ -139,6 +146,8 @@ class Web:
         self.offline = offline
         self.selling = S.load(editor.root, editor.site.config)      # [shop] webu, None = web neprodává
         self.shop = shop
+        self.has_inquiries = bool(inquiries or IQ.load(editor.root, editor.site.config))
+        self.inquiries = inquiries
         self.root = editor.root
         self.static = Path(static_dir) if static_dir else Path(__file__).resolve().parent / "static"
         self.messages = editor.journal.recover()
@@ -233,6 +242,8 @@ class Web:
             return self._out(200, HTML, self.orders_page())
         if self.selling and sub.startswith(ORDERS + "/") and sub.endswith(".pdf"):
             return self._out(200, TYPES[".pdf"], self._shop().label(sub[len(ORDERS) + 1:-4], self._who()))
+        if self.has_inquiries and sub == INQUIRIES:
+            return self._out(200, HTML, self.inquiries_page(), {"Content-Security-Policy": INQUIRIES_CSP})
         if sub == "/_admin/ui.css" and hasattr(self.host, "ui_css"):
             return self._out(200, TYPES[".css"], self.host.ui_css().encode("utf-8"))
         if sub == "/_admin/site.css" and self.editor.site.css_rel:
@@ -319,6 +330,12 @@ class Web:
             return self._json(self._shop().call("count", user=self._who()))
         if name == "orders/detail":
             return self._json(self._shop().call("order", {"code": q.get("code", [""])[0]}, user=self._who()))
+        if self.has_inquiries and name == "inquiries":
+            return self._json(self.inquiries_list({k: q.get(k, [""])[0] for k in ("list", "q", "page")}))
+        if self.has_inquiries and name == "inquiries/count":
+            return self._json(self._source().call("count", user=self._who()))
+        if self.has_inquiries and name == "inquiries/detail":
+            return self._json(self._source().call("inquiry", {"id": q.get("id", [""])[0]}, user=self._who()))
         return self._error("Neznámé API.", 404)
 
     # ── POST ──
@@ -403,6 +420,17 @@ class Web:
                     r["moved"] += self._move(goods, self.selling.sold, self.selling.state)
                 except A.Fail as e:                  # v evidenci už kus volný je, zbývá ho vrátit do nabídky na webu
                     r["stuck"] = str(e)
+        elif self.has_inquiries and name == "inquiries":
+            op, iid, source = str(d["op"]), str(d.get("id") or ""), self._source()
+            if op not in IQ.OPS:
+                return self._error("Neznámá akce.", 400)
+            if op not in getattr(source, "actions", IQ.OPS):
+                return self._error("Poptávky tady jdou jen číst.", 405)
+            body = {k: v for k, v in d.items() if k not in ("op", "id")}
+            out = source.call(op, {"id": iid}, body, self._who())
+            if op == "delete":                       # smazaná poptávka zmizí i s historií
+                ed.audit("inquiry-delete", id=iid)
+            r = {"ok": True, "error": (out or {}).get("error")}
         elif name == "collection/photo":
             r = {"ok": True, "photo": CO.stage_photo(ed, CO.get(ed.site, str(d["key"])), d["big"], d["small"])}
         elif name in ("publish", "deploy"):
@@ -430,7 +458,7 @@ class Web:
 
     @staticmethod
     def _who():
-        """Kdo pracuje, do historie objednávky."""
+        """Kdo pracuje, do historie objednávky nebo poptávky."""
         a = A.actor()
         return "" if a["login"] == A.LOCAL["login"] else a.get("name") or a["login"]
 
@@ -567,9 +595,9 @@ class Web:
                         % (self.base, home, esc(k), ic("package"), esc(c["label"]))
                         for k, c in CO.config_metas(self.editor.site).items() if c["tool"])
         if self.selling:
-            colls += ('<a class="k-btn k-btn--secondary" href="%s%s">%sObjednávky%s</a>'
-                      % (self.base, ORDERS, ic("receipt"),
-                         '<span class="k-btn__count" id="keOrders" hidden></span>' if self.shop else ""))
+            colls += self._inbox(ORDERS, "receipt", "Objednávky", "orders" if self.shop else "")
+        if self.has_inquiries and self._sees_inquiries():
+            colls += self._inbox(INQUIRIES, "inbox", "Poptávky", "inquiries" if self.inquiries else "")
         pub = ('<button class="k-btn k-btn--primary" type="button" id="kePublish"%s>%sPublikovat'
                '<span class="k-btn__count" id="keCount"%s>%d</span></button>'
                % ("" if self.publish and total else " disabled", ic("send"), "" if total else " hidden", total))
@@ -601,39 +629,87 @@ class Web:
                  "ke-publish": "1" if self.publish else "0", "ke-publish-url": self.publish_url or ""}
         return self.host.page("Web · editor textů", body, [("Web", None)], metas)
 
+    # ── stránky objednávek a poptávek ──
+    def _inbox(self, path, icon, label, count):
+        """Tlačítko na přehled v seznamu stránek. count = API s počtem, co čeká na vyřízení, doplní ho editor.js."""
+        return ('<a class="k-btn k-btn--secondary" href="%s%s">%s%s%s</a>'
+                % (self.base, path, self.host.ic(icon), label,
+                   '<span class="k-btn__count" data-count="%s" hidden></span>' % count if count else ""))
+
+    def _own(self, name):
+        """Adresa vlastní statiky s otiskem, hostitel ji smí držet v cache."""
+        return "%s/_admin/%s?v=%s" % (self.base, name, hashlib.sha1((self.static / name).read_bytes()).hexdigest()[:10])
+
+    def _cards(self, every, what, which, search, script):
+        """Karty K vyřízení a všechno ostatní, naplní je script nad overview.js."""
+        return ('<div class="o-notices" id="wNotices"></div>\n<div class="k-stack">\n'
+                '<section class="k-card" aria-labelledby="h-todo"><div class="k-card__head k-card__head--bd">'
+                '<h2 class="k-card__title" id="h-todo">K vyřízení</h2><span class="k-card__meta" id="oTodoMeta"></span>'
+                '</div><div id="oTodo"><div class="o-load"><span class="k-skel k-skel--block"></span></div></div></section>\n'
+                '<section class="k-card" id="oAllCard" aria-labelledby="h-all"><div class="k-card__head">'
+                '<h2 class="k-card__title" id="h-all">%s</h2></div>'
+                '<div class="k-fbar k-fbar--card o-bar"><label class="k-search">%s<input id="oSearch" type="search" '
+                'placeholder="%s" aria-label="%s" autocomplete="off"></label>'
+                '<div class="k-seg" role="radiogroup" aria-label="%s" id="oSeg"></div></div>'
+                '<div id="oAll"></div></section>\n</div>\n<script src="%s" defer></script>\n<script src="%s" defer></script>'
+                % (every, self.host.ic("search"), search, what, which, self._own("overview.js"), self._own(script)))
+
+    def _off(self, title, text):
+        """Přehled, ke kterému editor nemá token."""
+        return ('<section class="k-card"><div class="k-state"><span class="k-state__icon">%s</span>'
+                '<h2 class="k-state__title">%s</h2><p class="k-state__desc">%s</p></div></section>' % (self.host.ic("plug"), title, text))
+
     def orders_page(self):
         """Přehled objednávek: kostra stránky, data a akce má static/orders.js."""
         esc, ic, s = html.escape, self.host.ic, self.selling
-
-        def own(name):                               # statika s otiskem, hostitel ji smí držet v cache
-            tag = hashlib.sha1((self.static / name).read_bytes()).hexdigest()[:10]
-            return "%s/_admin/%s?v=%s" % (self.base, name, tag)
         head = ('<link rel="stylesheet" href="%s">\n<div class="k-page-head"><div class="k-page-head__text">'
                 '<h1 class="k-h1">Objednávky</h1><div class="k-meta" id="oMeta"></div></div><div class="k-page-head__actions">'
                 '<a class="k-btn k-btn--secondary" href="%s/%s?e=1#kolekce-%s">%s%s</a></div></div>\n'
-                % (own("orders.css"), self.base, esc(s.pages["order"]), esc(s.delivery.key), ic("sliders-horizontal"),
+                % (self._own("orders.css"), self.base, esc(s.pages["order"]), esc(s.delivery.key), ic("sliders-horizontal"),
                    esc(s.delivery.label)))
         metas = {"ke-mode": "orders", "ke-base": self.base, "ke-role": A.actor()["role"],
                  "ke-publish": "1" if self.publish else "0", "ke-sold": s.collection.state_label(s.sold)}
         if self.shop is None:
-            body = head + ('<section class="k-card"><div class="k-state"><span class="k-state__icon">%s</span>'
-                           '<h2 class="k-state__title">Přehled objednávek tu ještě není zapnutý</h2>'
-                           '<p class="k-state__desc">Objednávky chodí e-mailem dál. Pro správce webu: editor potřebuje '
-                           'v proměnné CMS_SHOP_TOKEN stejný token, jaký má prodej na serveru webu.</p></div></section>'
-                           % ic("plug"))
+            body = head + self._off("Přehled objednávek tu ještě není zapnutý", "Objednávky chodí e-mailem dál. Pro správce webu: "
+                                    "editor potřebuje v proměnné CMS_SHOP_TOKEN stejný token, jaký má prodej na serveru webu.")
         else:
-            body = head + ('<div class="o-notices" id="wNotices"></div>\n<div class="k-stack">\n'
-                           '<section class="k-card" aria-labelledby="h-todo"><div class="k-card__head k-card__head--bd">'
-                           '<h2 class="k-card__title" id="h-todo">K vyřízení</h2><span class="k-card__meta" id="oTodoMeta"></span>'
-                           '</div><div id="oTodo"><div class="o-load">%s</div></div></section>\n'
-                           '<section class="k-card" aria-labelledby="h-all"><div class="k-card__head">'
-                           '<h2 class="k-card__title" id="h-all">Všechny objednávky</h2></div>'
-                           '<div class="k-fbar k-fbar--card o-bar"><label class="k-search">%s<input id="oSearch" type="search" '
-                           'placeholder="Číslo, jméno, e-mail nebo telefon" aria-label="Hledat objednávku" autocomplete="off"></label>'
-                           '<div class="k-seg" role="radiogroup" aria-label="Které objednávky" id="oSeg"></div></div>'
-                           '<div id="oAll"></div></section>\n</div>\n<script src="%s" defer></script>'
-                           % ('<span class="k-skel k-skel--block"></span>', ic("search"), own("orders.js")))
+            body = head + self._cards("Všechny objednávky", "Hledat objednávku", "Které objednávky",
+                                      "Číslo, jméno, e-mail nebo telefon", "orders.js")
         return self.host.page("Objednávky · editor webu", body, [("Web", self.base + "/"), ("Objednávky", None)], metas)
+
+    # ── poptávky ──
+    def _sees_inquiries(self):
+        """Smí přihlášený poptávky vidět? Role omezuje zdroj (atribut roles), bez něj je vidí každý."""
+        roles = getattr(self.inquiries, "roles", None)
+        return roles is None or A.actor()["role"] in roles
+
+    def _source(self):
+        if not self._sees_inquiries():
+            raise A.Fail("Poptávky vidí jen %s." % " a ".join(self.inquiries.roles), code="role", status=403)
+        if self.inquiries is None:
+            raise A.Fail("Přehled poptávek není na tomhle editoru zapnutý.", code="inquiries_off", status=404)
+        return self.inquiries
+
+    def inquiries_list(self, q):
+        """Přehled ze zdroje, akce jen ty, které zdroj dovolí."""
+        source = self._source()
+        d = source.call("inquiries", q, user=self._who())
+        d["options"]["actions"] = [a for a in d["options"].get("actions") or () if a in getattr(source, "actions", IQ.OPS)]
+        return d
+
+    def inquiries_page(self):
+        """Přehled poptávek: kostra stránky, data a akce má static/inquiries.js."""
+        head = ('<link rel="stylesheet" href="%s">\n<link rel="stylesheet" href="%s">\n<div class="k-page-head">'
+                '<div class="k-page-head__text"><h1 class="k-h1">Poptávky</h1></div></div>\n'
+                % (self._own("orders.css"), self._own("inquiries.css")))
+        if self._sees_inquiries() and self.inquiries is None:
+            body = head + self._off("Přehled poptávek tu ještě není zapnutý", "Poptávky chodí e-mailem dál. Pro správce webu: "
+                                    "editor potřebuje v proměnné CMS_INQUIRIES_TOKEN stejný token, jaký mají poptávky na serveru webu.")
+        else:
+            self._source()                           # cizí role skončí tady
+            body = head + self._cards("Všechny poptávky", "Hledat poptávku", "Které poptávky", "Hledat", "inquiries.js")
+        metas = {"ke-mode": "inquiries", "ke-base": self.base, "ke-role": A.actor()["role"], "ke-publish": "1" if self.publish else "0"}
+        return self.host.page("Poptávky · editor webu", body, [("Web", self.base + "/"), ("Poptávky", None)], metas)
 
     def source_page(self, slug):
         ed = self.editor

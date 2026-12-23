@@ -3,6 +3,11 @@ declare(strict_types=1);
 
 namespace Cms\Shop;
 
+use Cms\Letter;
+use Cms\Refused;
+use Cms\RemoteError;
+use Cms\SetupError;
+
 /**
  * Objednávka od odeslání formuláře po vyřízení.
  *

@@ -3,50 +3,23 @@ declare(strict_types=1);
 
 namespace Cms\Shop;
 
+use Cms\Module;
+use Cms\SetupError;
+
 /** Nastavení na serveru, data z nasazených stránek webu a to, co z nich plyne. */
-final class Shop
+final class Shop extends Module
 {
+    protected const FILE = 'prodej';
+    protected const ENV = 'CMS_SHOP_CONFIG';
+    protected const OF = 'prodeje';
+
     private ?Store $store = null;
     /** @var array<string, Gateway> */
     private array $gateways = [];
 
-    /**
-     * @param array<string, mixed> $config soubor <složka webu>.prodej.php, jen na serveru
-     * @param array<string, string> $web web.php z buildu
-     */
-    public function __construct(
-        public readonly array $config,
-        public readonly array $web,
-        public readonly string $root,
-    ) {
-        date_default_timezone_set((string) ($config['timezone'] ?? 'Europe/Prague'));
-        Http::$caFile = $config['caFile'] ?? null;
-    }
-
-    /** Nastavení leží vedle složky webu, ne v ní: /var/www/web → /var/www/web.prodej.php. */
-    public static function open(): self
-    {
-        $dir = dirname(__DIR__);
-        $web = is_file("$dir/web.php") ? require "$dir/web.php" : null;
-        if (!is_array($web)) {
-            throw new SetupError('Chybí ' . basename($dir) . '/web.php, píše ho build webu.');
-        }
-        $root = str_replace("\\", "/", (string) realpath("$dir/{$web['root']}"));
-        $file = (string) ($_SERVER['CMS_SHOP_CONFIG'] ?? '') ?: (string) getenv('CMS_SHOP_CONFIG') ?: "$root.prodej.php";
-        $config = is_file($file) && is_readable($file) ? require $file : null;
-        if (!is_array($config)) {
-            throw new SetupError("Chybí nastavení prodeje $file, nebo ho uživatel PHP nepřečte.");
-        }
-        return new self($config, $web, $root);
-    }
-
     public function store(): Store
     {
-        $path = (string) ($this->config['database'] ?? '');
-        if ($path === '' || str_starts_with($path, $this->root . '/')) {
-            throw new SetupError('Nastavení database musí být cesta k souboru mimo složku webu.');
-        }
-        return $this->store ??= new Store($path);
+        return $this->store ??= new Store($this->database());
     }
 
     /** Kód brány, přes kterou se platí nové objednávky. */
@@ -157,23 +130,5 @@ final class Shop
     public static function millimetres(?string $cm): ?int
     {
         return $cm === null || $cm === '' ? null : (int) round((float) $cm * 10);
-    }
-
-    public function url(string $path): string
-    {
-        return $this->web['url'] . $path;
-    }
-
-    // ── časy ──
-    /** Čas do dokumentu, ve tvaru Shoptet API: 2026-12-22T10:15:00+0100. */
-    public static function time(?int $time): ?string
-    {
-        return $time === null ? null : date('Y-m-d\TH:i:sO', $time);
-    }
-
-    /** Čas pro lidi do e-mailu. */
-    public static function date(int $time, bool $clock = true): string
-    {
-        return date($clock ? "j.\u{a0}n.\u{a0}Y H:i" : "j.\u{a0}n.\u{a0}Y", $time);
     }
 }

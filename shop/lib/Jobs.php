@@ -3,22 +3,21 @@ declare(strict_types=1);
 
 namespace Cms\Shop;
 
-/**
- * Práce po zaplacení, odstoupení a změně stavu: založení zásilky a e-maily. Úloha vzniká ve stejné transakci jako
- * událost a dělá se až po odpovědi, takže výpadek pošty nebo dopravce objednávku nezastaví a nic se neudělá dvakrát.
- */
-final class Jobs
-{
-    /** Za jak dlouho znovu po 1., 2., … neúspěchu (sekundy). Potom úloha skončí jako failed a čeká na člověka. */
-    private const RETRY = [60, 300, 1800, 7200, 43200];
-    private const STUCK = 600;
+use Cms\Letter;
+use Cms\Queue;
+use Cms\Refused;
+use Cms\RemoteError;
+use Cms\SetupError;
+use Cms\Smtp;
 
-    private readonly Store $db;
+/** Práce po zaplacení, odstoupení a změně stavu: založení zásilky a e-maily. */
+final class Jobs extends Queue
+{
     private readonly Orders $orders;
 
     public function __construct(private readonly Shop $shop)
     {
-        $this->db = $shop->store();
+        parent::__construct($shop->store(), 'Prodej');
         $this->orders = new Orders($shop);
     }
 
@@ -37,74 +36,42 @@ final class Jobs
     /** Udělá, co je na řadě, a uklidí. Volá se po každé odpovědi a z cronu. */
     public static function tick(Shop $shop): void
     {
-        set_time_limit(180);
-        try {
-            (new self($shop))->run();
-            (new Orders($shop))->sweep();
-        } catch (\Throwable $e) {
-            error_log('Prodej ' . Http::id() . ': ' . $e);
+        (new self($shop))->run();
+        (new Orders($shop))->sweep();
+    }
+
+    protected function work(array $job): void
+    {
+        if ($job['kind'] === 'shipment') {
+            $this->ship($job['orderId']);
+        } else {
+            $this->mail($job);
         }
     }
 
-    /** @param string $kind jen úlohy tohoto druhu */
-    public function run(string $kind = ''): void
+    /** Přerušená zásilka se znovu nezakládá: dopravce ji už mohl založit. */
+    protected function interrupted(array $job): void
     {
-        $this->stuck();
-        $end = time() + 90;
-        while (time() < $end) {
-            $job = $this->db->one("SELECT * FROM jobs WHERE status = 'waiting' AND next <= ? AND ? IN ('', kind) ORDER BY id LIMIT 1",
-                [time(), $kind]);
-            if ($job === null) {
-                return;
-            }
-            $mine = $this->db->run("UPDATE jobs SET status = 'running', attempts = attempts + 1, next = ?
-                WHERE id = ? AND status = 'waiting'", [time() + self::STUCK, $job['id']])->rowCount() === 1;
-            if (!$mine) {
-                continue;                       // vzal si ji souběžný požadavek
-            }
-            $job['attempts']++;
-            try {
-                if ($job['kind'] === 'shipment') {
-                    $this->ship($job['orderId']);
-                } else {
-                    $this->mail($job);
-                }
-                $this->db->update('jobs', $job['id'], ['status' => 'done', 'error' => null]);
-            } catch (RemoteError | SetupError | Refused $e) {
-                $this->failed($job, $e);
-            } catch (\Throwable $e) {
-                error_log('Prodej ' . Http::id() . ': ' . $e);
-                $this->failed($job, $e);
-            }
-        }
-    }
-
-    /** Úlohu, uprostřed které skončil proces, pustí znovu. Zásilku ne: dopravce ji už mohl založit. */
-    private function stuck(): void
-    {
-        foreach ($this->db->all("SELECT * FROM jobs WHERE status = 'running' AND next < ?", [time()]) as $job) {
-            if ($job['kind'] === 'shipment') {
-                $this->unsure($job['orderId'], 'Zakládání zásilky se přerušilo.');
-                $this->db->update('jobs', $job['id'], ['status' => 'failed', 'error' => 'Přerušeno.']);
-            } else {
-                $this->db->update('jobs', $job['id'], ['status' => 'waiting']);
-            }
-        }
-    }
-
-    /** @param array<string, mixed> $job */
-    private function failed(array $job, \Throwable $e): void
-    {
-        $ship = $job['kind'] === 'shipment';
-        $wait = self::RETRY[$job['attempts'] - 1] ?? null;
-        // požadavek na zásilku, který dopravce dostal, a trvale odmítnutá adresa příjemce se neopakují
-        $final = $wait === null || ($e instanceof RemoteError && ($ship ? $e->sent : $e->status >= 500));
-        $this->db->update('jobs', $job['id'], ['error' => $e->getMessage()]
-            + ($final ? ['status' => 'failed'] : ['status' => 'waiting', 'next' => time() + $wait]));
-        if (!$final || $job['orderId'] === 0) {
+        if ($job['kind'] !== 'shipment') {
+            parent::interrupted($job);
             return;
         }
-        if (!$ship) {
+        $this->unsure($job['orderId'], 'Zakládání zásilky se přerušilo.');
+        $this->db->update('jobs', $job['id'], ['status' => 'failed', 'error' => 'Přerušeno.']);
+    }
+
+    /** Požadavek na zásilku, který dopravce dostal, se neopakuje. */
+    protected function hopeless(array $job, \Throwable $e): bool
+    {
+        return $job['kind'] === 'shipment' ? $e instanceof RemoteError && $e->sent : parent::hopeless($job, $e);
+    }
+
+    protected function failed(array $job, \Throwable $e): void
+    {
+        if ($job['orderId'] === 0) {
+            return;
+        }
+        if ($job['kind'] !== 'shipment') {
             $this->orders->event($job['orderId'], self::NAMES[$job['kind']] . ' se nepodařilo odeslat. ' . $e->getMessage());
         } elseif ($e instanceof RemoteError && $e->sent && $e->status !== 400) {
             $this->unsure($job['orderId'], $e->getMessage());
@@ -180,7 +147,7 @@ final class Jobs
         }
         $seller = $eshop['contactInformation']['email'];
         $to = $toSeller ? ($config['to'] ?? $seller) : $customer;
-        (new Smtp($config))->send($to, $letter->build($config['from'], $eshop['contactInformation']['eshopName'], $to,
+        (new Smtp($config, 'prodeje'))->send($to, $letter->build($config['from'], $eshop['contactInformation']['eshopName'], $to,
             $toSeller ? $customer : $seller));
         if ($job['orderId'] > 0 && !$toSeller) {
             $this->orders->event($job['orderId'], self::NAMES[$job['kind']] . " odešlo na $to.");

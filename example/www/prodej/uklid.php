@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace Cms\Shop;
 
+use Cms\Http;
+
 require __DIR__ . '/lib/boot.php';
 
 serve(static fn (Shop $shop) => Http::json(null));

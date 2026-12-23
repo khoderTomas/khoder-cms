@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 namespace Cms\Shop;
 
+use Cms\Http;
+use Cms\RemoteError;
+
 /** Zásilkovna (Packeta): výdejní místa, Z-BOXy a doručení na adresu. Zkušební prostředí nemá. */
 final class Packeta implements Carrier
 {

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace Cms\Shop;
+namespace Cms;
 
 /** E-mail složený z odstavců, tabulky a odkazů. Textová i HTML podoba vzniká z týchž dat, nemůžou se rozejít. */
 final class Letter
@@ -62,8 +62,12 @@ final class Letter
         return $this;
     }
 
-    /** Celá zpráva pro SMTP. */
-    public function build(string $from, string $fromName, string $to, string $replyTo): string
+    /**
+     * Celá zpráva pro SMTP.
+     *
+     * @param string|list<string> $to
+     */
+    public function build(string $from, string $fromName, string|array $to, string $replyTo): string
     {
         $mixed = 'm' . bin2hex(random_bytes(12));
         $alt = 'a' . bin2hex(random_bytes(12));
@@ -74,7 +78,7 @@ final class Letter
         $out = [
             'Date: ' . date('r'),
             'From: ' . self::name($fromName) . " <$from>",
-            "To: <$to>",
+            'To: ' . implode(', ', array_map(static fn (string $a): string => "<$a>", (array) $to)),
             "Reply-To: <$replyTo>",
             'Subject: ' . self::word($this->subject),
             'Message-ID: <' . bin2hex(random_bytes(16)) . '@' . substr((string) strrchr($from, '@'), 1) . '>',

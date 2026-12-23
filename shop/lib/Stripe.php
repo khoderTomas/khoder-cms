@@ -3,6 +3,11 @@ declare(strict_types=1);
 
 namespace Cms\Shop;
 
+use Cms\Http;
+use Cms\Refused;
+use Cms\RemoteError;
+use Cms\SetupError;
+
 /**
  * Stripe: hostovaná stránka platby (Checkout Session). Platební metody se zapínají v administraci Stripe,
  * od verze API 2026-09-30 je požadavek neurčuje.

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace Cms\Shop;
+namespace Cms;
 
 /** Chybí nebo nesedí nastavení na serveru. Zákazník uvidí obecnou hlášku, správce tenhle text. */
 final class SetupError extends \RuntimeException

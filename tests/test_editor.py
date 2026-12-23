@@ -590,7 +590,7 @@ class InstallGuideTest(unittest.TestCase):
         self.assertEqual([f for f in files if not (CMS / f).is_file()], [])
         php = (CMS / "shop" / "lib" / "Shop.php").read_text(encoding="utf-8")
         # popsané v hlavičce editor.py, nebo je čte PHP část prodeje
-        self.assertEqual(sorted(n for n in names if "  %s " % n not in self.code and "getenv('%s')" % n not in php), [])
+        self.assertEqual(sorted(n for n in names if "  %s " % n not in self.code and "ENV = '%s';" % n not in php), [])
         self.assertEqual({k for k in re.findall(r"^(CMS_\w+)=", self.install["editor.env"], re.M)} - names, set())
 
     def test_service_proxy_and_port_agree(self):
@@ -638,7 +638,7 @@ class InstallGuideTest(unittest.TestCase):
 
     def test_shop_section_matches_code(self):
         guide = self.guide[self.guide.index("## 6. Prodej"):self.guide.index("## Web na jiném serveru")]
-        shop = {p.name: p.read_text(encoding="utf-8") for p in (CMS / "shop").rglob("*.php")}
+        shop = {p.name: p.read_text(encoding="utf-8") for d in ("shop", "php") for p in (CMS / d).rglob("*.php")}
         caddy, pool = self.install["Caddyfile"], self.install["php-prodej.conf"]
         # PHP běží jen ve vstupních souborech, ostatní soubory složky ven nejdou
         entry = sorted(p.stem for p in (CMS / "shop").glob("*.php"))
@@ -667,7 +667,8 @@ if __name__ == "__main__":
 class TextsTest(unittest.TestCase):
     """Texty editoru čte majitel webu: vykání, kroky publikace bez slov z gitu, detail pro správce zvlášť."""
     FILES = ("app.py", "apply.py", "collection.py", "editor.py", "journal.py", "publish.py", "replace.py", "seo.py", "shop.py",
-             "static/editor.js", "static/orders.js", "shop/sprava.php", "shop/lib/Admin.php", "shop/lib/Jobs.php")
+             "webpart.py", "static/editor.js", "static/orders.js", "shop/sprava.php", "shop/lib/Admin.php",
+             "shop/lib/Jobs.php", "php/Module.php", "php/Smtp.php", "php/Database.php")
     INFORMAL = re.compile(
         r"(?<![\w-])(?i:zkus|počkej|načti|ulož|zruš|klikni|klepni|přepiš|uprav|oprav|vyber|vyplň|potvrď|spusť|zkontroluj|"
         r"otevři|vrať|zahoď|odemkni|obnov|přihlas|publikuj|označ|nahraj|dokonči|udělej|napiš|tebe|tobě|tvůj|tvoje|jsi|"

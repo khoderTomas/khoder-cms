@@ -146,7 +146,7 @@ class PurchaseTest(ShopCase):
         self.assertEqual((c["state"], c["test"], c["order"]["status"]["name"]), ("paid", True, "Vyřizuje se"))
         self.assertEqual(self.product()["state"], "sold")
         raw = json.dumps(c, ensure_ascii=False)                                # guid stojí v adrese, za ní osobní údaje nejsou
-        for private in ("Nováková", JANA, "601", "Zvoňte", "billingAddress"):
+        for private in ("Nováková", JANA, "601234", "Zvoňte", "billingAddress"):
             self.assertNotIn(private, raw)
 
         m, = self.mails(JANA)

@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Cms\Shop;
 
+use Cms\Refused;
+
 /** Přehled objednávek pro správce webu. Volá ho jen server editoru s tokenem (sprava.php). */
 final class Admin
 {

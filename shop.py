@@ -6,6 +6,7 @@ Kdo co dělá:
                a volá její správu pro přehled objednávek
   shop/        PHP část: přijme objednávku, založí platbu a zásilku, pošle e-maily, drží evidenci.
                Build ji kopíruje do <složka stránek>/<path>/, na web ji pouští [deploy] php
+  webpart.py   kopírování PHP části a volání správy, společné s poptávkami; společné třídy PHP jsou v php/
 
 Produkt, objednávka, doprava i platba mají názvy a tvar ze Shoptet API (https://api.docs.shoptet.com). Co modul
 proti němu nemá a proč, je v README § Prodej.
@@ -41,22 +42,18 @@ Způsob dopravy (pole zpusob): osobni = vyzvednutí u prodejce, adresa = vlastn�
 """
 import json
 import re
-import urllib.error
-import urllib.parse
-import urllib.request
 from pathlib import Path
 
 import adapter as AD
 import collection as CO
+import webpart as WP
 from fail import Fail, for_admin
 
-SRC = Path(__file__).resolve().parent / "shop"
 CARRIERS = {"zasilkovna": "Zásilkovna"}
 CURRENCIES = {"CZK": "Kč", "EUR": "€"}
 PAGES = {"order": "objednavka", "done": "objednavka-prijata", "terms": "obchodni-podminky",
          "withdrawal": "odstoupeni-od-smlouvy"}
 KEYS = {"collection", "state", "sold", "price", "weight", "size", "delivery", "path", "currency", "country", "vat", "pages"}
-WEB_FILE = "web.php"
 NBSP = chr(0xA0)
 _PUA = re.compile("[%s-%s]" % (chr(0xE000), chr(0xF8FF)))    # značky zkušebního buildu (provenance.py)
 
@@ -124,7 +121,9 @@ def weight_text(g):
     return None if g is None else "%d.%03d" % divmod(g, 1000)
 
 
-class Shop:
+class Shop(WP.Part):
+    SRC, WHAT = "shop", "prodej"
+
     def __init__(self, root, config):
         s = config["shop"]
         if not isinstance(s, dict):
@@ -287,51 +286,11 @@ class Shop:
             "settings": {"vatPayer": self.vat_payer}, "currencies": [{"code": self.currency, "isDefault": True}],
             "shippingMethods": methods})
 
-    # ── PHP část ve složce webu ──
-    def web_file(self):
-        """<path>/web.php: nastavení webu z cms.toml, které PHP část potřebuje. Tajné údaje sem nepatří."""
-        def php(v):
-            return "'%s'" % str(v).replace("\\", "\\\\").replace("'", "\\'")
+    # ── PHP část ve složce webu (webpart.Part) ──
+    def web_config(self):
         page = self.collection.page[len(self.source) + 1:]
-        rows = [("root", "/".join([".."] * (self.path.count("/") + 1))), ("url", self.url), ("product", page),
-                ("order", self.pages["order"] + ".html"), ("done", "/" + self.pages["done"]),
-                ("terms", self.pages["terms"] + ".html"), ("withdrawal", "/" + self.pages["withdrawal"])]
-        return ("<?php\n// Khoder CMS %s: nastavení webu pro prodej. Píše ho build z cms.toml, ručně se neupravuje.\nreturn [\n%s];\n"
-                % (AD.VERSION, "".join("    %s => %s,\n" % (php(k), php(v)) for k, v in rows)))
-
-    def files(self):
-        """{cesta v repu: text} PHP části a skriptu do stránek, jak mají ležet ve složce webu."""
-        base = "%s/%s/" % (self.source, self.path)
-        out = {base + f.relative_to(SRC).as_posix(): f.read_text(encoding="utf-8")
-               for f in sorted(SRC.rglob("*")) if f.is_file() and f.suffix in (".php", ".js")}
-        out[base + WEB_FILE] = self.web_file()
-        return out
-
-    def stale(self):
-        """Soubory PHP části, které ve složce webu chybí, liší se od motoru, nebo tam přebývají."""
-        want = self.files()
-        out = []
-        for rel, text in want.items():
-            p = self.root / rel
-            if not p.is_file() or p.read_text(encoding="utf-8") != text:
-                out.append(rel)
-        base = self.root / self.source / self.path
-        have = {p.relative_to(self.root).as_posix() for p in base.rglob("*")
-                if p.is_file() and p.suffix in (".php", ".js")} if base.is_dir() else set()
-        return out + sorted(have - set(want))
-
-    def sync(self):
-        """Zapíše PHP část do složky webu (volá build webu). Vrací změněné soubory."""
-        want, changed = self.files(), self.stale()
-        for rel in changed:
-            p = self.root / rel
-            if rel not in want:
-                p.unlink()                           # soubor starší verze motoru
-                continue
-            p.parent.mkdir(parents=True, exist_ok=True)
-            with open(p, "w", encoding="utf-8", newline="") as f:
-                f.write(want[rel])
-        return changed
+        return {"url": self.url, "product": page, "order": self.pages["order"] + ".html", "done": "/" + self.pages["done"],
+                "terms": self.pages["terms"] + ".html", "withdrawal": "/" + self.pages["withdrawal"]}
 
 
 def method(value):
@@ -349,59 +308,14 @@ def method(value):
 
 
 # ── správa objednávek z editoru ──
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """Přesměrování je chyba: token by odešel na cizí nebo nešifrovanou adresu a z POST by se stal GET."""
+class Client(WP.Client):
+    """Volá <web>/<path>/sprava.php s tokenem."""
 
-    def redirect_request(self, *args):
-        return None
-
-
-class Client:
-    """Volá <web>/<path>/sprava.php s tokenem. Token zná jen server editoru a PHP část, prohlížeč ne."""
-
-    def __init__(self, url, token, timeout=35):
-        u = urllib.parse.urlsplit(url)
-        if u.scheme != "https" and u.hostname not in ("127.0.0.1", "localhost"):
-            raise ValueError("Správa objednávek jde jen přes https://, ne %r." % url)
-        self.url, self.token, self.timeout = url.rstrip("/") + "/sprava.php", token, timeout
-        self.open = urllib.request.build_opener(_NoRedirect).open
-
-    def _send(self, action, params, data, user):
-        url = "%s?%s" % (self.url, urllib.parse.urlencode(dict(params or {}, a=action)))
-        req = urllib.request.Request(url, headers={"X-Prodej-Token": self.token, "Accept": "application/json",
-                                                   "X-Prodej-Kdo": urllib.parse.quote(user or "")})
-        if data is not None:
-            req.data = json.dumps({"data": data}).encode("utf-8")
-            req.add_header("Content-Type", "application/json")
-        try:
-            with self.open(req, timeout=self.timeout) as r:
-                return r.headers.get_content_type(), r.read()
-        except urllib.error.HTTPError as e:
-            with e:
-                raw = e.read()
-            try:
-                msg = json.loads(raw)["errors"][0]["message"]
-            except (ValueError, KeyError, TypeError, IndexError):
-                raise Fail(for_admin("Přehled objednávek teď nejde načíst.", "%s vrátil %d." % (self.url, e.code)),
-                           code="shop", status=502) from None
-            raise Fail(msg, code="shop", status=e.code if e.code in (404, 409, 422) else 502) from None
-        except (urllib.error.URLError, OSError) as e:
-            raise Fail(for_admin("Přehled objednávek teď nejde načíst, zkuste to za chvíli znovu.",
-                                 "%s neodpovídá (%s)." % (self.url, getattr(e, "reason", e))),
-                       code="shop", status=502) from None
-
-    def call(self, action, params=None, data=None, user=""):
-        """Zavolá akci správy a vrátí data odpovědi. data = tělo požadavku, None = čtení."""
-        ct, raw = self._send(action, params, data, user)
-        try:
-            return json.loads(raw)["data"]
-        except (ValueError, KeyError, TypeError):
-            raise Fail(for_admin("Přehled objednávek teď nejde načíst.", "%s nevrátil JSON (%s)." % (self.url, ct)),
-                       code="shop", status=502) from None
+    CODE, HEADER, LIST = "shop", "Prodej", "objednávek"
 
     def label(self, code, user=""):
         """Štítek zásilky objednávky jako PDF."""
-        _, raw = self._send("label", {"code": code}, None, user)
+        _, raw = self.send("label", {"code": code}, None, user)
         if not raw.startswith(b"%PDF"):
             raise Fail("Dopravce nevrátil štítek. Zkuste to znovu.", code="shop", status=502)
         return raw

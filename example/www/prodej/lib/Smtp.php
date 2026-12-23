@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace Cms\Shop;
+namespace Cms;
 
 /** Odeslání jednoho e-mailu přes SMTP s přihlášením. Šifrované spojení je povinné, výjimka je jen vlastní počítač. */
 final class Smtp
@@ -10,18 +10,29 @@ final class Smtp
     private $socket;
     private int $code = 0;
 
-    /** @param array<string, mixed> $config klíče host, port, user, password, from */
-    public function __construct(private readonly array $config)
+    /**
+     * @param array<string, mixed> $config klíče host, port, user, password, from a nepovinný helo (jméno v EHLO,
+     *     výchozí je jméno serveru)
+     * @param string $module čí nastavení to je, do hlášky (2. pád)
+     */
+    public function __construct(private readonly array $config, string $module)
     {
         foreach (['host', 'from'] as $k) {
             if (empty($config[$k])) {
-                throw new SetupError("V nastavení prodeje chybí mail.$k.");
+                throw new SetupError("V nastavení $module chybí mail.$k.");
             }
         }
     }
 
-    public function send(string $to, string $message): void
+    /**
+     * Pošle zprávu. Když server některého z více příjemců odmítne, ostatním odejde.
+     *
+     * @param string|list<string> $to
+     * @return list<string> proč některý příjemce zprávu nedostane
+     */
+    public function send(string|array $to, string $message): array
     {
+        $to = (array) $to;
         $host = (string) $this->config['host'];
         $port = (int) ($this->config['port'] ?? 587);
         $local = in_array($host, ['127.0.0.1', 'localhost'], true);
@@ -50,17 +61,24 @@ final class Smtp
                 $this->login($features);
             }
             $this->command('MAIL FROM:<' . $this->config['from'] . '>', 250, 'odesílatele ' . $this->config['from']);
-            try {
-                $this->command("RCPT TO:<$to>", 250, "adresu $to");
-            } catch (RemoteError $e) {
-                // jen tady jde o adresu příjemce: trvalé odmítnutí (5xx) nemá cenu opakovat
-                throw new RemoteError($e->getMessage(), true, $this->code);
+            $refused = [];
+            foreach ($to as $address) {
+                try {
+                    $this->command("RCPT TO:<$address>", 250, "adresu $address");
+                } catch (RemoteError $e) {
+                    $refused[] = $e->getMessage();
+                    if (count($refused) === count($to)) {
+                        // jen tady jde o adresu příjemce: trvalé odmítnutí (5xx) nemá cenu opakovat
+                        throw new RemoteError($e->getMessage(), true, $this->code);
+                    }
+                }
             }
             $this->command('DATA', 354);
             // řádek, který začíná tečkou, by zprávu ukončil
             fwrite($s, preg_replace('~^\.~m', '..', $message) . "\r\n.\r\n");
             $this->expect(250);
             fwrite($s, "QUIT\r\n");
+            return $refused;
         } finally {
             fclose($s);
         }
@@ -68,7 +86,7 @@ final class Smtp
 
     private function hello(): string
     {
-        return $this->command('EHLO ' . (gethostname() ?: 'localhost'), 250);
+        return $this->command('EHLO ' . (($this->config['helo'] ?? '') ?: gethostname() ?: 'localhost'), 250);
     }
 
     private function login(string $features): void

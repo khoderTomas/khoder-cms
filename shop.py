@@ -136,7 +136,7 @@ class Shop(WP.Part):
         self.source = dep.get("source", "dist")
         self.url = (dep.get("site") or "").rstrip("/")
         self.path = str(s.get("path") or "prodej").strip("/")
-        if not re.fullmatch(r"[a-z0-9_-]+(?:/[a-z0-9_-]+)*", self.path):
+        if not re.fullmatch(WP.PATH, self.path):
             raise ShopError("cms.toml [shop]: path smí mít jen malá písmena, číslice, pomlčku a lomítko.")
         colls = config.get("collections") or {}
 

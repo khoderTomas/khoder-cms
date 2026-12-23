@@ -17,6 +17,7 @@ from fail import Fail, for_admin
 ENGINE = Path(__file__).resolve().parent
 SHARED = ENGINE / "php"                              # třídy, které mají moduly společné, na webu leží v lib/ modulu
 WEB_FILE = "web.php"
+PATH = r"[a-z0-9_-]+(?:/[a-z0-9_-]+)*"                # jak smí vypadat složka PHP části
 
 
 def php(v, indent=""):

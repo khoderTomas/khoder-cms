@@ -18,6 +18,7 @@ a klik do textu na stránce kusu zapsal zpět do content/kusy.json.
 """
 import html
 import sys
+import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -112,6 +113,13 @@ def listing(data, live):
                 "slouží jinde.", body)
 
 
+def ask(it, similar=False):
+    """Odkaz na formulář poptávky, kus v něm bude předvyplněný. similar = zákazník chce podobný na míru.
+    plain() z názvu vyndá značky zkušebního buildu, v zakódované adrese by je editor nenašel."""
+    q = {"zajem": "nabytek" if similar else "kus", "kus": W.SH.plain(it.get("nazev"))}
+    return "/kontakt?%s#poptavka" % esc(urllib.parse.urlencode(q))
+
+
 def buy(data, it):
     """Cena, Koupit a doprava na stránce kusu. Co platí právě teď (někdo ho kupuje, prodal se), přepíná prodej.js."""
     shop = data.shop()
@@ -121,7 +129,7 @@ def buy(data, it):
            '          <p class="note" data-prodej-state="claimed" hidden>Právě ho někdo kupuje. Když nezaplatí do '
            '<span data-prodej-text="until"></span>, bude zase volný.</p>',
            '          <p class="note" data-prodej-state="sold" hidden>Tenhle kus se právě prodal. '
-           '<a href="/kontakt#poptavka">Podobný vyrobíme na míru.</a></p>',
+           '<a href="%s">Podobný vyrobíme na míru.</a></p>' % ask(it, True),
            '          <ul class="buy__delivery" data-prodej-state="free claimed">']
     for m in data.shipping_methods():
         if shop.fits(m, it):
@@ -160,7 +168,7 @@ def detail(data, it):
     if data.for_sale(it):
         body += buy(data, it)
     else:
-        body.append('        <p><a class="button" href="/kontakt#poptavka">%s</a></p>' % ("Chci podobný" if sold else "Poptat kus"))
+        body.append('        <p><a class="button" href="%s">%s</a></p>' % (ask(it, sold), "Chci podobný" if sold else "Poptat kus"))
     body += ['      </div>', '      <div class="piece__text">']
     for par in [p.strip() for p in (it.get("popis") or "").split("\n\n") if p.strip()]:
         body.append('        <p>%s</p>' % esc(" ".join(par.split())))

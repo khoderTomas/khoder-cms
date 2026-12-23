@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Build ukázkového webu: kroky buildu stránky a kontroly. Jediné místo s pořadím kroků pro build
 z příkazové řádky (build/build.py) i pro editor (adaptér build/cms_adapter.py: Site.inject, Site.check).
-Jen standardní knihovna a prodej z motoru Khoder CMS (shop.py).
+Jen standardní knihovna a prodej a poptávky z motoru Khoder CMS (shop.py, inquiries.py).
 
 Stránky jsou ruční HTML ve www/ a build je přepisuje na místě; stránky kolekce Hotové kusy (výpis a kus
 ve www/kusy/) píše generátor build/kusy.py a projdou stejnými kroky. Kroky render():
@@ -37,6 +37,7 @@ def engine():
 
 if engine() and str(engine()) not in sys.path:
     sys.path.append(str(engine()))
+import inquiries as IQ  # noqa: E402
 import shop as SH  # noqa: E402
 
 CONFIG = "cms.toml"                              # složka stránek, manifest a adresa webu ([deploy])
@@ -115,6 +116,15 @@ class Data:
             except ValueError as e:
                 raise BuildError(str(e)) from None
         return self._cache["shop"]
+
+    def parts(self):
+        """PHP části webu z motoru: prodej ([shop]) a poptávky ([inquiries] v cms.toml)."""
+        if "parts" not in self._cache:
+            try:
+                self._cache["parts"] = [p for p in (self.shop(), IQ.load(self.root, self.config)) if p]
+            except ValueError as e:
+                raise BuildError(str(e)) from None
+        return self._cache["parts"]
 
     def for_sale(self, item):
         """Jde kus z kolekce koupit na webu?"""

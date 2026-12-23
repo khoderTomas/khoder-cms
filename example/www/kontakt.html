@@ -99,16 +99,72 @@
 
   <section class="section section--rule" id="poptavka">
     <div class="wrap split split--top">
-      <h2>Co poslat do poptávky</h2>
       <div>
-        <p class="lead">Stačí pár řádků e-mailem. Čím víc toho víme předem, tím přesnější bude první odhad ceny.</p>
+        <h2>Poptávka</h2>
+        <p class="lead">Stačí pár řádků. Čím víc toho víme předem, tím přesnější bude první odhad ceny.</p>
         <ul class="ticks">
           <li>co chcete vyrobit a&nbsp;do jaké místnosti</li>
           <li>přibližné rozměry, klidně od oka</li>
-          <li>fotku místa, kam nábytek přijde</li>
           <li>představu o&nbsp;materiálu a&nbsp;termínu</li>
         </ul>
-        <p class="actions"><a class="button" href="mailto:dilna@example.com?subject=Popt%C3%A1vka">Napsat poptávku</a></p>
+        <p>Fotku místa, kam nábytek přijde, pošlete e-mailem na <a data-site="email" href="mailto:dilna@example.com">dilna@example.com</a>.</p>
+      </div>
+      <div>
+        <div role="alert">
+          <p class="note note--above" data-poptavka-message="sent" hidden>Děkujeme, poptávka je u&nbsp;nás. Ozveme se do dvou pracovních dnů.</p>
+          <p class="note note--above" data-poptavka-message="invalid_email" hidden>Zkontrolujte prosím e-mail, nejspíš je v&nbsp;něm překlep.</p>
+          <p class="note note--above" data-poptavka-message="message_too_long" hidden>Zpráva je moc dlouhá, zkraťte ji prosím.</p>
+          <p class="note note--above" data-poptavka-message="spam_links" hidden>Ve zprávě je moc odkazů. Nechte prosím nejvýš tři a&nbsp;odešlete ji znovu.</p>
+          <p class="note note--above" data-poptavka-message="too_fast" hidden>To bylo moc rychle. Odešlete prosím poptávku ještě jednou.</p>
+          <p class="note note--above" data-poptavka-message="rate_limited" hidden>Z&nbsp;vašeho připojení přišlo za poslední hodinu moc poptávek. Zavolejte nám prosím na <a data-site="telephone" href="tel:+420123456789">+420 123 456 789</a>.</p>
+          <p class="note note--above" data-poptavka-message="save_failed" hidden>Poptávku se nepodařilo odeslat. Zkuste to prosím za chvíli znovu, nebo nám zavolejte na <a data-site="telephone" href="tel:+420123456789">+420 123 456 789</a>.</p>
+          <p class="note note--above" data-poptavka-message="error" hidden>Poptávku se nepodařilo odeslat. Zkontrolujte prosím údaje, nebo nám zavolejte na <a data-site="telephone" href="tel:+420123456789">+420 123 456 789</a>.</p>
+        </div>
+        <form class="fields" data-poptavka method="post" action="/poptavky/api.php" novalidate>
+          <fieldset class="field--wide">
+            <legend>Co poptáváte, nepovinné</legend>
+            <div class="choices">
+              <label class="choice"><input type="radio" name="zajem" value="kuchyn"><span class="choice__name">Kuchyň</span></label>
+              <label class="choice"><input type="radio" name="zajem" value="skrin"><span class="choice__name">Vestavěná skříň</span></label>
+              <label class="choice"><input type="radio" name="zajem" value="nabytek"><span class="choice__name">Jiný nábytek na&nbsp;míru</span></label>
+              <label class="choice"><input type="radio" name="zajem" value="kus"><span class="choice__name">Hotový kus</span></label>
+            </div>
+          </fieldset>
+          <div class="field field--wide">
+            <label for="p-kus">Hotový kus, nepovinné</label>
+            <input id="p-kus" name="kus" maxlength="200">
+          </div>
+          <div class="field field--wide">
+            <label for="p-jmeno">Jméno</label>
+            <input id="p-jmeno" name="jmeno" autocomplete="name" minlength="2" maxlength="100" pattern="\s*\S.*\S\s*" required aria-describedby="p-jmeno-chyba">
+            <p class="field__error" id="p-jmeno-chyba" data-poptavka-field="jmeno" hidden>Doplňte jméno.</p>
+          </div>
+          <div class="field">
+            <label for="p-email">E-mail</label>
+            <input id="p-email" name="email" type="email" autocomplete="email" maxlength="200" required aria-describedby="p-email-chyba">
+            <p class="field__error" id="p-email-chyba" data-poptavka-field="email" hidden>Zkontrolujte e-mail, má mít tvar jmeno@domena.cz.</p>
+          </div>
+          <div class="field">
+            <label for="p-telefon">Telefon, nepovinné</label>
+            <input id="p-telefon" name="telefon" type="tel" autocomplete="tel" maxlength="40" pattern="[+]?([ \(\)\/.\-]*\d){6,15}\s*" aria-describedby="p-telefon-chyba">
+            <p class="field__error" id="p-telefon-chyba" data-poptavka-field="telefon" hidden>Zkontrolujte telefon, stačí devět číslic.</p>
+          </div>
+          <div class="field field--wide">
+            <label for="p-zprava">Zpráva</label>
+            <textarea id="p-zprava" name="zprava" rows="6" maxlength="5000"></textarea>
+          </div>
+          <div hidden>
+            <label for="p-x">Tohle pole nechte prázdné</label>
+            <input id="p-x" name="pole_x" tabindex="-1" autocomplete="off">
+            <input type="hidden" name="page_path" value="/kontakt">
+            <input type="hidden" name="page_title" value="">
+            <input type="hidden" name="vyplneni" value="">
+          </div>
+          <div class="field--wide">
+            <button class="button button--wide" type="submit">Odeslat poptávku</button>
+            <p class="order__note">Jméno a&nbsp;kontakt použijeme jen k&nbsp;vyřízení poptávky. <a href="/ochrana-osobnich-udaju">Co děláme s&nbsp;vašimi údaji</a></p>
+          </div>
+        </form>
       </div>
     </div>
   </section>
@@ -133,5 +189,6 @@
 </footer>
 <!-- /PARTIAL:footer -->
 <script src="/assets/menu.js" defer></script>
+<script src="/assets/poptavka.js" defer></script>
 </body>
 </html>

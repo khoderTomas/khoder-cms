@@ -238,6 +238,7 @@ p { margin: 0 0 1em; }
 }
 .buy__note { color: var(--muted); font-size: .9rem; }
 .note { padding: 16px 20px; border-radius: var(--radius-sm); background: var(--notice); }
+.note--above { margin: 0 0 24px; }
 .note--row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 32px; margin-bottom: clamp(24px, 3vw, 40px); }
 .note--row p { flex: 1 1 26em; margin: 0; }
 .note--row p + p { flex: none; }

@@ -1,6 +1,6 @@
 ---
 name: stranky-webu
-description: Postupy pro změny stránek webu s Khoder CMS, po kterých zůstanou texty editovatelné v editoru – nová stránka, sekce, FAQ, obrázek, údaj z dat (data-site), JSON-LD, hlavička stránky, nový krok buildu a čtení reportu pokrytí. Použij při každé změně HTML ve www/, šablon v content/partials/, content/pages.json, content/site.json nebo build/web.py.
+description: Postupy pro změny stránek webu s Khoder CMS, po kterých zůstanou texty editovatelné v editoru – nová stránka, sekce, FAQ, obrázek, údaj z dat (data-site), cena a doprava (data-shop), objednávka, JSON-LD, hlavička stránky, nový krok buildu a čtení reportu pokrytí. Použij při každé změně HTML ve www/, šablon v content/partials/, content/pages.json, content/site.json nebo build/web.py.
 ---
 
 # Stránky webu s Khoder CMS
@@ -148,6 +148,21 @@ ji mění zvlášť v panelu SEO.
 - Odkazy `tel:` a `mailto:` kdekoli na stránce kontrola porovná s `content/site.json`.
 - Přepis pro jednu stránku: `content/site.json` → `pages` → `<slug>` → klíč a hodnota. Platí pro údaje
   v textu i pro JSON-LD té stránky.
+
+## Cena, doprava a objednávka
+
+- **Cenu a dopravu píše build** do prvků s `data-shop`, ručně je neměňte: cena kusu je v `content/kusy.json`,
+  doprava v `content/doprava.json`. Jak vypadá Koupit na stránce kusu, určuje `buy` v `build/kusy.py`.
+- **Způsoby dopravy na stránce objednávky** stojí mezi `<!-- SHOP:doprava -->` a `<!-- /SHOP:doprava -->`,
+  obsah mezi značkami přepíše build.
+- **Hlášky formuláře** jsou obyčejný text v HTML. Skript je jen ukáže nebo schová: `data-prodej-field` je
+  chyba u pole, `data-prodej-error` u celé objednávky, `data-prodej-state` stav (volný, zamluvený, prodaný,
+  čeká na platbu, zaplaceno). Text přepište, atributy a jména polí (`name`) nechte. Celý seznam je v hlavičce
+  `www/prodej/prodej.js`.
+- **Nové pole formuláře** server nezná a zahodí. Co zákazník potřebuje říct navíc, patří do poznámky.
+- Tlačítka „Objednat a zaplatit“, „Odstoupit od smlouvy“ a „Potvrdit odstoupení od smlouvy“ mají text podle
+  zákona, neměňte ho.
+- Změnu projděte celým nákupem: `python cms/tests/shop_world.py --root .`.
 
 ## JSON-LD
 

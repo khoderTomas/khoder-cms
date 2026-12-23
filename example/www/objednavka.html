@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Objednávka | Truhlářství Habr</title>
+<meta name="description" content="Doprava, vaše údaje a platba kartou za hotový kus z dílny.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<!-- PARTIAL:header -->
+<header class="site-header">
+  <div class="site-header__inner">
+    <a class="brand" href="/">Truhlářství Habr</a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+    <nav class="site-nav" id="site-nav" aria-label="Hlavní menu">
+      <a href="/sluzby">Co vyrábíme</a>
+      <a href="/hotove-kusy">Hotové kusy</a>
+      <a href="/o-dilne">O dílně</a>
+      <a href="/kontakt">Kontakt</a>
+      <a class="button" href="/kontakt#poptavka">Poptat zakázku</a>
+    </nav>
+  </div>
+</header>
+<!-- /PARTIAL:header -->
+<main>
+  <section class="page-head page-head--short">
+    <div class="wrap">
+      <h1>Objednávka</h1>
+    </div>
+  </section>
+
+  <section class="section section--after">
+    <div class="wrap">
+      <p class="lead" data-prodej="no-script">Objednávka přes web potřebuje v&nbsp;prohlížeči zapnutý JavaScript. Bez něj nám zavolejte na <a data-site="telephone" href="tel:+420123456789">+420 123 456 789</a>, domluvíme se po telefonu.</p>
+      <p class="lead" data-prodej="loading" hidden>Ověřujeme, jestli je kus volný…</p>
+      <div role="alert">
+        <p class="note" data-prodej-error="product-sold" hidden>Tenhle kus se právě prodal, každý vyrábíme jen jednou. Podívejte se na <a href="/hotove-kusy">další hotové kusy</a>, nebo si nechte vyrobit <a href="/kontakt#poptavka">podobný na míru</a>.</p>
+        <p class="note" data-prodej-error="product-claimed" hidden>Tenhle kus si právě někdo kupuje. Když nezaplatí do <span data-prodej-text="until"></span>, bude zase volný, zkuste to prosím potom.</p>
+        <p class="note" data-prodej-error="product-not-for-sale" hidden>Tenhle kus teď přes web koupit nejde. Podívejte se na <a href="/hotove-kusy">hotové kusy</a>, nebo nám zavolejte na <a data-site="telephone" href="tel:+420123456789">+420 123 456 789</a>.</p>
+        <p class="note" data-prodej-error="price-changed" hidden>Cena se mezitím změnila. V souhrnu už je ta nová, zkontrolujte ji prosím a objednávku odešlete znovu.</p>
+        <p class="note" data-prodej-error="shipping-not-available" hidden>Tímhle způsobem už kus poslat nejde. Vyberte prosím jinou dopravu.</p>
+        <p class="note" data-prodej-error="pickup-point-not-available" hidden>Vybrané výdejní místo teď zásilky nepřijímá. Vyberte prosím jiné.</p>
+        <p class="note" data-prodej-error="map" hidden>Mapu výdejních míst se nepodařilo načíst. Zkuste to znovu, nebo si vyberte jinou dopravu.</p>
+        <p class="note" data-prodej-error="too-many-requests" hidden>Z vašeho připojení přišlo za poslední hodinu moc objednávek. Zkuste to prosím později, nebo nám zavolejte na <a data-site="telephone" href="tel:+420123456789">+420 123 456 789</a>.</p>
+        <p class="note" data-prodej-error="payment-gateway-unavailable" hidden>Platbu se nepodařilo připravit. Nic jsme vám nestrhli, zkuste to prosím za chvíli znovu.</p>
+        <p class="note" data-prodej-error="shop-not-configured" hidden>Objednávky teď přes web přijmout neumíme. Zavolejte nám prosím na <a data-site="telephone" href="tel:+420123456789">+420 123 456 789</a>, domluvíme se po telefonu.</p>
+        <p class="note" data-prodej-error="connection" hidden>Nepodařilo se spojit se serverem. Zkontrolujte připojení a zkuste to znovu.</p>
+        <p class="note" data-prodej-error="error" hidden>Objednávku se nepodařilo odeslat a nic jsme vám nestrhli. Zkuste to prosím znovu, nebo nám zavolejte na <a data-site="telephone" href="tel:+420123456789">+420 123 456 789</a>.</p>
+      </div>
+      <div class="note note--row" data-prodej="unpaid" hidden>
+        <p>Objednávka zatím není zaplacená, kus vám držíme do <span data-prodej-text="until"></span>. Můžete ji zaplatit, nebo níž změnit údaje a odeslat znovu.</p>
+        <p><a class="button" data-prodej="pay" href="/objednavka">Zaplatit</a></p>
+      </div>
+
+      <form class="order" data-prodej="order" data-done="/objednavka-prijata" novalidate hidden>
+        <div class="order__fields">
+          <fieldset>
+            <legend>Doprava</legend>
+            <div class="choices">
+<!-- SHOP:doprava -->
+<label class="choice" data-prodej-shipping="zasilkovna-vydejni-misto"><input type="radio" name="shippingGuid" value="zasilkovna-vydejni-misto" data-delivery="branch" data-carrier="zasilkovna" required><span class="choice__name" data-shop="doprava">Zásilkovna na výdejní místo</span><span class="choice__price" data-shop="doprava" data-prodej-price>89&nbsp;Kč</span><span class="choice__note" data-shop="doprava">Balíme do 2 pracovních dnů, doručení trvá 1 až 2&nbsp;dny.</span></label>
+<label class="choice" data-prodej-shipping="zasilkovna-na-adresu"><input type="radio" name="shippingGuid" value="zasilkovna-na-adresu" data-delivery="address" data-carrier="zasilkovna" required><span class="choice__name" data-shop="doprava">Zásilkovna až domů</span><span class="choice__price" data-shop="doprava" data-prodej-price>129&nbsp;Kč</span><span class="choice__note" data-shop="doprava">Balíme do 2 pracovních dnů, doručení trvá 1 až 2&nbsp;dny.</span></label>
+<label class="choice" data-prodej-shipping="osobni-odber"><input type="radio" name="shippingGuid" value="osobni-odber" data-delivery="personal" data-carrier="" required><span class="choice__name" data-shop="doprava">Vyzvednutí v&nbsp;dílně</span><span class="choice__price" data-shop="doprava" data-prodej-price>zdarma</span><span class="choice__note" data-shop="doprava">Po–Pá 7–16&nbsp;hodin, připraveno do 2 pracovních dnů.</span></label>
+<label class="choice" data-prodej-shipping="dovoz-dilnou"><input type="radio" name="shippingGuid" value="dovoz-dilnou" data-delivery="address" data-carrier="" required><span class="choice__name" data-shop="doprava">Přivezeme a&nbsp;postavíme</span><span class="choice__price" data-shop="doprava" data-prodej-price>1&nbsp;900&nbsp;Kč</span><span class="choice__note" data-shop="doprava">Praha a&nbsp;okolí do 50&nbsp;km, nejpozději do týdne.</span></label>
+<script type="application/json" data-prodej="eshop">{"contactInformation":{"eshopName":"Truhlářství Habr","url":"https://www.example.com","email":"dilna@example.com","phone":"+420 123 456 789"},"billingInformation":{"billingName":"Karel Habr","company":{"companyId":"12345678","vatId":null},"address":{"streetAddress":"Ukázková 12","city":"Praha","zip":"100 00"},"registration":"Fyzická osoba zapsaná v živnostenském rejstříku","country":{"countryCode":"CZ"}},"settings":{"vatPayer":false},"currencies":[{"code":"CZK","isDefault":true}],"shippingMethods":[{"guid":"zasilkovna-vydejni-misto","name":"Zásilkovna na výdejní místo","description":"Balíme do 2 pracovních dnů, doručení trvá 1 až 2 dny.","shippingCompany":{"code":"zasilkovna","name":"Zásilkovna"},"delivery":"branch","priceList":{"priceTiers":[{"countryCode":"CZ","currencyCode":"CZK","weightUntil":"5.000","price":"89.00","includingVat":true,"vatRate":"0.00"}]}},{"guid":"zasilkovna-na-adresu","name":"Zásilkovna až domů","description":"Balíme do 2 pracovních dnů, doručení trvá 1 až 2 dny.","shippingCompany":{"code":"zasilkovna","name":"Zásilkovna"},"delivery":"address","priceList":{"priceTiers":[{"countryCode":"CZ","currencyCode":"CZK","weightUntil":"10.000","price":"129.00","includingVat":true,"vatRate":"0.00"}]}},{"guid":"osobni-odber","name":"Vyzvednutí v dílně","description":"Po–Pá 7–16 hodin, připraveno do 2 pracovních dnů.","shippingCompany":null,"delivery":"personal","priceList":{"priceTiers":[{"countryCode":"CZ","currencyCode":"CZK","weightUntil":null,"price":"0.00","includingVat":true,"vatRate":"0.00"}]}},{"guid":"dovoz-dilnou","name":"Přivezeme a postavíme","description":"Praha a okolí do 50 km, nejpozději do týdne.","shippingCompany":null,"delivery":"address","priceList":{"priceTiers":[{"countryCode":"CZ","currencyCode":"CZK","weightUntil":null,"price":"1900.00","includingVat":true,"vatRate":"0.00"}]}}]}</script>
+<!-- /SHOP:doprava -->
+            </div>
+            <p class="field__error" id="o-doprava-chyba" data-prodej-field="shippingGuid" hidden>Vyberte, jak vám kus pošleme.</p>
+            <div class="pickup" data-prodej-when="branch" hidden>
+              <p class="pickup__place" data-prodej="branch" hidden><strong data-prodej-text="branch-name"></strong> <span data-prodej-text="branch-address"></span></p>
+              <button class="button button--quiet" type="button" data-prodej="pick-branch"><span data-prodej="no-branch">Vybrat výdejní místo nebo Z-BOX</span><span data-prodej="branch" hidden>Vybrat jiné místo</span></button>
+              <p class="field__error" id="o-misto-chyba" data-prodej-field="shippingDetails" hidden>Vyberte na mapě výdejní místo nebo Z-BOX.</p>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Vaše údaje</legend>
+            <div class="fields">
+              <div class="field field--wide">
+                <label for="o-jmeno">Jméno a&nbsp;příjmení</label>
+                <input id="o-jmeno" name="billingAddress.fullName" autocomplete="name" maxlength="64" pattern="\s*\S+\s+\S.*" required>
+                <p class="field__error" id="o-jmeno-chyba" data-prodej-field="billingAddress.fullName" hidden>Doplňte jméno i&nbsp;příjmení.</p>
+              </div>
+              <div class="field">
+                <label for="o-email">E-mail</label>
+                <input id="o-email" name="email" aria-describedby="o-email-napoveda" type="email" autocomplete="email" maxlength="100" required>
+                <p class="field__hint" id="o-email-napoveda">Přijde vám na něj potvrzení objednávky.</p>
+                <p class="field__error" id="o-email-chyba" data-prodej-field="email" hidden>Zkontrolujte e-mail, má mít tvar jmeno@domena.cz.</p>
+              </div>
+              <div class="field">
+                <label for="o-telefon">Telefon</label>
+                <input id="o-telefon" name="phone" aria-describedby="o-telefon-napoveda" type="tel" autocomplete="tel" maxlength="20" pattern="[+]?[\d \(\)\/.\-]{9,20}" required>
+                <p class="field__hint" id="o-telefon-napoveda">Kvůli doručení nebo vyzvednutí.</p>
+                <p class="field__error" id="o-telefon-chyba" data-prodej-field="phone" hidden>Zkontrolujte telefon, stačí devět číslic.</p>
+              </div>
+              <div class="field field--wide">
+                <label for="o-ulice">Ulice a&nbsp;číslo domu</label>
+                <input id="o-ulice" name="billingAddress.streetWithNr" autocomplete="street-address" maxlength="60" pattern=".*\d.*" required>
+                <p class="field__error" id="o-ulice-chyba" data-prodej-field="billingAddress.streetWithNr" hidden>Doplňte ulici i s&nbsp;číslem domu, třeba Dlouhá 12.</p>
+              </div>
+              <div class="field">
+                <label for="o-mesto">Město</label>
+                <input id="o-mesto" name="billingAddress.city" autocomplete="address-level2" maxlength="32" required>
+                <p class="field__error" id="o-mesto-chyba" data-prodej-field="billingAddress.city" hidden>Doplňte město.</p>
+              </div>
+              <div class="field field--short">
+                <label for="o-psc">PSČ</label>
+                <input id="o-psc" name="billingAddress.zip" autocomplete="postal-code" inputmode="numeric" maxlength="6" pattern="\s*\d{3}\s?\d{2}\s*" required>
+                <p class="field__error" id="o-psc-chyba" data-prodej-field="billingAddress.zip" hidden>PSČ má pět číslic.</p>
+              </div>
+              <p class="field__hint field--wide" data-prodej-when="branch" hidden>Adresu potřebujeme na doklad. Balík půjde na vybrané výdejní místo.</p>
+              <p class="field__hint field--wide" data-prodej-when="personal" hidden>Adresu potřebujeme na doklad.</p>
+              <div class="field field--wide field--check" data-prodej-when="address" hidden>
+                <input type="checkbox" id="o-jinam" data-prodej-toggle="other">
+                <label for="o-jinam">Doručit na jinou adresu</label>
+              </div>
+              <div class="fields field--wide" data-prodej-when="address other" hidden>
+                <div class="field field--wide">
+                  <label for="o-prijemce">Příjemce</label>
+                  <input id="o-prijemce" name="deliveryAddress.fullName" autocomplete="shipping name" maxlength="64" pattern="\s*\S+\s+\S.*" required>
+                  <p class="field__error" id="o-prijemce-chyba" data-prodej-field="deliveryAddress.fullName" hidden>Doplňte jméno i&nbsp;příjmení příjemce.</p>
+                </div>
+                <div class="field field--wide">
+                  <label for="o-jinam-ulice">Ulice a&nbsp;číslo domu</label>
+                  <input id="o-jinam-ulice" name="deliveryAddress.streetWithNr" autocomplete="shipping street-address" maxlength="60" pattern=".*\d.*" required>
+                  <p class="field__error" id="o-jinam-ulice-chyba" data-prodej-field="deliveryAddress.streetWithNr" hidden>Doplňte ulici i s&nbsp;číslem domu, třeba Dlouhá 12.</p>
+                </div>
+                <div class="field">
+                  <label for="o-jinam-mesto">Město</label>
+                  <input id="o-jinam-mesto" name="deliveryAddress.city" autocomplete="shipping address-level2" maxlength="32" required>
+                  <p class="field__error" id="o-jinam-mesto-chyba" data-prodej-field="deliveryAddress.city" hidden>Doplňte město.</p>
+                </div>
+                <div class="field field--short">
+                  <label for="o-jinam-psc">PSČ</label>
+                  <input id="o-jinam-psc" name="deliveryAddress.zip" autocomplete="shipping postal-code" inputmode="numeric" maxlength="6" pattern="\s*\d{3}\s?\d{2}\s*" required>
+                  <p class="field__error" id="o-jinam-psc-chyba" data-prodej-field="deliveryAddress.zip" hidden>PSČ má pět číslic.</p>
+                </div>
+              </div>
+              <div class="field field--wide field--check">
+                <input type="checkbox" id="o-na-firmu" data-prodej-toggle="company">
+                <label for="o-na-firmu">Nakupuji na firmu</label>
+              </div>
+              <div class="fields field--wide" data-prodej-when="company" hidden>
+                <div class="field field--wide">
+                  <label for="o-firma">Název firmy</label>
+                  <input id="o-firma" name="billingAddress.company" autocomplete="organization" maxlength="100" required>
+                  <p class="field__error" id="o-firma-chyba" data-prodej-field="billingAddress.company" hidden>Doplňte název firmy.</p>
+                </div>
+                <div class="field">
+                  <label for="o-ico">IČO</label>
+                  <input id="o-ico" name="billingAddress.companyId" inputmode="numeric" maxlength="18" required>
+                  <p class="field__error" id="o-ico-chyba" data-prodej-field="billingAddress.companyId" hidden>Zkontrolujte IČO, má osm číslic.</p>
+                </div>
+                <div class="field">
+                  <label for="o-dic">DIČ, nepovinné</label>
+                  <input id="o-dic" name="billingAddress.vatId" maxlength="20">
+                  <p class="field__error" id="o-dic-chyba" data-prodej-field="billingAddress.vatId" hidden>Zkontrolujte DIČ, začíná kódem země, třeba CZ.</p>
+                </div>
+              </div>
+              <div class="field field--wide">
+                <label for="o-poznamka">Poznámka, nepovinná</label>
+                <textarea id="o-poznamka" name="notes.customerRemark" rows="3" maxlength="1000"></textarea>
+              </div>
+            </div>
+          </fieldset>
+        </div>
+
+        <aside class="order__summary" aria-label="Souhrn objednávky">
+          <div class="order__item">
+            <img data-prodej="photo" alt="" width="160" height="120" hidden>
+            <p><a data-prodej="product-link" data-prodej-text="name" href="/hotove-kusy"></a></p>
+          </div>
+          <dl class="sums">
+            <div><dt>Cena kusu</dt><dd data-prodej-text="price"></dd></div>
+            <div><dt>Doprava</dt><dd data-prodej-text="shipping-price"></dd></div>
+            <div class="sums__total"><dt>Celkem</dt><dd data-prodej-text="to-pay"></dd></div>
+          </dl>
+          <div class="field field--check">
+            <input type="checkbox" id="o-souhlas" name="termsAgreed" required>
+            <label for="o-souhlas">Souhlasím s&nbsp;<a href="/obchodni-podminky" target="_blank">obchodními podmínkami</a></label>
+            <p class="field__error" id="o-souhlas-chyba" data-prodej-field="termsAgreed" hidden>Bez souhlasu s&nbsp;podmínkami objednávku přijmout nemůžeme.</p>
+          </div>
+          <button class="button button--wide" type="submit"><span>Objednat a&nbsp;zaplatit <span data-prodej-text="to-pay"></span></span></button>
+          <p class="order__note">Platí se kartou, Apple Pay nebo Google Pay na zabezpečené stránce Stripe. Od odeslání objednávky vám kus držíme 40&nbsp;minut. <a href="/ochrana-osobnich-udaju">Co děláme s&nbsp;vašimi údaji</a></p>
+        </aside>
+      </form>
+    </div>
+  </section>
+</main>
+<!-- PARTIAL:footer -->
+<footer class="site-footer">
+  <div class="site-footer__inner">
+    <div class="site-footer__about">
+      <p>Kuchyně, skříně a&nbsp;nábytek na míru z&nbsp;vlastní dílny.</p>
+    </div>
+    <nav class="site-footer__nav" aria-label="Odkazy v patičce">
+      <a href="/sluzby">Co vyrábíme</a>
+      <a href="/o-dilne">O dílně</a>
+      <a href="/kontakt">Kontakt</a>
+      <a href="/ochrana-osobnich-udaju">Ochrana osobních údajů</a>
+      <a href="/obchodni-podminky">Obchodní podmínky</a>
+      <a class="button button--quiet" href="/odstoupeni-od-smlouvy">Odstoupit od smlouvy</a>
+    </nav>
+    <p class="site-footer__name">Truhlářství Habr</p>
+    <p class="site-footer__note">Ukázkový web Khoder CMS. Firma, údaje i&nbsp;fotky jsou smyšlené, fotky vytvořila AI.</p>
+  </div>
+</footer>
+<!-- /PARTIAL:footer -->
+<script src="/assets/menu.js" defer></script>
+<script src="/prodej/prodej.js" defer></script>
+</body>
+</html>

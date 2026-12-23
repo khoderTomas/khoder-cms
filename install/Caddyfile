@@ -6,6 +6,11 @@ www.mojedilna.cz {
 	# odkazy bez .html (/kontakt → kontakt.html)
 	try_files {path} {path}.html
 	file_server
+	# Prodej (jen web s [shop], cms/INSTALACE.md § 6): PHP běží ve čtyřech souborech, ostatní ve složce ven nejdou
+	#@prodej path /prodej/api.php /prodej/oznameni.php /prodej/sprava.php /prodej/uklid.php
+	#php_fastcgi @prodej unix//run/php/prodej.sock
+	#@prodej_ne path /prodej/lib/* /prodej/web.php
+	#error @prodej_ne 404
 	handle_errors {
 		@notfound expression {err.status_code} == 404
 		handle @notfound {

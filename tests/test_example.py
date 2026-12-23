@@ -17,6 +17,8 @@ from pathlib import Path
 CMS = Path(__file__).resolve().parents[1]
 EXAMPLE = CMS / "example"
 sys.path.insert(0, str(CMS))
+# kopie ukázky nemá motor vedle sebe (cms/), její build ho najde takhle
+os.environ["PYTHONPATH"] = str(CMS)
 import adapter as AD    # noqa: E402
 import apply as A       # noqa: E402
 import blocks as B      # noqa: E402
@@ -68,8 +70,8 @@ class BuildTest(unittest.TestCase):
         before = snapshot(self.tmp)
         r = run(self.tmp, "build/build.py")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("build: 10 stránek, 0 souborů aktualizováno", r.stdout)
-        self.assertIn("verify: 10 stránek | 0 hlášení", r.stdout)
+        self.assertIn("build: 15 stránek, 0 souborů aktualizováno", r.stdout)
+        self.assertIn("verify: 15 stránek | 0 hlášení", r.stdout)
         self.assertEqual(snapshot(self.tmp), before)
 
     def test_sitemap_is_current_and_skips_noindex(self):
@@ -170,14 +172,14 @@ class DeployConfigTest(unittest.TestCase):
         sha = repo.rev("HEAD")
         pages = D.manifest_pages(repo, sha, cfg)
         self.assertEqual(D.check(D.export(repo, sha, cfg), cfg, pages), [])
-        self.assertEqual(len(pages), 10)
+        self.assertEqual(len(pages), 15)
 
 
 class CoverageTest(unittest.TestCase):
     def test_example_is_editable_by_click(self):
         sm = CV.summary(*CV.collect(EXAMPLE, jobs=2))
         v = sm["visible"]
-        self.assertEqual(sm["pages"], 10)
+        self.assertEqual(sm["pages"], 15)
         self.assertEqual(v["locked"], [])                         # žádný viditelný text zamčený
         self.assertGreater(v["state"]["klik"]["share"], 90)
         self.assertGreater(v["state"]["pocitany"]["chars"], 0)    # údaje data-site počítá build
@@ -240,7 +242,7 @@ class EditorTest(unittest.TestCase):
         new = lambda s: s.replace("O dílně", "Naše dílna")
         c = self.save("o-dilne", src, b, new)
         self.assertEqual((c["part"], c["before"], c["after"]), (HEADER, "O dílně", "Naše dílna"))
-        self.assertEqual((len(c["pages"]), c["owners"]), (10, ["ochrana-osobnich-udaju"]))
+        self.assertEqual((len(c["pages"]), c["owners"]), (15, ["obchodni-podminky", "ochrana-osobnich-udaju"]))
         with self.assertRaises(A.Fail) as cm:               # owner stránka jen se zaškrtnutím
             self.save("o-dilne", src, b, new, confirm=c["confirm"])
         self.assertEqual(cm.exception.code, "owners")
@@ -312,12 +314,15 @@ class EditorTest(unittest.TestCase):
         changes = [{"id": "p:address.streetAddress", "old": "Ukázková 12", "new": "Dlouhá 3"}]
         c = self.ed.save_seo("kontakt", changes)
         self.assertIn("confirm", c, c)
-        self.assertEqual([p["slug"] for p in c["pages"]], ["index", "kontakt", "ochrana-osobnich-udaju"])
+        # adresa stojí i u kusů na prodej (výrobce) a na stránkách prodeje
+        self.assertEqual([p["slug"] for p in c["pages"]], [
+            "index", "kontakt", "kusy/dubova-skrin-s-posuvnymi-dvermi", "kusy/orechova-policka", "obchodni-podminky",
+            "objednavka", "objednavka-prijata", "ochrana-osobnich-udaju", "odstoupeni-od-smlouvy"])
         d = self.ed.save_seo("kontakt", changes, confirm=c["confirm"], owners=True)
         self.assertTrue(d["ok"], d)
         site = json.loads((self.tmp / "content" / "site.json").read_text(encoding="utf-8"))
         self.assertEqual(site["business"]["address"]["streetAddress"], "Dlouhá 3")
-        self.assertIn('<p data-site="address">Dlouhá 3, 100 00 Praha</p>', self.ed.read_page("kontakt"))
+        self.assertIn('<p data-site="address">Dlouhá 3, 100&nbsp;00 Praha</p>', self.ed.read_page("kontakt"))
         self.assertIn('"streetAddress": "Dlouhá 3"', self.ed.read_page("index"))
         self.assert_pages_pass()
         self.ed.undo(d["entry"])

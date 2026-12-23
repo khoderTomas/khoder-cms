@@ -20,6 +20,8 @@ from unittest import mock
 CMS = Path(__file__).resolve().parents[1]
 EXAMPLE = CMS / "example"
 sys.path.insert(0, str(CMS))
+# kopie ukázky nemá motor vedle sebe (cms/), její build ho najde takhle
+os.environ["PYTHONPATH"] = str(CMS)
 import adapter as AD        # noqa: E402
 import apply as A           # noqa: E402
 import blocks as B          # noqa: E402
@@ -139,6 +141,33 @@ class ConfigTest(unittest.TestCase):
             CO.get(site, "kusy")
 
 
+class FieldTest(unittest.TestCase):
+    """Čísla a rozměry: co člověk do panelu napíše a co z toho je v datech."""
+
+    def test_number(self):
+        for typed, decimals, unit, want in (
+                ("2 390 Kč", 0, "Kč", "2390"), ("2.390", 0, "Kč", "2390"), ("1.234.567", 0, "", "1234567"), ("007", 0, "", "7"),
+                ("3,20", 1, "kg", "3.2"), ("3.2 KG", 1, "kg", "3.2"), ("0,5", 1, "", "0.5"), ("5,0", 0, "", "5"),
+                ("2.390", 2, "", None), ("3,25", 1, "kg", None), ("1,5", 0, "", None), ("12x", 0, "", None), ("-5", 0, "", None)):
+            self.assertEqual(CO.number(typed, decimals, unit), want, typed)
+
+    def test_size(self):
+        for typed, want in (("62 × 22 × 20", "62 × 22 × 20"), ("62x22,5X20 cm", "62 × 22.5 × 20"), ("62 cm x 22 cm x 20 cm", "62 × 22 × 20"),
+                            ("62*22*20", "62 × 22 × 20"), ("62 22 20", "62 × 22 × 20"), ("62 × 22", None), ("62 × 22 × 0", None),
+                            ("velký", None)):
+            self.assertEqual(CO.size(typed), want, typed)
+
+    def test_config(self):
+        base = {"file": "d.json", "states": [["a", "A"]], "fields": [{"key": "nazev"}]}
+        c = CO.Collection("k", dict(base, tool=False), "www")                   # bez media je kolekce bez fotek
+        self.assertEqual((c.media, c.max_photos, c.tool, c.meta()["photos"]), (None, 0, False, None))
+        self.assertEqual(CO.clean_item(c, {"fields": {"nazev": "X"}, "fotky": [{"src": "x", "src_male": "x"}]}), {"nazev": "X"})
+        with self.assertRaisesRegex(CO.CollectionError, "media"):
+            CO.Collection("k", dict(base, photos={"max": 3}), "www")
+        with self.assertRaisesRegex(CO.CollectionError, "decimals 0 až 3"):
+            CO.Collection("k", dict(base, fields=[{"key": "cena", "type": "number", "decimals": 4}]), "www")
+
+
 class PanelTest(unittest.TestCase):
     def setUp(self):
         self.root = copy_example(self)
@@ -158,9 +187,9 @@ class PanelTest(unittest.TestCase):
 
     def test_panel_lists_live_items(self):
         p = self.panel()
-        self.assertEqual(p["counts"], {"k-mani": 2, "prodano": 1})
+        self.assertEqual(p["counts"], {"k-mani": 3, "prodano": 1})
         self.assertEqual(p["collection"]["label"], "Hotové kusy")
-        self.assertEqual([x["id"] for x in p["items"]][0], "dubova-skrin-s-posuvnymi-dvermi")
+        self.assertEqual([x["id"] for x in p["items"]][0], "orechova-policka")
 
     def test_add_with_photo_builds_page_and_undo_removes_all(self):
         ph = self.stage()
@@ -235,14 +264,14 @@ class PanelTest(unittest.TestCase):
         it = next(x for x in r["items"] if x["id"] == "kuchynsky-ostruvek-z-jasanu")
         self.assertEqual((it["nazev"], it["stav"], it["rozmer"]), ("Ostrůvek z jasanu", "prodano", ""))
         self.assertEqual(len(it["fotky"]), 2)                            # fotky beze změny, když nepřišly
-        self.assertEqual(r["counts"], {"k-mani": 1, "prodano": 2})
+        self.assertEqual(r["counts"], {"k-mani": 2, "prodano": 2})
         html = (self.root / "www/kusy/kuchynsky-ostruvek-z-jasanu.html").read_text(encoding="utf-8")
         self.assertIn("Prodáno.", html)
         r = self.save("state", id="kuchynsky-ostruvek-z-jasanu", stav="k-mani")
-        self.assertEqual(r["counts"], {"k-mani": 2, "prodano": 1})
-        r = self.save("order", stav="k-mani", ids=["dubova-skrin-s-posuvnymi-dvermi", "kuchynsky-ostruvek-z-jasanu"])
-        self.assertEqual([x["id"] for x in r["items"] if x["stav"] == "k-mani"],
-                         ["dubova-skrin-s-posuvnymi-dvermi", "kuchynsky-ostruvek-z-jasanu"])
+        self.assertEqual(r["counts"], {"k-mani": 3, "prodano": 1})
+        ids = ["dubova-skrin-s-posuvnymi-dvermi", "kuchynsky-ostruvek-z-jasanu", "orechova-policka"]
+        r = self.save("order", stav="k-mani", ids=ids)
+        self.assertEqual([x["id"] for x in r["items"] if x["stav"] == "k-mani"], ids)
         listing = (self.root / "www/hotove-kusy.html").read_text(encoding="utf-8")
         self.assertLess(listing.index("dubova-skrin"), listing.index("kuchynsky-ostruvek"))
         ok, out = build_ok(self.root, "--verify")
@@ -274,6 +303,40 @@ class PanelTest(unittest.TestCase):
         big = b"RIFF\0\0\0\0WEBPVP8X" + b"\0" * 8 + (2999).to_bytes(3, "little") + (999).to_bytes(3, "little")
         with self.assertRaisesRegex(Fail, "nejvýš 1600"):
             CO.stage_photo(self.ed, CO.get(self.ed.site, "kusy"), b64(big), b64(SMALL))
+
+    def test_price_weight_and_size_from_panel(self):
+        iid = "kuchynsky-ostruvek-z-jasanu"
+        page = self.root / "www/kusy" / (iid + ".html")
+        self.assertNotIn('data-prodej="product"', page.read_text(encoding="utf-8"))
+        r = self.save("update", id=iid, item={"fields": {"cena": "18 900 Kč", "hmotnost": "4,50", "balik": "60x40x35 cm"}})
+        it = next(x for x in r["items"] if x["id"] == iid)
+        self.assertEqual((it["cena"], it["hmotnost"], it["balik"]), ("18900", "4.5", "60 × 40 × 35"))
+        self.assertEqual(r["warnings"], [])
+        html = page.read_text(encoding="utf-8")
+        self.assertIn('data-prodej="product"', html)                     # s cenou jde kus koupit
+        self.assertIn("18&nbsp;900&nbsp;Kč", html)
+        ok, out = build_ok(self.root, "--verify")
+        self.assertTrue(ok, out)
+        for fields, code in (({"cena": "dohodou"}, "number"), ({"hmotnost": "4,55"}, "number"), ({"balik": "60 × 40"}, "size")):
+            with self.assertRaises(Fail) as cm:
+                self.save("update", id=iid, item={"fields": fields})
+            self.assertEqual((cm.exception.code, cm.exception.status), (code, 422))
+        self.save("update", id=iid, item={"fields": {"cena": ""}})
+        self.assertNotIn('data-prodej="product"', page.read_text(encoding="utf-8"))
+
+    def test_shipping_price_reaches_order_page_and_pieces(self):
+        pages = ["kusy/dubova-skrin-s-posuvnymi-dvermi", "kusy/orechova-policka", "objednavka"]
+        before = {p: (self.root / "www" / (p + ".html")).read_bytes() for p in pages}
+        v = CO.panel(self.ed, "doprava")["v"]
+        r = CO.save(self.ed, "doprava", "update", {"v": v, "id": "osobni-odber", "item": {"fields": {"cena": "50"}}})
+        self.assertEqual((r["ok"], r["pages"], r["warnings"]), (True, sorted(pages), []))
+        self.assertIn('"price":"50.00"', (self.root / "www/objednavka.html").read_text(encoding="utf-8"))
+        self.assertIn("50&nbsp;Kč", (self.root / "www/kusy/dubova-skrin-s-posuvnymi-dvermi.html").read_text(encoding="utf-8"))
+        self.assertIn("Po–Pá 7–16&nbsp;hodin", (self.root / "www/objednavka.html").read_text(encoding="utf-8"))
+        ok, out = build_ok(self.root, "--verify")
+        self.assertTrue(ok, out)
+        self.ed.undo(r["entry"])
+        self.assertEqual({p: (self.root / "www" / (p + ".html")).read_bytes() for p in pages}, before)
 
     def test_click_edit_on_item_page_writes_collection_data(self):
         slug = "kusy/renovovana-komoda-po-babicce"

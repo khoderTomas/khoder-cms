@@ -379,6 +379,8 @@ textarea.k-input.ke-seo-field { min-height: 0; padding: 5px 10px; line-height: 2
   margin: 0 -6px;
   border-radius: var(--radius-xs);
 }
+.ke-co-row--plain { grid-template-columns: 14px minmax(0, 1fr) auto; }   /* kolekce bez fotek */
+.ke-co-num { max-width: 220px; }
 .ke-co-row + .ke-co-row { border-top: 1px solid var(--line-2); }
 .ke-co-row:hover { background: var(--surface-2); }
 .ke-co-row.is-drag { opacity: .5; }
@@ -419,6 +421,7 @@ textarea.k-input.ke-seo-field { min-height: 0; padding: 5px 10px; line-height: 2
   .ke-co-phs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ke-co-grip { display: none; }
   .ke-co-row { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .ke-co-row--plain { grid-template-columns: minmax(0, 1fr) auto; }
 }
 
 /* ── Dotyk a telefon (návrh 0.4.0) ──────────────────────────── */

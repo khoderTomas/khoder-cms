@@ -1,0 +1,116 @@
+/*
+ * orders.css: přehled objednávek (static/orders.js) nad tokens.css a components.css, třídy o-.
+ * Stránka si ho načítá sama, platí proto u každého hostitele editoru. Barvy jen z tokenů.
+ */
+.o-notices { display: flex; flex-direction: column; gap: 8px; }
+.o-notices:empty { display: none; }
+.k-notice.o-tone {
+  border-color: color-mix(in oklab, var(--tone-warn-icon) 28%, var(--line-2));
+  background: color-mix(in oklab, var(--tone-warn-icon) 8%, var(--surface));
+  color: var(--ink-2);
+}
+.o-load { padding: 20px; }
+.o-load > .k-skel { display: block; }
+.o-sub { display: block; color: var(--muted); font-size: var(--text-12-5); line-height: 1.45; overflow-wrap: anywhere; }
+.o-sub--err { color: var(--err); }
+.o-open { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.o-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.o-open:focus-visible { outline: none; border-radius: 4px; box-shadow: var(--ring); }
+.o-hint, .o-none { margin: 0; padding: 0 20px 16px; color: var(--muted); font-size: var(--text-12-5); }
+.o-none { padding: 20px; font-size: var(--text-13); }
+
+/* ── K vyřízení: každá objednávka je vlastní plocha, červená tam, kde se něco pokazilo nebo běží lhůta ── */
+.o-todo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 5fr) minmax(0, 6fr) auto;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 12px;
+  list-style: none;
+}
+.o-row {                                   /* sloupce drží celý seznam, ne každý řádek zvlášť */
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  row-gap: 4px;
+  padding: 12px 14px 12px 12px;
+  border-radius: var(--radius-shape-10);
+  background: color-mix(in oklab, var(--tone-warn-icon) 10%, var(--surface));
+}
+.o-row--err { background: color-mix(in oklab, var(--err) 8%, var(--surface)); }
+.o-row--wait { background: var(--surface-2); }
+.o-row > .k-thumb { width: 56px; height: 56px; border-color: transparent; }
+.o-row > .k-thumb--empty { background: color-mix(in oklab, var(--ink) 6%, transparent); color: var(--muted); }
+.o-row .o-open, .o-name { font-size: var(--text-14); font-weight: 600; color: var(--ink); }
+.o-row .o-sub { color: var(--ink-2); }
+.o-row__next { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.o-row__next > b { color: var(--ink); font-size: var(--text-14); font-weight: 600; }
+.o-row__next > span { color: var(--ink-2); font-size: var(--text-13); line-height: 1.45; overflow-wrap: anywhere; }
+.o-row__acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+/* ── všechny objednávky ── */
+.k-card__head + .o-bar { padding-top: 0; }
+.o-list tbody tr { cursor: pointer; }
+.o-list .o-st { color: var(--ink-2); }
+.o-list td.is-num { color: var(--ink); font-weight: 500; }
+.o-pager { justify-content: flex-end; }
+.o-pager > .o-sub { margin-right: auto; }
+
+/* ── detail ── */
+.o-sheet .k-drawer__body { padding-top: 16px; }
+.o-now { padding: 14px 16px 16px; border-radius: var(--radius-shape-10); background: color-mix(in oklab, var(--tone-warn-icon) 10%, var(--surface)); }
+.o-now:focus { outline: none; }
+.o-now--err { background: color-mix(in oklab, var(--err) 8%, var(--surface)); }
+.o-now--wait, .o-now--calm { background: var(--surface-3); }
+.o-now > b { color: var(--ink); font-size: var(--text-15); font-weight: 600; }
+.o-now > p { margin: 4px 0 0; color: var(--ink-2); font-size: var(--text-13); line-height: 1.5; overflow-wrap: anywhere; }
+.o-now__acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.o-now + .k-block { border-top: 0; }
+.o-sec { margin: 0 0 6px; color: var(--ink); font-size: var(--text-14); font-weight: 600; }
+.o-piece { margin-bottom: 6px; }
+.o-piece > .k-thumb { width: 56px; height: 56px; }
+.o-dl { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.o-dl > dd { overflow-wrap: anywhere; }
+.o-text { margin: 0; color: var(--ink); font-size: var(--text-13); line-height: 1.5; overflow-wrap: anywhere; }
+.o-code { margin: 0 0 8px; color: var(--ink); font-size: var(--text-14); font-weight: 500; font-variant-numeric: tabular-nums; }
+.o-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.o-mails, .o-log { margin: 0; padding: 0; list-style: none; font-size: var(--text-13); }
+.o-mails > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line-2); }
+.o-mails > li:first-child { border-top: 0; }
+.o-mails .k-btn { flex: none; }
+.o-log > li { padding: 6px 0; line-height: 1.5; overflow-wrap: anywhere; }
+.o-form .k-dialog__body { display: flex; flex-direction: column; gap: 12px; }
+.o-form .k-dialog__body:not(:has(> :not([hidden]))) { display: none; }
+.o-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.o-fields[hidden] { display: none; }
+.o-tick { display: flex; align-items: flex-start; gap: 10px; font-size: var(--text-13); line-height: 1.45; cursor: pointer; }
+.o-tick > .k-check { margin-top: 1px; }
+
+@media (max-width: 1023px) {
+  .o-todo { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .o-row__next { grid-column: 2; }
+  .o-row__acts { grid-row: 1 / span 2; grid-column: 3; flex-direction: column; align-items: stretch; }
+}
+@media (max-width: 639px) {
+  .o-notices .k-notice { flex-wrap: wrap; }                        /* tlačítka pod text, vedle něj by ho zmáčkla */
+  .o-notices .k-notice__body { flex: 1 1 0; }
+  .o-notices .k-notice__action { flex: 1 0 100%; flex-wrap: wrap; gap: 8px; margin: 2px 0 0; }
+  .o-notices .k-notice__action > .k-btn { flex: 1 1 auto; }
+  .o-todo { grid-template-columns: auto minmax(0, 1fr); padding: 8px; }
+  .o-row { row-gap: 10px; padding: 12px; }
+  .o-row__next { grid-column: 1 / -1; }
+  .o-row__acts { grid-row: auto; grid-column: 1 / -1; flex-direction: row; justify-content: stretch; }
+  .o-row__acts > .k-btn, .o-now__acts > .k-btn { flex: 1 1 auto; height: 44px; }
+  .o-bar.k-fbar { padding: 0 16px 12px; }
+  .o-fields { grid-template-columns: minmax(0, 1fr); }
+  .o-bar > .k-search { width: 100%; }
+  .o-list, .o-list tbody { display: block; width: 100%; }
+  .o-list thead { display: none; }
+  .o-list tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px 16px; border-top: 1px solid var(--line-2); }
+  .o-list tbody > tr > td, .o-list tbody > tr > td:is(.is-wrap, :first-child, :last-child) { display: block; height: auto; padding: 0; border: 0; background: none; }
+  .o-list tbody td:last-child { grid-row: 1; grid-column: 2; }
+  .o-list tbody > tr > :is(.o-who, .o-opt) { grid-column: 1; color: var(--ink-2); }
+  .o-list .k-entity { margin: 6px 0; }
+  .o-list .o-st { grid-row: 2 / span 2; grid-column: 2; align-self: start; margin-top: 6px; text-align: right; }
+}

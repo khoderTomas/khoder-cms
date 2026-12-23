@@ -7,6 +7,9 @@ K mání a Prodané nebo smaže. Editor zapíše data, řádek manifestu a fotky
 přestaví tímhle generátorem. Smazaný kus, který už byl na webu, zůstane v datech se "smazano": jeho
 stránka řekne, že už není v nabídce (noindex), z výpisu i sitemapy zmizí.
 
+Kus K mání s cenou jde koupit (cms.toml [shop], motor shop.py): stránka ukáže cenu, dopravu a Koupit a nese
+blok data-prodej="product", ze kterého si cenu čte server. Kus bez ceny zůstane na poptávku.
+
 Stránky mají sloty hlavičky a patičky prázdné, vyplní je build (build/web.py render) jako u ručních
 stránek. Texty kusů se do HTML zapisují tak, jak jsou v datech (jen escapované), aby je editor našel
 a klik do textu na stránce kusu zapsal zpět do content/kusy.json.
@@ -63,18 +66,18 @@ def page(slug, data, title, description, body, noindex=False):
     head += ['<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">',
              '<link rel="stylesheet" href="/assets/style.css">', '</head>', '<body>',
              '<!-- PARTIAL:header -->', '<!-- /PARTIAL:header -->', '<main>']
-    tail = ['</main>', '<!-- PARTIAL:footer -->', '<!-- /PARTIAL:footer -->', '<script src="/assets/menu.js" defer></script>',
-            '</body>', '</html>', '']
-    return "\n".join(head + body + tail)
+    tail = ['</main>', '<!-- PARTIAL:footer -->', '<!-- /PARTIAL:footer -->', '<script src="/assets/menu.js" defer></script>']
+    tail += ['<script src="/prodej/prodej.js" defer></script>'] if any("data-prodej=" in x for x in body) else []
+    return "\n".join(head + body + tail + ['</body>', '</html>', ''])
 
 
-def photo(ph, sizes):
+def photo(ph, sizes, lazy=True):
     return ('<figure class="photo"><img src="/%s" srcset="/%s 800w, /%s 1600w" sizes="%s" alt="%s" width="%d" '
-            'height="%d" loading="lazy"></figure>' % (attr(ph["src"]), attr(ph["src_male"]), attr(ph["src"]), sizes,
-                                                      attr(ph.get("alt")), ph.get("w") or 800, ph.get("h") or 600))
+            'height="%d"%s></figure>' % (attr(ph["src"]), attr(ph["src_male"]), attr(ph["src"]), sizes, attr(ph.get("alt")),
+                                         ph.get("w") or 800, ph.get("h") or 600, ' loading="lazy"' if lazy else ""))
 
 
-def card(it):
+def card(data, it):
     ph = (it.get("fotky") or [None])[0]
     out = ['        <article class="item">']
     if ph:
@@ -82,6 +85,8 @@ def card(it):
     out.append('          <h3><a href="/kusy/%s">%s</a></h3>' % (it["id"], esc(it.get("nazev"))))
     if it.get("material"):
         out.append('          <p>%s</p>' % esc(it["material"]))
+    if data.for_sale(it):
+        out.append('          <p class="price" data-shop="cena">%s</p>' % W.shop_text(data.shop().money(data.shop().amount(it))))
     out.append('        </article>')
     return out
 
@@ -98,13 +103,32 @@ def listing(data, live):
         if mine:
             body.append('      <div class="materials">')
             for it in mine:
-                body += card(it)
+                body += card(data, it)
             body.append('      </div>')
         else:
             body.append('      <p>Teď tu nic není.</p>')
         body += ['    </div>', '  </section>']
     return page(LIST, data, "Hotové kusy z dílny", "Hotové kusy nábytku z truhlářství Habr: co je k mání a co už "
                 "slouží jinde.", body)
+
+
+def buy(data, it):
+    """Cena, Koupit a doprava na stránce kusu. Co platí právě teď (někdo ho kupuje, prodal se), přepíná prodej.js."""
+    shop = data.shop()
+    out = ['        <div class="buy" data-prodej="buy" data-code="%s">' % it["id"],
+           '          <p class="buy__price" data-shop="cena">%s</p>' % W.shop_text(shop.money(shop.amount(it))),
+           '          <p class="buy__action" data-prodej-state="free"><a class="button" href="%s">Koupit</a></p>' % shop.order_url(it),
+           '          <p class="note" data-prodej-state="claimed" hidden>Právě ho někdo kupuje. Když nezaplatí do '
+           '<span data-prodej-text="until"></span>, bude zase volný.</p>',
+           '          <p class="note" data-prodej-state="sold" hidden>Tenhle kus se právě prodal. '
+           '<a href="/kontakt#poptavka">Podobný vyrobíme na míru.</a></p>',
+           '          <ul class="buy__delivery" data-prodej-state="free claimed">']
+    for m in data.shipping_methods():
+        if shop.fits(m, it):
+            note = '<span class="buy__note" data-shop="doprava">%s</span>' % W.shop_text(m["description"]) if m["description"] else ""
+            out.append('            <li><span data-shop="doprava">%s</span><strong data-shop="doprava">%s</strong>%s</li>'
+                       % (W.shop_text(m["name"]), W.shipping_price(shop, m), note))
+    return out + ['          </ul>', '        </div>', shop.product_block(it)]
 
 
 def detail(data, it):
@@ -118,24 +142,33 @@ def detail(data, it):
                           noindex=True)
     sold = it.get("stav") == "prodano"
     facts = [(k, it.get(k)) for k in ("material", "rozmer") if it.get(k)]
-    body = ['  <section class="page-head">', '    <div class="wrap">',
-            '      <p><a href="/%s#%s">%s</a></p>' % (LIST, it.get("stav"), "Prodané kusy" if sold else "Kusy k mání"),
-            '      <h1>%s</h1>' % esc(name)]
-    if sold:
-        body.append('      <p class="lead">Prodáno. Podobný kus vám vyrobíme na míru.</p>')
-    if facts:
-        body.append('      <ul>')
-        body += ['        <li>%s</li>' % esc(v) for _, v in facts]
-        body.append('      </ul>')
-    for par in [p.strip() for p in (it.get("popis") or "").split("\n\n") if p.strip()]:
-        body.append('      <p>%s</p>' % esc(" ".join(par.split())))
-    body += ['      <p><a class="button" href="/kontakt#poptavka">%s</a></p>' % ("Chci podobný" if sold else "Poptat kus"),
-             '    </div>', '  </section>']
     photos = it.get("fotky") or []
+    body = ['  <section class="piece">', '    <div class="wrap piece__grid">']
     if photos:
-        body += ['  <section class="section">', '    <div class="wrap">', '      <div class="materials">']
-        body += ['        %s' % photo(ph, "(max-width: 760px) 100vw, 33vw") for ph in photos]
-        body += ['      </div>', '    </div>', '  </section>']
+        body.append('      <div class="piece__photos">')
+        body += ['        %s' % photo(ph, "(max-width: 960px) 100vw, 58vw", lazy=i > 0) for i, ph in enumerate(photos)]
+        body.append('      </div>')
+    body += ['      <div class="piece__head">',
+             '        <p><a href="/%s#%s">%s</a></p>' % (LIST, it.get("stav"), "Prodané kusy" if sold else "Kusy k mání"),
+             '        <h1>%s</h1>' % esc(name)]
+    if sold:
+        body.append('        <p class="lead">Prodáno. Podobný kus vám vyrobíme na míru.</p>')
+    if facts:
+        body.append('        <ul class="facts">')
+        body += ['          <li>%s</li>' % esc(v) for _, v in facts]
+        body.append('        </ul>')
+    if data.for_sale(it):
+        body += buy(data, it)
+    else:
+        body.append('        <p><a class="button" href="/kontakt#poptavka">%s</a></p>' % ("Chci podobný" if sold else "Poptat kus"))
+    body += ['      </div>', '      <div class="piece__text">']
+    for par in [p.strip() for p in (it.get("popis") or "").split("\n\n") if p.strip()]:
+        body.append('        <p>%s</p>' % esc(" ".join(par.split())))
+    if data.for_sale(it):
+        # nabídka na dálku musí říct, kdo zboží vyrobil a jak ho najít (nařízení 2023/988, čl. 19)
+        body.append('        <p class="piece__maker">Výrobce: <span data-site="legalName"></span>, <span data-site="name"></span>, '
+                    '<span data-site="address"></span>, <a data-site="email" href="mailto:"></a></p>')
+    body += ['      </div>', '    </div>', '  </section>']
     desc = ", ".join(x for x in [name] + [v for _, v in facts] if x)
     return slug, page(slug, data, name[:48], "%s. Hotový kus z truhlářství Habr." % desc[:140], body)
 

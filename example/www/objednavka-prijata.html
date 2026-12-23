@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stav objednávky | Truhlářství Habr</title>
+<meta name="description" content="Potvrzení, že platba dorazila, a co bude s objednávkou dál.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<!-- PARTIAL:header -->
+<header class="site-header">
+  <div class="site-header__inner">
+    <a class="brand" href="/">Truhlářství Habr</a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+    <nav class="site-nav" id="site-nav" aria-label="Hlavní menu">
+      <a href="/sluzby">Co vyrábíme</a>
+      <a href="/hotove-kusy">Hotové kusy</a>
+      <a href="/o-dilne">O dílně</a>
+      <a href="/kontakt">Kontakt</a>
+      <a class="button" href="/kontakt#poptavka">Poptat zakázku</a>
+    </nav>
+  </div>
+</header>
+<!-- /PARTIAL:header -->
+<main data-prodej="payment">
+  <section class="page-head page-head--short">
+    <div class="wrap">
+      <h1>Objednávka <span data-prodej-text="code"></span></h1>
+      <p class="lead" data-prodej="no-script">Jakmile platba dorazí, pošleme vám potvrzení e-mailem.</p>
+      <p class="lead" data-prodej="loading" hidden>Zjišťujeme, jestli platba dorazila…</p>
+      <p class="lead" data-prodej-state="paid" hidden>Zaplaceno, děkujeme. Potvrzení vám posíláme e-mailem.</p>
+      <p class="lead" data-prodej-state="waiting" hidden>Platbu ještě ověřujeme. Kartou to trvá pár vteřin, převodem i&nbsp;několik dní. Až dorazí, pošleme vám potvrzení e-mailem, stránku můžete zavřít.</p>
+      <p class="lead" data-prodej-state="canceled" hidden>Platba neproběhla, takže objednávka neplatí a&nbsp;nic jsme vám nestrhli.</p>
+      <p class="lead" data-prodej-state="refunded" hidden>Peníze za tuhle objednávku jsme vám vrátili.</p>
+      <p class="actions" data-prodej-state="canceled" hidden><a class="button" data-prodej="again" data-href="/objednavka" href="/objednavka">Objednat znovu</a></p>
+      <p class="note" data-prodej-error="order-not-found" hidden>Tuhle objednávku jsme nenašli. Máte-li potvrzení v&nbsp;e-mailu, je všechno v&nbsp;pořádku.</p>
+      <p class="note" data-prodej-error="error" hidden>Stav objednávky se teď nepodařilo načíst. Jestli jste zaplatili, potvrzení vám přijde e-mailem.</p>
+    </div>
+  </section>
+
+  <section class="section section--after" data-prodej-state="paid" hidden>
+    <div class="wrap split split--top">
+      <div>
+        <h2>Co bude dál</h2>
+        <p class="lead" data-prodej-when="branch" hidden>Kus zabalíme a&nbsp;pošleme na výdejní místo <strong data-prodej-text="branch-name"></strong>. Až bude u&nbsp;dopravce, napíšeme vám a&nbsp;přidáme odkaz na sledování.</p>
+        <p class="lead" data-prodej-when="address carrier" hidden>Kus zabalíme a&nbsp;pošleme na vaši adresu. Až bude u&nbsp;dopravce, napíšeme vám a&nbsp;přidáme odkaz na sledování.</p>
+        <p class="lead" data-prodej-when="personal" hidden>Kus vám připravíme v&nbsp;dílně, <span data-site="address">Ukázková 12, 100&nbsp;00 Praha</span>. Až bude k&nbsp;vyzvednutí, napíšeme vám.</p>
+        <p class="lead" data-prodej-when="address own" hidden>Zavoláme vám a&nbsp;domluvíme den, kdy kus přivezeme.</p>
+        <p>Kdybyste cokoli potřebovali, zavolejte na <a data-site="telephone" href="tel:+420123456789">+420 123 456 789</a> nebo napište na <a data-site="email" href="mailto:dilna@example.com">dilna@example.com</a>.</p>
+      </div>
+      <div class="order__summary">
+        <div class="order__item">
+          <img data-prodej="photo" alt="" width="160" height="120" hidden>
+          <p><strong data-prodej-text="name"></strong></p>
+        </div>
+        <dl class="sums">
+          <div><dt>Cena kusu</dt><dd data-prodej-text="price"></dd></div>
+          <div><dt data-prodej-text="shipping-name"></dt><dd data-prodej-text="shipping-price"></dd></div>
+          <div class="sums__total"><dt>Zaplaceno</dt><dd data-prodej-text="to-pay"></dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+</main>
+<!-- PARTIAL:footer -->
+<footer class="site-footer">
+  <div class="site-footer__inner">
+    <div class="site-footer__about">
+      <p>Kuchyně, skříně a&nbsp;nábytek na míru z&nbsp;vlastní dílny.</p>
+    </div>
+    <nav class="site-footer__nav" aria-label="Odkazy v patičce">
+      <a href="/sluzby">Co vyrábíme</a>
+      <a href="/o-dilne">O dílně</a>
+      <a href="/kontakt">Kontakt</a>
+      <a href="/ochrana-osobnich-udaju">Ochrana osobních údajů</a>
+      <a href="/obchodni-podminky">Obchodní podmínky</a>
+      <a class="button button--quiet" href="/odstoupeni-od-smlouvy">Odstoupit od smlouvy</a>
+    </nav>
+    <p class="site-footer__name">Truhlářství Habr</p>
+    <p class="site-footer__note">Ukázkový web Khoder CMS. Firma, údaje i&nbsp;fotky jsou smyšlené, fotky vytvořila AI.</p>
+  </div>
+</footer>
+<!-- /PARTIAL:footer -->
+<script src="/assets/menu.js" defer></script>
+<script src="/prodej/prodej.js" defer></script>
+</body>
+</html>

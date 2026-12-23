@@ -30,4 +30,8 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Khoder CMS
+        env:
+          # PHP je na runnerech GitHubu předinstalované. S proměnnou je chybějící PHP chyba, bez ní by se
+          # zkoušky prodeje jen přeskočily.
+          CMS_TEST_PHP: ${{ runner.environment == 'github-hosted' && 'php' || '' }}
         run: python3 -m unittest discover -s tests -t tests -p "test_*.py" -v

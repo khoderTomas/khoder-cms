@@ -29,6 +29,11 @@
     "output": "www/kusy/kuchynsky-ostruvek-z-jasanu.html",
     "source": "build/kusy.py"
   },
+  "kusy/orechova-policka": {
+    "kind": "generated",
+    "output": "www/kusy/orechova-policka.html",
+    "source": "build/kusy.py"
+  },
   "kusy/renovovana-komoda-po-babicce": {
     "kind": "generated",
     "output": "www/kusy/renovovana-komoda-po-babicce.html",
@@ -39,10 +44,30 @@
     "output": "www/o-dilne.html",
     "source": "www/o-dilne.html"
   },
+  "obchodni-podminky": {
+    "kind": "owner",
+    "output": "www/obchodni-podminky.html",
+    "source": "www/obchodni-podminky.html"
+  },
+  "objednavka": {
+    "kind": "handbuilt",
+    "output": "www/objednavka.html",
+    "source": "www/objednavka.html"
+  },
+  "objednavka-prijata": {
+    "kind": "handbuilt",
+    "output": "www/objednavka-prijata.html",
+    "source": "www/objednavka-prijata.html"
+  },
   "ochrana-osobnich-udaju": {
     "kind": "owner",
     "output": "www/ochrana-osobnich-udaju.html",
     "source": "www/ochrana-osobnich-udaju.html"
+  },
+  "odstoupeni-od-smlouvy": {
+    "kind": "handbuilt",
+    "output": "www/odstoupeni-od-smlouvy.html",
+    "source": "www/odstoupeni-od-smlouvy.html"
   },
   "sluzby": {
     "kind": "handbuilt",

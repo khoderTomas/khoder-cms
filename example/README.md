@@ -1,7 +1,8 @@
 # Ukázkový web
 
 Malý web smyšleného truhlářství postavený tak, aby všechny jeho texty šly upravit v editoru Khoder CMS.
-Slouží jako šablona pro vlastní web a zároveň jako testovací web motoru (`tests/test_example.py`).
+Slouží jako šablona pro vlastní web a zároveň jako testovací web motoru (`tests/test_example.py`). Hotové
+kusy s cenou prodává: objednávka, platba kartou a Zásilkovna jsou z modulu prodeje.
 
 ## Co v něm je
 
@@ -10,9 +11,12 @@ cms.toml                  nastavení Khoder CMS: kde jsou stránky, adaptér, bu
 www/                      stránky webu (ruční HTML), obrázky, styly; nasazuje se celá složka
 content/pages.json        manifest stránek: každé HTML ve www/ v něm musí být
 content/site.json         údaje o firmě (business) a jejich přepisy po stránkách (pages)
+content/kusy.json         kolekce Hotové kusy: kusy s poli, fotkami, stavem a cenou
+content/doprava.json      způsoby dopravy k objednávce
 content/partials/         hlavička a patička, společné pro všechny stránky
 build/web.py              kroky buildu stránky a kontroly (jediné místo pro build i editor)
 build/build.py            build a kontrola celého webu
+build/kusy.py             generátor stránek kolekce: výpis a stránka každého kusu
 build/sitemap.py          www/sitemap.xml ze stránek bez noindex
 build/cms_adapter.py      adaptér: co editor o tomhle webu potřebuje vědět
 CLAUDE.md                 pravidla pro Claude Code: jak měnit web, aby texty zůstaly editovatelné
@@ -20,8 +24,9 @@ CLAUDE.md                 pravidla pro Claude Code: jak měnit web, aby texty z�
 .gitattributes            konce řádků LF i na Windows (kontrola CRLF odmítne)
 ```
 
-Stránky: úvod, Co vyrábíme (s FAQ), O dílně, Kontakt, Ochrana osobních údajů (owner stránka, admin ji
-musí před úpravou odemknout) a 404 (noindex, mimo sitemapu).
+Stránky: úvod, Co vyrábíme (s FAQ), O dílně, Kontakt, Hotové kusy a stránka každého kusu, Ochrana osobních
+údajů a Obchodní podmínky (owner stránky, admin je musí před úpravou odemknout), Odstoupení od smlouvy
+a mimo sitemapu Objednávka, Objednávka přijata a 404 (noindex).
 
 ## Příkazy
 
@@ -48,6 +53,9 @@ běh nic nezmění. Kroky (`build/web.py`):
   (oddíl O vás), kontakty Claude Code v datech.
 - **Údaje v textu.** Prvek s `data-site="telephone"`, `"email"` nebo `"address"` dostane hodnotu ze
   `content/site.json`, odkaz i `href`. V editoru je to počítaný text, ručně se nepřepisuje.
+- **Prodej.** Stránka kusu K mání s cenou dostane cenu, Koupit a dopravu, stránka objednávky mezi značky
+  `<!-- SHOP:doprava -->` způsoby dopravy z `content/doprava.json`. PHP část prodeje kopíruje build z motoru
+  do `www/prodej/`. Jak prodej funguje, popisuje README motoru v oddílu Prodej.
 
 Kontrola hlídá, že stránka odpovídá datům a projde SEO: `lang`, title do 70 znaků a description do 170,
 obojí na každé stránce jiné, jeden `h1`, canonical a `og:url` na adresu stránky (kromě noindex), `og:title`
@@ -69,6 +77,8 @@ a `mailto:` podle `content/site.json`. Stejnou kontrolou projde každé uložen�
 4. Texty pište do HTML, nikdy do JavaScriptu: editor je najde jen ve stránce, v šablonách a v datech.
 5. Novou stránku přidejte do `www/` i do `content/pages.json`, se značkami hlavičky a patičky, a spusťte
    build.
+6. Prodej nastavte podle oddílu Prodej ve skillu `nastaveni-webu`, nebo ho podle téhož oddílu odeberte.
+   Obchodní podmínky a zásady ochrany osobních údajů jsou vzor, nechte si je pro svůj web zkontrolovat.
 
 Editor se pouští z kořene repa webu: lokálně `python cms/editor.py` (http://127.0.0.1:8765, bez
 přihlášení), na serveru jako služba s přihlášením a HTTPS podle `cms/INSTALACE.md`.

@@ -31,7 +31,7 @@ import adapter as AD        # noqa: E402
 import collection as CO     # noqa: E402
 import shop as S            # noqa: E402
 from fail import Fail       # noqa: E402
-from shop_world import BRANCH_EXTERNAL, PDF, TOKEN, FakeSmtp, World, php        # noqa: E402
+from shop_world import BRANCH_EXTERNAL, PDF, TOKEN, Fake, FakeSmtp, World, php        # noqa: E402
 
 AD.load(EXAMPLE)
 PHP = php()
@@ -1138,6 +1138,22 @@ class SiteTest(unittest.TestCase):
             c.call("count")
         self.assertEqual(cm.exception.status, 502)
         self.assertNotIn(TOKEN, str(cm.exception))
+
+    def test_client_does_not_follow_redirect(self):
+        got = []
+
+        class Web(Fake):
+            def handle(self, method, path, query, headers, body):
+                got.append((method, path))
+                return 301, "text/html", b"", {"Location": "/jinam"}
+        web = Web()
+        self.addCleanup(web.close)
+        c = S.Client(web.url + "/prodej", TOKEN)
+        for data in (None, {"statusId": 2}):
+            with self.assertRaises(Fail) as cm:
+                c.call("status", {"code": "20260001"}, data)
+            self.assertIn("vrátil 301", str(cm.exception))
+        self.assertEqual(got, [("GET", "/prodej/sprava.php"), ("POST", "/prodej/sprava.php")])       # token dál neodešel
 
 
 class RequirementTest(unittest.TestCase):

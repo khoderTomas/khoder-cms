@@ -349,6 +349,13 @@ def method(value):
 
 
 # ── správa objednávek z editoru ──
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Přesměrování je chyba: token by odešel na cizí nebo nešifrovanou adresu a z POST by se stal GET."""
+
+    def redirect_request(self, *args):
+        return None
+
+
 class Client:
     """Volá <web>/<path>/sprava.php s tokenem. Token zná jen server editoru a PHP část, prohlížeč ne."""
 
@@ -357,6 +364,7 @@ class Client:
         if u.scheme != "https" and u.hostname not in ("127.0.0.1", "localhost"):
             raise ValueError("Správa objednávek jde jen přes https://, ne %r." % url)
         self.url, self.token, self.timeout = url.rstrip("/") + "/sprava.php", token, timeout
+        self.open = urllib.request.build_opener(_NoRedirect).open
 
     def _send(self, action, params, data, user):
         url = "%s?%s" % (self.url, urllib.parse.urlencode(dict(params or {}, a=action)))
@@ -366,7 +374,7 @@ class Client:
             req.data = json.dumps({"data": data}).encode("utf-8")
             req.add_header("Content-Type", "application/json")
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+            with self.open(req, timeout=self.timeout) as r:
                 return r.headers.get_content_type(), r.read()
         except urllib.error.HTTPError as e:
             with e:

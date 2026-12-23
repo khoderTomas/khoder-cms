@@ -9,7 +9,8 @@ site = "https://www.example.com"
 pages = "content/pages.json"         # manifest: každé HTML ve www/ v něm, každá položka ve www/
 pages_field = "output"
 media = ["foto/kusy/*.webp", "foto/kusy/*.jpg"]   # editor smí nasadit i nové fotky kolekce (jen nové soubory)
-php = ["prodej/*.php", "prodej/lib/*.php"]        # jediné skripty, které smí na web: prodej ([shop] níž)
+# jediné skripty, které smí na web: prodej ([shop] níž) a poptávky ([inquiries] níž)
+php = ["prodej/*.php", "prodej/lib/*.php", "poptavky/*.php", "poptavky/lib/*.php"]
 
 [deploy.target]
 kind = "local"                       # local: path · rsync: dest, ssh · sftp: host, path, args
@@ -65,6 +66,25 @@ fields = [
   { key = "cena", label = "Cena", type = "number", unit = "Kč", hint = "Prázdné pole znamená zdarma." },
   { key = "popis", label = "Poznámka pro zákazníka", type = "text" },
   { key = "do_kg", label = "Nejvyšší hmotnost", type = "number", unit = "kg", decimals = 1, hint = "Těžší kus tímhle způsobem poslat nepůjde." },
+]
+
+# Poptávky z formuláře na stránce Kontakt: uloží se na serveru a správce je vyřizuje v editoru (motor inquiries.py,
+# PHP část www/poptavky/). Pošta a token patří jen na server: README § Poptávky a INSTALACE.md v balíčku.
+[inquiries]
+anchor = "poptavka"                  # kotva formuláře, kam se vrátí návštěvník bez JavaScriptu
+subject = "kus"                      # pole, o co jde: sloupec přehledu a předmět e-mailu
+no_subject = "Na míru"
+collection = "kusy"                  # odtud doplní editor fotku a odkaz
+keep_months = 12                     # starší poptávky se smažou samy, slibuje to stránka Ochrana osobních údajů
+links = ["pinterest.com", "pin.it", "instagram.com"]      # odkazy na inspiraci, filtr spamu je nepočítá
+fields = [
+  { key = "zajem", label = "Zájem", type = "choice", options = [
+    ["kuchyn", "Kuchyň"], ["skrin", "Vestavěná skříň"], ["nabytek", "Jiný nábytek na míru"], ["kus", "Hotový kus"]] },
+  { key = "kus", label = "Kus", type = "text", max = 200 },
+  { key = "jmeno", label = "Jméno", type = "name", required = true },
+  { key = "email", label = "E-mail", type = "email", required = true },
+  { key = "telefon", label = "Telefon", type = "phone" },
+  { key = "zprava", label = "Zpráva", type = "message", max = 5000 },
 ]
 
 [publish]

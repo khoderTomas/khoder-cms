@@ -3001,11 +3001,12 @@
       }, function () { u.disabled = false; offline(); });
     });
     pendRender();
-    // web s prodejem: kolik objednávek čeká na vyřízení (volá se ven, proto až po seznamu a bez hlášek)
-    var ordN = $('#keOrders');
-    if (ordN) api('GET', '/api/orders/count').then(function (r) {
-      if (r.ok && r.body.count) { ordN.textContent = r.body.count; ordN.hidden = false; }
-    }, function () {});
+    // kolik objednávek a poptávek čeká na vyřízení (volá se ven, proto až po seznamu a bez hlášek)
+    document.querySelectorAll('[data-count]').forEach(function (n) {
+      api('GET', '/api/' + n.dataset.count + '/count').then(function (r) {
+        if (r.ok && r.body.count) { n.textContent = r.body.count; n.hidden = false; }
+      }, function () {});
+    });
     // Publikovat z úpravy stránky vede sem s #publikovat; dialog se otevře a kotva z adresy zmizí
     var pubHash = function () {
       if (location.hash !== '#publikovat') return;

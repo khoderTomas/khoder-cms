@@ -13,8 +13,9 @@ cms/install/cms-editor.service   systemd služba editoru
 cms/install/editor.env           proměnné služby
 cms/install/Caddyfile            web a editor za HTTPS
 cms/install/github-deploy.yml    deploy po pushi do main (GitHub Actions)
-cms/install/php-prodej.conf      PHP pro prodej (jen web s [shop])
+cms/install/php-prodej.conf      PHP pro prodej a poptávky (jen web s [shop] nebo [inquiries])
 cms/install/prodej.php           nastavení prodeje na serveru: klíče, pošta, evidence
+cms/install/poptavky.php         nastavení poptávek na serveru: pošta, evidence
 ```
 
 ## Jak to do sebe zapadá
@@ -301,6 +302,50 @@ jinak vedlo k objednávce, kterou server nepřijme.
    sudo sh -c 'rm /var/lib/prodej/objednavky.sqlite*'
    ```
 
+## 7. Poptávky (jen web s `[inquiries]`)
+
+Formulář na webu přijímá PHP část, kterou build zkopíroval do složky webu `poptavky/` (README § Poptávky).
+Poptávku uloží do evidence na serveru a pošle o ní e-mail, správce ji vyřídí v editoru. Uživatel, PHP i složka
+`/var/lib/prodej` jsou společné s prodejem a jmenují se tak i na webu, který neprodává.
+
+Na webu, který už formulář má, udělejte kroky 1 až 4 dřív, než nový formulář nasadíte.
+
+1. **PHP.** Stejné jako v § 6, krok 1. Má-li web prodej, je hotové.
+2. **Web server.** V `/etc/caddy/Caddyfile` odkomentujte čtyři řádky poptávek (starší soubor je nemá, vezměte
+   je z `cms/install/Caddyfile`) a pusťte `sudo systemctl reload caddy`. V nginx patří do vhostu webu,
+   před obecné `location ~ \.php$`:
+   ```nginx
+   location ~ ^/poptavky/(api|sprava|uklid)\.php$ {
+       include fastcgi_params;
+       fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+       fastcgi_pass unix:/run/php/prodej.sock;
+   }
+   location ~ ^/poptavky/(lib/|web\.php) { return 404; }
+   ```
+   Z jedné adresy se za hodinu uloží nejvýš 5 poptávek. Za CDN nebo další proxy proto PHP potřebuje
+   skutečnou adresu návštěvníka (§ 6, krok 2).
+3. **Nastavení.** Soubor se jmenuje jako složka webu a leží vedle ní.
+   ```
+   sudo install -o root -g prodej -m 640 /home/cms/web/cms/install/poptavky.php /var/www/mojedilna.poptavky.php
+   openssl rand -hex 32
+   sudo nano /var/www/mojedilna.poptavky.php
+   ```
+   Výstup `openssl` je `token`, nejméně 32 znaků. Stejný dostane editor: v `/home/cms/editor.env` nastavte
+   `CMS_INQUIRIES_TOKEN=<token>` a pusťte `sudo systemctl restart cms-editor`.
+4. **Pošta.** `to` jsou adresy, kam chodí upozornění, `mail` schránka nebo služba s SMTP. `from` musí být
+   adresa, za kterou ten server smí posílat (SPF a DKIM domény). Odpověď na upozornění jde rovnou zákazníkovi.
+   Bez vyplněné pošty se poptávky ukládají dál a editor ukáže, že upozornění nedošlo.
+5. **Nasazení a úklid.** Plný deploy (`sudo -iu web /home/web/bin/cms-deploy deploy`) přinese na web formulář
+   i PHP. Úklid z cronu opakuje e-maily, které napoprvé neodešly, a maže poptávky starší než `keep_months`:
+   ```
+   sudo -u prodej php /var/www/mojedilna/poptavky/uklid.php
+   echo '*/5 * * * * prodej php -d error_log=/var/lib/prodej/php.log /var/www/mojedilna/poptavky/uklid.php >/dev/null' | sudo tee /etc/cron.d/poptavky
+   ```
+   První příkaz vypíše `"errors":null`. Když nepřečte nastavení nebo neotevře evidenci, napíše proč.
+6. **Zkouška.** `curl -s -o /dev/null -w '%{http_code}\n' https://www.mojedilna.cz/poptavky/lib/Site.php`
+   vrátí `404`. Pak pošlete poptávku z webu: stránka poděkuje, přijde e-mail a v editoru je u Poptávek číslo.
+   Zkušební poptávku v detailu smažte.
+
 ## Web na jiném serveru
 
 Když web běží na hostingu, nasazuje ho `cms-deploy` ze serveru editoru přes `rsync` nebo `sftp`. Cíle
@@ -320,6 +365,9 @@ deployem. Z `Caddyfile` pak smažte bloky webu, Caddy pouští jen editor.
 a openssl a složku mimo web pro evidenci a nastavení. Nastavení leží vedle složky webu jako
 `<složka webu>.prodej.php`, jinou cestu zadá proměnná prostředí `CMS_SHOP_CONFIG`. Místo cronu stačí, když
 hosting každých 5 minut otevře `https://www.mojedilna.cz/prodej/uklid.php`. Zbytek platí jako v § 6.
+
+**Poptávky na hostingu** potřebují PHP 8.3+ s rozšířeními pdo_sqlite, mbstring a openssl. Nastavení je
+`<složka webu>.poptavky.php`, jinou cestu zadá `CMS_INQUIRIES_CONFIG`, a místo cronu se otevírá `/poptavky/uklid.php`.
 
 ## Deploy po pushi
 
@@ -369,8 +417,8 @@ Publikovat sloučí úpravy s `main`, udělá build, commit a push s vaším git
 - **Aktualizace balíčku.** Novou verzi `cms/` přinese do repa webu `git subtree pull` tagu
   (`cms/UPGRADING.md`), server ji dostane pushem do `main`. Editor do `CMS_SYNC_S`
   sekund (výchozí 120) posune checkout a po změně mimo složku stránek se sám restartuje. Novou verzi
-  `cms/bin/cms-deploy` zkopírujte do `/home/web/bin/` ručně (§ 2, krok 3). Web s prodejem má ve složce
-  stránek kopii PHP části: po aktualizaci pusťte `python build/build.py`, commit a plný deploy.
+  `cms/bin/cms-deploy` zkopírujte do `/home/web/bin/` ručně (§ 2, krok 3). Web s prodejem nebo poptávkami má
+  ve složce stránek kopii PHP části: po aktualizaci pusťte `python build/build.py`, commit a plný deploy.
 - **Neodeslané úpravy a změny v main.** Sync posouvá checkout jen dopředu a soubor s neodeslanou úpravou
   nepřepíše. Editor to ukáže v hlášce a checkout posune až publikace.
 - **Odhlásit všechny:** `sudo systemctl stop cms-editor`, smazat `/home/cms/data/sessions.sqlite`,
@@ -380,9 +428,10 @@ Publikovat sloučí úpravy s `main`, udělá build, commit a push s vaším git
 - **Záloha:** `/home/cms/data` (neodeslané úpravy, audit, uživatelé). Web sám je v gitu. S prodejem i
   `/var/www/mojedilna.prodej.php` a evidence objednávek. Za běhu ji zkopíruje (balíček `sqlite3`)
   `sudo -u prodej sqlite3 /var/lib/prodej/objednavky.sqlite ".backup /var/lib/prodej/zaloha.sqlite"`.
-- **Chyby prodeje** jsou v `/var/lib/prodej/php.log`. Číslo požadavku z odpovědi (`requestId`) tam má svůj
-  řádek. Co musí vyřešit prodejce, ukáže přehled objednávek.
+  S poptávkami stejně `/var/www/mojedilna.poptavky.php` a `/var/lib/prodej/poptavky.sqlite`.
+- **Chyby prodeje a poptávek** jsou v `/var/lib/prodej/php.log`. Číslo požadavku z odpovědi (`requestId`) tam má
+  svůj řádek. Co musí vyřešit prodejce, ukáže přehled objednávek, nedoručené upozornění přehled poptávek.
 - **Osobní údaje zákazníků:** nezaplacená objednávka se smaže po 30 dnech, zaplacená po 4 letech
-  (`keepYears` v nastavení). Stejně dlouho držte i zálohy.
+  (`keepYears` v nastavení), poptávka po `keep_months` měsících (`cms.toml`). Stejně dlouho držte i zálohy.
 - **Rollback:** `sudo -iu web /home/web/bin/cms-deploy rollback <sha>` nasadí starší commit z `main`. Soubory
   přidané později zůstanou, deploy nemaže. Oprava pak jde revertem v gitu a běžným deployem.

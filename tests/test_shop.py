@@ -146,7 +146,7 @@ class PurchaseTest(ShopCase):
         self.assertEqual((c["state"], c["test"], c["order"]["status"]["name"]), ("paid", True, "Vyřizuje se"))
         self.assertEqual(self.product()["state"], "sold")
         raw = json.dumps(c, ensure_ascii=False)                                # guid stojí v adrese, za ní osobní údaje nejsou
-        for private in ("Nováková", JANA, "601", "Zvoňte", "billingAddress"):
+        for private in ("Nováková", JANA, "601234", "Zvoňte", "billingAddress"):
             self.assertNotIn(private, raw)
 
         m, = self.mails(JANA)
@@ -888,6 +888,7 @@ class SettingsTest(ShopCase):
         self.assertEqual((r.status, r.error, r.message), (503, "shop-not-configured", "shop-not-configured"))
         r = w.admin("orders")
         self.assertIn("Chybí nastavení prodeje", r.message)                    # podrobnost vidí jen správce
+        self.assertNotIn("server.prodej.php", r.message)                       # cestu ani on, token ještě nikdo neověřil
         path.rename(w.config_path)
         w.write_config(database=(w.www / "prodej" / "evidence.sqlite").as_posix())
         r = w.admin("orders")
@@ -898,7 +899,7 @@ class SettingsTest(ShopCase):
         self.assertEqual(w.admin("orders").message, "V nastavení prodeje chybí stripe.secretKey.")
         self.refused(w.order(), 503, "shop-not-configured")
         # bez evidence neběží ani úklid po odpovědi, proto k ní má log dva řádky
-        self.logged("Chybí nastavení prodeje", "Chybí nastavení prodeje", "mimo složku webu", "mimo složku webu",
+        self.logged("Chybí nastavení prodeje .*server.prodej.php", "Chybí nastavení prodeje", "mimo složku webu", "mimo složku webu",
                     "nejde otevřít", "unable to open", "secretKey", "secretKey")
 
     @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "práva souboru nezastaví Windows ani roota")

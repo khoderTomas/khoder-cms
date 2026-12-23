@@ -2,7 +2,8 @@
 
 Malý web smyšleného truhlářství postavený tak, aby všechny jeho texty šly upravit v editoru Khoder CMS.
 Slouží jako šablona pro vlastní web a zároveň jako testovací web motoru (`tests/test_example.py`). Hotové
-kusy s cenou prodává: objednávka, platba kartou a Zásilkovna jsou z modulu prodeje.
+kusy s cenou prodává: objednávka, platba kartou a Zásilkovna jsou z modulu prodeje. Formulář na stránce Kontakt
+ukládá poptávky, je z modulu poptávek.
 
 ## Co v něm je
 
@@ -56,6 +57,8 @@ běh nic nezmění. Kroky (`build/web.py`):
 - **Prodej.** Stránka kusu K mání s cenou dostane cenu, Koupit a dopravu, stránka objednávky mezi značky
   `<!-- SHOP:doprava -->` způsoby dopravy z `content/doprava.json`. PHP část prodeje kopíruje build z motoru
   do `www/prodej/`. Jak prodej funguje, popisuje README motoru v oddílu Prodej.
+- **Poptávky.** PHP část formuláře kopíruje build z motoru do `www/poptavky/`, pole bere z `[inquiries]` v
+  `cms.toml`. Popisuje je README motoru v oddílu Poptávky.
 
 Kontrola hlídá, že stránka odpovídá datům a projde SEO: `lang`, title do 70 znaků a description do 170,
 obojí na každé stránce jiné, jeden `h1`, canonical a `og:url` na adresu stránky (kromě noindex), `og:title`
@@ -77,7 +80,8 @@ a `mailto:` podle `content/site.json`. Stejnou kontrolou projde každé uložen�
 4. Texty pište do HTML, nikdy do JavaScriptu: editor je najde jen ve stránce, v šablonách a v datech.
 5. Novou stránku přidejte do `www/` i do `content/pages.json`, se značkami hlavičky a patičky, a spusťte
    build.
-6. Prodej nastavte podle oddílu Prodej ve skillu `nastaveni-webu`, nebo ho podle téhož oddílu odeberte.
+6. Prodej a poptávky nastavte podle oddílů Prodej a Poptávky ve skillu `nastaveni-webu`, nebo je podle nich
+   odeberte.
    Obchodní podmínky a zásady ochrany osobních údajů jsou vzor, nechte si je pro svůj web zkontrolovat.
 
 Editor se pouští z kořene repa webu: lokálně `python cms/editor.py` (http://127.0.0.1:8765, bez

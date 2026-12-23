@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace Cms\Shop;
+namespace Cms;
 
 /** Volání ven (cURL) a odpovědi dovnitř. */
 final class Http
@@ -48,6 +48,13 @@ final class Http
         return $id ??= bin2hex(random_bytes(8));
     }
 
+    /** Otisk adresy návštěvníka na počítání pokusů, adresa sama se neukládá. IPv6 po /64, tolik má jedna přípojka. */
+    public static function client(string $key): string
+    {
+        $ip = (string) inet_pton((string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'));
+        return substr(hash_hmac('sha256', strlen($ip) === 16 ? substr($ip, 0, 8) : $ip, $key), 0, 24);
+    }
+
     /**
      * Odpověď v obálce {data, errors, metadata}, jakou má Shoptet API.
      *
@@ -83,6 +90,19 @@ final class Http
         header('X-Robots-Tag: noindex');
         header('Content-Length: ' . strlen($body));
         echo $body;
+        self::finish();
+    }
+
+    /** Zpět na stránku webu po formuláři bez JavaScriptu. */
+    public static function redirect(string $location): void
+    {
+        header('Cache-Control: no-store');
+        header('Location: ' . $location, true, 303);
+        self::finish();
+    }
+
+    private static function finish(): void
+    {
         if (function_exists('fastcgi_finish_request')) {
             fastcgi_finish_request();
         }

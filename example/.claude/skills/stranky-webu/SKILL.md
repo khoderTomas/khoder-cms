@@ -164,6 +164,15 @@ ji mění zvlášť v panelu SEO.
   zákona, neměňte ho.
 - Změnu projděte celým nákupem: `python cms/tests/shop_world.py --root .`.
 
+## Formulář poptávky
+
+- **Hlášky** stojí v HTML u formuláře (`www/kontakt.html`): `data-poptavka-message` je výsledek odeslání,
+  `data-poptavka-field` chyba u pole. Text přepište, atributy a jména polí (`name`) nechte.
+- **Nové pole** patří do formuláře i do `[inquiries] fields` v `cms.toml`, jinak ho server zahodí. Výběr dělejte
+  z přepínačů (`input type="radio"`), popisky v `<option>` správce klikem neupraví.
+- Odkaz s předvyplněným formulářem: `/kontakt?zajem=kus&kus=<název>#poptavka` (`ask` v `build/kusy.py`).
+- Změnu vyzkoušejte celou: `python cms/tests/shop_world.py --root .`.
+
 ## JSON-LD
 
 - Blok vždy `<script type="application/ld+json">` s platným JSON, víc typů v jednom bloku přes `@graph`.

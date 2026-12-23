@@ -1,0 +1,21 @@
+/*
+ * inquiries.css: přehled poptávek (static/inquiries.js), jen co má jinak než objednávky (orders.css), třídy p-.
+ * Barvy jen z tokenů.
+ */
+.p-list .p-text { max-width: 420px; color: var(--ink-2); }
+.p-list .p-state { color: var(--ink-2); white-space: nowrap; }
+.p-keep { padding-top: 14px; }
+/* web bez kolekce nemá na začátku řádku fotku */
+.o-todo.p-plain { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) auto; }
+
+@media (max-width: 1023px) {
+  .o-todo.p-plain { grid-template-columns: minmax(0, 1fr) auto; }
+  .p-plain .o-row__next { grid-column: 1; }
+  .p-plain .o-row__acts { grid-column: 2; }
+}
+@media (max-width: 639px) {
+  .o-todo.p-plain { grid-template-columns: minmax(0, 1fr); }
+  .p-plain .o-row__acts { grid-column: 1; }
+  .p-list .p-state { font-size: var(--text-12-5); }
+  .p-list tbody > tr > .p-text { grid-column: 1 / -1; font-size: var(--text-13); line-height: 1.45; }
+}

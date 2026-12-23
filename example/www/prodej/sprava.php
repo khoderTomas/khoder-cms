@@ -10,6 +10,9 @@ declare(strict_types=1);
 
 namespace Cms\Shop;
 
+use Cms\Http;
+use Cms\Refused;
+
 require __DIR__ . '/lib/boot.php';
 
 const REASONS = [

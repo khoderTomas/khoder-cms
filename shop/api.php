@@ -12,6 +12,9 @@ declare(strict_types=1);
 
 namespace Cms\Shop;
 
+use Cms\Http;
+use Cms\Refused;
+
 require __DIR__ . '/lib/boot.php';
 
 serve(static function (Shop $shop): void {
@@ -21,11 +24,7 @@ serve(static function (Shop $shop): void {
         throw new Refused('cross-site-request', [], 403);
     }
     $param = static fn (string $k): string => is_string($_GET[$k] ?? null) ? $_GET[$k] : '';
-    // z adresy jen otisk na počítání pokusů; IPv6 po /64, tolik má jedna přípojka
-    $client = static function () use ($shop): string {
-        $ip = (string) inet_pton((string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'));
-        return substr(hash_hmac('sha256', strlen($ip) === 16 ? substr($ip, 0, 8) : $ip, (string) ($shop->config['token'] ?? '')), 0, 24);
-    };
+    $client = static fn (): string => Http::client((string) ($shop->config['token'] ?? ''));
     $body = static function (): array {
         $in = json_decode((string) file_get_contents('php://input', false, null, 0, 65536), true);
         return is_array($in['data'] ?? null) ? $in['data'] : throw new Refused('invalid-request-data', [], 422);

@@ -225,7 +225,10 @@ class EditorTest(unittest.TestCase):
         src = self.ed.read_page("kontakt")
         items = C.classify(C.page(self.ed, "kontakt"))
         self.assertIn(("+420 123 456 789", C.POCITANY), [(i.text, i.state) for i in items if i.kind == "text"])
-        self.assertEqual([b.n for b in B.blocks(src) if "data-site" in src[b.node.s:b.node.e]], [])
+        # údaj ve větě je v bloku jako neměnná vložka, sám o sobě blokem není
+        alone = [b.n for b in B.blocks(src) if "data-site" in src[b.node.s:b.node.e]
+                 and not re.sub(r"<(a|span)[^>]* data-site=.*?</\1>|<[^>]+>|\s", "", src[b.node.s:b.node.e])]
+        self.assertEqual(alone, [])
 
     def test_faq_question_updates_jsonld(self):
         src, b = self.block("sluzby", lambda t, b: t == "Jak dlouho výroba trvá?")

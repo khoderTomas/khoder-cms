@@ -7,9 +7,10 @@ postavený z ukázky.
 
 Ukázkový web smyšleného truhlářství: úvod, Co vyrábíme (s FAQ), O dílně, Kontakt, Ochrana osobních
 údajů, 404 a Hotové kusy (výpis a stránka každého kusu z kolekce v `content/kusy.json`). Kus s cenou jde
-koupit a zaplatit kartou: Objednávka, Objednávka přijata, Obchodní podmínky a Odstoupení od smlouvy.
+koupit a zaplatit kartou: Objednávka, Objednávka přijata, Obchodní podmínky a Odstoupení od smlouvy. Na ostatní
+slouží formulář poptávky na stránce Kontakt.
 Ruční HTML česky, údaje firmy v `content/site.json`. Tady popište svůj web: komu je určený, jakým tónem
-píše a co se na něm mění nejčastěji. Web, který neprodává, prodej odebere podle skillu `nastaveni-webu`.
+píše a co se na něm mění nejčastěji. Prodej nebo poptávky, které web nechce, odebere skill `nastaveni-webu`.
 
 ## Jak web funguje
 
@@ -27,6 +28,7 @@ content/partials/      hlavička a patička, společné pro všechny stránky
 content/kusy.json      kolekce Hotové kusy: kusy s poli, fotkami a stavem (spravuje je panel editoru)
 content/doprava.json   způsoby dopravy: název, cena, nejvyšší hmotnost (mění je správce v Objednávkách)
 www/prodej/            PHP část prodeje a prodej.js, kopie z motoru (needitovat, píše ji build)
+www/poptavky/          PHP část poptávek, kopie z motoru (needitovat, píše ji build)
 build/web.py           kroky buildu a kontroly (jediné místo, editor je pouští při každém uložení)
 build/build.py         build a kontrola celého webu
 build/sitemap.py       www/sitemap.xml ze stránek bez noindex
@@ -100,6 +102,17 @@ python cms/deploy.py deploy --dry-run    co by se nasadilo (z commitu na origin/
 - **Zkouška u sebe:** `python cms/tests/shop_world.py --root .` spustí kopii webu s falešným Stripem,
   Zásilkovnou a poštou a k ní editor. Nákup jde projít až po přehled objednávek, ven nic neodejde.
   Potřebuje PHP 8.3+.
+
+## Poptávky
+
+- Formulář je ve `www/kontakt.html`, posílá ho `www/assets/poptavka.js` na `www/poptavky/api.php`. Poptávky vyřizuje
+  správce v editoru (Poptávky), upozornění mu chodí e-mailem.
+- Pole formuláře jsou zároveň v `[inquiries] fields` v `cms.toml`. Pole, které tam není, server zahodí.
+- **Hlášky stojí v HTML**, skript je jen ukazuje podle `data-poptavka-message` a `data-poptavka-field`. Text změňte
+  klidně, atributy a jména polí nechte.
+- `keep_months` v `cms.toml` a lhůta v Ochraně osobních údajů musí být stejné.
+- Zkouška u sebe je společná s prodejem (`shop_world.py` výš), heslo k poště patří jen na server
+  (`cms/INSTALACE.md` § 7).
 
 ## Kam sahat opatrně
 

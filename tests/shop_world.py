@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Zkušební svět prodeje: kopie webu na php -S, falešný Stripe, Zásilkovna a poštovní server.
+"""Zkušební svět prodeje a poptávek: kopie webu na php -S, falešný Stripe, Zásilkovna a poštovní server.
 
-Zkouší se skutečná PHP část (shop/), jen protistrany jsou falešné. Falešný Stripe umí i stránku platby,
-takže jde nákup projít v prohlížeči až po přehled objednávek v editoru:
+Zkouší se skutečná PHP část (shop/, inquiries/), jen protistrany jsou falešné. Falešný Stripe umí i stránku platby,
+takže jde v prohlížeči projít nákup až po přehled objednávek v editoru a poptávka od formuláře po její vyřízení:
 
   python tests/shop_world.py [--port 8080]          ukázkový web s editorem, vypíše adresy, konec Ctrl+C
   python cms/tests/shop_world.py --root .           totéž nad webem v aktuální složce (jeho kopií)
@@ -40,10 +40,12 @@ EXAMPLE = CMS / "example"
 SECRET = "zkusebni-podpis"
 KEY, LIVE = "klic_test_zkouska", "klic_ostry_zkouska"      # _test_ v klíči = zkušební režim
 TOKEN = "zkusebni-token-prodeje-0123456789abcdef"
+MODULES = {"shop": ("prodej", "Prodej"), "inquiries": ("poptavky", "Poptavky")}      # soubor nastavení a jméno v hlavičkách
 TIMES = {"orders": "creationTime changeTime paidTime", "payments": "until checked creationTime changeTime",
          "shipments": "creationTime changeTime", "history": "creationTime", "claims": "until",
          "withdrawals": "creationTime closedTime", "jobs": "next", "notifications": "creationTime", "attempts": "time",
-         "timers": "time", "terms": "creationTime"}     # časy v evidenci (shop/lib/Store.php)
+         "timers": "time", "terms": "creationTime",
+         "inquiries": "creationTime changeTime closedTime"}     # časy v evidenci (shop/lib/Store.php, inquiries/lib/Store.php)
 BRANCH_EXTERNAL = {"branchId": "B-1234", "name": "Balíkovna Praha 2", "place": "Balíkovna", "street": "Dlouhá 1", "city": "Praha",
                    "zipCode": "12000", "countryCode": "CZ", "carrierId": 106}     # místo cizího dopravce
 PDF = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
@@ -250,8 +252,8 @@ class FakePacketa(Fake):
 
 
 class FakeSmtp:
-    """Poštovní server: zprávy sbírá v messages, příkazy v lines. refuse = {adresa: odpověď na RCPT}, auth = nabízené
-    přihlášení. S context (ssl.SSLContext) šifruje: od začátku (first), nebo po STARTTLS."""
+    """Poštovní server: zprávy sbírá v messages, příkazy v lines. refuse = {adresa: odpověď na RCPT, prázdná =
+    zavěsí}, auth = nabízené přihlášení. S context (ssl.SSLContext) šifruje: od začátku (first), nebo po STARTTLS."""
 
     def __init__(self, host="127.0.0.1", port=0, context=None, first=False, auth="PLAIN LOGIN"):
         self.reset()
@@ -280,7 +282,7 @@ class FakeSmtp:
                     self.secure()
                     safe = True
                 say("220 zkouska ESMTP")
-                rcpt = None
+                rcpt = []
                 while True:
                     line = hear()
                     up = line.upper()
@@ -301,15 +303,20 @@ class FakeSmtp:
                             got.append(base64.b64decode(hear()))
                         say("235 ok" if got == [b"posta", b"heslo-posty"] else "535 spatne heslo")
                     elif up.startswith("RCPT TO:"):
-                        rcpt = line[line.index("<") + 1:line.index(">")]
-                        say(me.refuse.get(rcpt, "250 ok"))
+                        addr = line[line.index("<") + 1:line.index(">")]
+                        if me.refuse.get(addr) == "":
+                            return
+                        say(me.refuse.get(addr, "250 ok"))
+                        if addr not in me.refuse:
+                            rcpt.append(addr)
                     elif up == "DATA":
                         say("354 piste")
                         data = b""
                         while not data.endswith(b"\r\n.\r\n"):
                             data += self.rfile.readline()
                         raw = data[:-5].replace(b"\r\n..", b"\r\n.")
-                        me.messages.append((rcpt, email.message_from_bytes(raw, policy=email.policy.default)))
+                        me.messages += [(a, email.message_from_bytes(raw, policy=email.policy.default)) for a in rcpt]
+                        rcpt = []
                         say("250 prijato")
                     elif up == "QUIT" or not line:
                         return
@@ -351,46 +358,56 @@ class Answer:
 
 
 class World:
-    """live = ostrý režim (klíč bez _test_, zásilky se zakládají), pieces = další kusy na prodej do content/kusy.json,
-    root = složka webu s [shop] v cms.toml, config = přepsané klíče nastavení na serveru."""
+    """module = shop nebo inquiries, čeho se týká evidence, nastavení a volání správy; na webu běží všechny, které má
+    v cms.toml. live = ostrý režim (klíč bez _test_, zásilky se zakládají), pieces = další kusy na prodej do
+    content/kusy.json, root = složka webu, config = přepsané klíče nastavení na serveru."""
 
-    def __init__(self, port=None, live=False, pieces=(), root=EXAMPLE, **config):
+    def __init__(self, port=None, live=False, pieces=(), root=EXAMPLE, module="shop", **config):
         self.dir = Path(tempfile.mkdtemp(prefix="cms-prodej-"))
         self.web = self.dir / "web"                 # repo webu, pracuje v něm editor
         skip = {"__pycache__", ".cms", ".git", "node_modules"}
         shutil.copytree(root, self.web, ignore=lambda d, names: skip & set(names) | ({"cms"} if Path(d) == Path(root) else set()))
         toml = tomllib.loads((self.web / "cms.toml").read_text(encoding="utf-8"))
         self.pages, self.site = self.web / toml["deploy"]["source"], toml["deploy"]["site"].rstrip("/")
-        self.path = "/" + toml["shop"].get("path", "prodej")
+        self.paths = {m: "/" + toml[m].get("path", file) for m, (file, _) in MODULES.items() if m in toml}
+        self.module, self.path = module, self.paths.get(module)
         self.www = self.dir / "server"              # nasazený web, z něj čte PHP
         self.stripe, self.packeta, self.smtp = FakeStripe(), FakePacketa(), FakeSmtp()
         self.port = port or free_port()
         self.url = "http://127.0.0.1:%d" % self.port
-        self.stripe.webhook = self.url + self.path + "/oznameni.php?gateway=stripe"
-        self.db_path = self.dir / "evidence" / "prodej.sqlite"
+        self.stripe.webhook = "%s%s/oznameni.php?gateway=stripe" % (self.url, self.paths.get("shop"))
+        self.db_path = self.dir / "evidence" / (MODULES[module][0] + ".sqlite")
         self.db_path.parent.mkdir(exist_ok=True)
         self.stripe.key = LIVE if live else KEY
         if pieces:
             self.add(pieces)
         self.deploy()
-        self.config = {
-            "database": self.db_path.as_posix(), "token": TOKEN, "gateway": "stripe",
-            "stripe": {"secretKey": self.stripe.key, "webhookSecret": SECRET, "api": self.stripe.url},
-            "zasilkovna": {"apiKey": "0123456789abcdef", "apiPassword": "heslo-zasilkovny", "eshop": "habr",
-                           "api": self.packeta.url + "/api/rest", "validateApi": self.packeta.url + "/validate"},
-            "mail": {"host": "127.0.0.1", "port": self.smtp.port, "user": "posta", "password": "heslo-posty",
-                     "from": "obchod@example.com", "to": "dilna@example.com"},
-            "overviewUrl": "https://editor.example.com/_objednavky"}
-        self.config.update(config)
+        for m in self.paths:
+            self.module, self.config = m, self.settings(m)
+            self.write_config()
+        self.module = module
+        self.config = dict(self.settings(module), **config)
         self.write_config()
         self.log, self.seen = open(self.dir / "php.log", "wb"), 0
         self.proc = self.serve(self.port)
 
+    def settings(self, module):
+        """Nastavení modulu na serveru."""
+        mail = {"host": "127.0.0.1", "port": self.smtp.port, "user": "posta", "password": "heslo-posty", "from": "obchod@example.com"}
+        common = {"database": (self.db_path.parent / (MODULES[module][0] + ".sqlite")).as_posix(), "token": TOKEN}
+        if module == "inquiries":
+            return dict(common, to=["dilna@example.com"], mail=dict(mail, fromName="Truhlářství Habr"),
+                        overviewUrl="https://editor.example.com/_poptavky")
+        return dict(common, mail=dict(mail, to="dilna@example.com"), overviewUrl="https://editor.example.com/_objednavky", gateway="stripe",
+                    stripe={"secretKey": self.stripe.key, "webhookSecret": SECRET, "api": self.stripe.url},
+                    zasilkovna={"apiKey": "0123456789abcdef", "apiPassword": "heslo-zasilkovny", "eshop": "habr",
+                                "api": self.packeta.url + "/api/rest", "validateApi": self.packeta.url + "/validate"})
+
     def serve(self, port):
         """Spustí PHP nad nasazeným webem. Opcache kontroluje soubory při každém požadavku, jinak by si změny
         nastavení všimla až za 3 sekundy."""
-        proc = subprocess.Popen([php(), "-d", "opcache.revalidate_freq=0", "-S", "127.0.0.1:%d" % port, "-t", str(self.www),
-                                 str(CMS / "tests" / "shop_router.php")], stdout=self.log, stderr=self.log)
+        proc = subprocess.Popen([php(), "-d", "opcache.revalidate_freq=0", "-d", "sys_temp_dir=%s" % self.dir, "-S", "127.0.0.1:%d" % port,
+                                 "-t", str(self.www), str(CMS / "tests" / "shop_router.php")], stdout=self.log, stderr=self.log)
         for _ in range(100):
             try:
                 socket.create_connection(("127.0.0.1", port), 0.2).close()
@@ -414,8 +431,9 @@ class World:
     def deploy(self):
         """Nasadí web a nastaví mu zdejší adresu do e-mailů a návratu z platby, jinak je to [deploy] site."""
         shutil.copytree(self.pages, self.www, dirs_exist_ok=True)
-        w = self.www / self.path[1:] / "web.php"
-        w.write_text(w.read_text(encoding="utf-8").replace(self.site, self.url), encoding="utf-8", newline="")
+        for path in self.paths.values():
+            w = self.www / path[1:] / "web.php"
+            w.write_text(w.read_text(encoding="utf-8").replace(self.site, self.url), encoding="utf-8", newline="")
 
     def add(self, pieces):
         """Kusy na prodej navíc: {id, nazev, cena, hmotnost, foto (jméno z assets/img)}, stejné id kus přepíše."""
@@ -444,14 +462,15 @@ class World:
         if not (self.web / ".git").exists():
             for a in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "ukázka"]):
                 subprocess.run(["git", *a], cwd=self.web, env=env, check=True, capture_output=True)
-        self.app = E.App(self.web, check_drift=False, **dict({"shop_token": TOKEN, "shop_url": self.url + self.path}, **kw))
+        sources = {"%s_%s" % (m, k): v for m, path in self.paths.items() for k, v in (("token", TOKEN), ("url", self.url + path))}
+        self.app = E.App(self.web, check_drift=False, **dict(sources, **kw))
         self.server = self.app.bind(port)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         return "http://127.0.0.1:%d" % self.app.port
 
     @property
     def config_path(self):
-        return self.dir / "server.prodej.php"       # vedle složky webu, tam ho PHP hledá samo
+        return self.dir / ("server.%s.php" % MODULES[self.module][0])      # vedle složky webu, tam ho PHP hledá samo
 
     def write_config(self, **change):
         """Zapíše nastavení na server, change = klíče jen pro tuhle zkoušku (None = klíč chybí)."""
@@ -473,21 +492,24 @@ class World:
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def errors(self):
-        """Řádky logu PHP od posledního reset(), které stojí za pozornost: chyby prodeje a varování PHP."""
+        """Řádky logu PHP od posledního reset(), které stojí za pozornost: chyby modulů a varování PHP."""
         raw = (self.dir / "php.log").read_bytes()[self.seen:].decode("utf-8", "replace")
-        return [x for x in raw.splitlines() if re.search("Prodej [0-9a-f]{16}: |PHP (?!.*Development Server)", x)]
+        return [x for x in raw.splitlines() if re.search("(Prodej|Poptavky) [0-9a-f]{16}: |PHP (?!.*Development Server)", x)]
 
     # ── čas a nový začátek ──
     def tick(self):
         """Počká, až PHP dodělá práci po odpovědi (e-maily, zásilky, úklid). php -S odbavuje po jednom, takže další
         požadavek začne, až předchozí opravdu skončí. Poslední evidenci neotvírá, soubory pak nikdo nedrží."""
-        for file in ("uklid.php", "uklid.php", "prodej.js"):
-            self.http("GET", "%s/%s" % (self.path, file))
+        for path in (self.path + "/uklid.php", self.path + "/uklid.php", "/"):
+            self.http("GET", path)
 
     def later(self, seconds):
         """Posune evidenci i platby u brány do minulosti, jako by mezitím uplynul čas."""
         self.tick()
+        have = {r["name"] for r in self.db("SELECT name FROM sqlite_master WHERE type = 'table'")}
         for table, columns in TIMES.items():
+            if table not in have:
+                continue
             self.db("UPDATE %s SET %s" % (table, ", ".join("%s = %s - %d" % (c, c, seconds) for c in columns.split())))
         for s in self.stripe.sessions.values():
             s["expires_at"] -= seconds
@@ -498,7 +520,7 @@ class World:
     def reset(self):
         """Prázdná evidence, protistrany a nastavení jako na začátku (rychlejší než nový svět)."""
         self.tick()
-        for f in self.db_path.parent.iterdir():
+        for f in (*self.db_path.parent.iterdir(), *self.dir.glob("cms-*.json")):
             f.unlink()
         self.stripe.reset()
         self.packeta.reset()
@@ -532,9 +554,10 @@ class World:
     def admin(self, action, data=None, token=TOKEN, who="Karel Habr", **params):
         """sprava.php jako server editoru. Štítek vrací jako PDF."""
         q = urllib.parse.urlencode(dict(params, a=action))
+        name = MODULES[self.module][1]
         st, ct, raw = self.http("GET" if data is None else "POST", self.path + "/sprava.php?" + q,
                                 None if data is None else json.dumps({"data": data}).encode("utf-8"),
-                                {"X-Prodej-Token": token, "X-Prodej-Kdo": urllib.parse.quote(who)})
+                                {"X-%s-Token" % name: token, "X-%s-Kdo" % name: urllib.parse.quote(who)})
         return Answer(st, raw) if ct == "application/json" else raw
 
     def db(self, sql, *params):
@@ -571,21 +594,37 @@ class World:
         assert self.stripe.pay(self.stripe.last()) == 200
         return r.data["order"]["code"]
 
+    # ── poptávka ──
+    FORM = {"zajem": "nabytek", "kus": "", "jmeno": "Jana Nováková", "email": "jana@example.com", "telefon": "",
+            "zprava": "Dobrý den, chtěla bych knihovnu do obýváku.", "pole_x": "", "page_path": "/kontakt",
+            "page_title": "Kontakt a poptávka", "vyplneni": "42"}
+
+    def inquiry(self, script=True, headers=None, **fields):
+        """Odešle formulář: skriptem stránky vrací (stav, odpověď), bez něj (stav, kam prohlížeč pošle). None = pole chybí."""
+        body = {k: v for k, v in dict(self.FORM, **fields).items() if v is not None}
+        h = {"Content-Type": "application/x-www-form-urlencoded", "Origin": self.url}
+        if script:
+            h.update({"Accept": "application/json", "X-Requested-With": "fetch"})
+        h.update(headers or {})
+        st, ct, raw = self.http("POST", self.paths["inquiries"] + "/api.php", urllib.parse.urlencode(body).encode("ascii"),
+                                {k: v for k, v in h.items() if v is not None})
+        return st, json.loads(raw) if ct == "application/json" else raw.decode("utf-8")
+
 
 def php_str(s):
     return "'%s'" % s.replace("\\", "\\\\").replace("'", "\\'")
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="Web s prodejem a falešným Stripem, Zásilkovnou a poštou. Nic neodchází ven.")
-    ap.add_argument("--root", type=Path, default=EXAMPLE, help="složka webu s [shop] v cms.toml, výchozí je ukázka")
+    ap = argparse.ArgumentParser(description="Web s prodejem a poptávkami, falešným Stripem, Zásilkovnou a poštou. Nic neodchází ven.")
+    ap.add_argument("--root", type=Path, default=EXAMPLE, help="složka webu s [shop] nebo [inquiries] v cms.toml, výchozí je ukázka")
     ap.add_argument("--port", type=int, help="port webu, výchozí je volný")
     args = ap.parse_args()
     if php() is None:
         sys.exit("Chybí PHP 8.3+ s pdo_sqlite, curl, mbstring, dom a simplexml.")
     w = World(port=args.port, root=args.root.resolve())
-    print("web:       %s\npřehled:   %s/_objednavky\nevidence:  %s\nlog PHP:   %s"
-          % (w.url, w.editor(), w.db_path, w.dir / "php.log"), flush=True)
+    editor = w.editor()
+    print("web:       %s\neditor:    %s\nevidence:  %s\nlog PHP:   %s" % (w.url, editor, w.db_path.parent, w.dir / "php.log"), flush=True)
     try:
         while True:
             time.sleep(1)

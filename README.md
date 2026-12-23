@@ -1,6 +1,6 @@
 # Khoder CMS
 
-Obecný balíček pro statický web v gitu: editor textů, deploy, sloučení s `main` a nepovinný prodej. Nic v něm
+Obecný balíček pro statický web v gitu: editor textů, deploy, sloučení s `main`, nepovinný prodej a poptávky. Nic v něm
 není o konkrétním webu: nastavení webu je v `cms.toml` v kořeni repa a vše ostatní dodá adaptér
 webu (§ Adaptér webu). Do repa webu patří jako složka `cms/`, příkazy v tomhle README se pouštějí
 z kořene repa webu. Šev hlídá `tests/test_seam.py`: moduly importují jen standardní knihovnu a sebe
@@ -8,11 +8,11 @@ navzájem, kód nemá cesty webu a v balíčku není jméno konkrétního webu.
 
 ## Stav
 
-Verze 0.5.0 (`CHANGELOG.md`), rozhraní adaptéru 1. Do repa webu se motor převezme a aktualizuje jako
+Verze 0.6.0 (`CHANGELOG.md`), rozhraní adaptéru 1. Do repa webu se motor převezme a aktualizuje jako
 `git subtree` z tagu, postup a co při nové verzi upravit v adaptéru je v `UPGRADING.md`:
 
 ```
-git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.5.0 --squash
+git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.6.0 --squash
 ```
 
 Ukázkový web je v `example/`: šablona
@@ -25,7 +25,7 @@ jako služba na vlastním serveru s přihlášením (§ Editor jako server, náv
 Testy v tomhle repu: `python -m unittest discover -s tests -t tests` (Python 3.12+, jen standardní
 knihovna; samotný `deploy.py` stačí s 3.11). Část testů běží jen na Linuxu (práva souborů, rsync, procesy jiného uživatele).
 `tests/test_example.py` pouští nad kopií ukázkového webu build, kontroly, deploy, pokrytí a úpravy v editoru.
-Zkoušky prodeje (`tests/test_shop.py`) potřebují PHP 8.3+ (§ Prodej), bez něj se přeskočí.
+Zkoušky prodeje a poptávek (`tests/test_shop.py`, `tests/test_inquiries.py`) potřebují PHP 8.3+ (§ Prodej), bez něj se přeskočí.
 
 Licence MIT, viz `LICENSE`.
 
@@ -170,7 +170,8 @@ webu: přijme objednávku a oznámení o platbě.
 | `shop/oznameni.php` | oznámení platební brány, jen s platným podpisem |
 | `shop/sprava.php` | objednávky pro editor, jen s tokenem |
 | `shop/uklid.php` | opakuje, co se napoprvé nepovedlo, uvolní propadlé rezervace a maže staré údaje (cron) |
-| `static/orders.js` | přehled Objednávky v editoru, `/_objednavky` |
+| `static/orders.js` | přehled Objednávky v editoru, `/_objednavky`, nad společným základem `static/overview.js` |
+| `php/` | společné třídy PHP pro prodej i poptávky: evidence, fronta, pošta, odpovědi |
 
 ```toml
 [deploy]
@@ -256,6 +257,68 @@ v `detail.order` a `detail.test` říká, že šlo o zkušební platbu.
 Zásilkovnou a poštou a k ní editor. Nákup jde projít v prohlížeči až po přehled objednávek a nic neodejde
 ven. Potřebuje PHP 8.3+ s rozšířeními pdo_sqlite, curl, mbstring, dom a simplexml, cestu k němu jde zadat
 v `CMS_TEST_PHP`. Bez `--root` běží ukázkový web.
+
+## Poptávky
+
+Formulář na webu uloží poptávku na server, pošle o ní e-mail a správce ji vyřídí v editoru. Modul zapíná
+sekce `[inquiries]` v `cms.toml`, na prodeji nezávisí. Web bez ní se nemění.
+
+```
+návštěvník ── formulář na stránce ──> PHP část poptavky/ ──> evidence (SQLite mimo web)
+                                         ^    └──> e-mail správci (SMTP)
+                                         │
+editor ── přehled Poptávky ── token ─────┘
+```
+
+| Soubor | Co dělá |
+|---|---|
+| `inquiries.py` | čte `[inquiries]`, kopíruje PHP část do složky webu a volá její správu |
+| `inquiries/api.php` | přijme formulář, odmítne spam a poptávku uloží |
+| `inquiries/sprava.php` | poptávky pro editor, jen s tokenem |
+| `inquiries/uklid.php` | opakuje neodeslané e-maily a maže staré poptávky (cron) |
+| `static/inquiries.js` | přehled Poptávky v editoru, `/_poptavky`, nad společným základem `static/overview.js` |
+
+```toml
+[deploy]
+php = ["poptavky/*.php", "poptavky/lib/*.php"]
+
+[inquiries]
+anchor = "poptavka"                # kotva formuláře na stránce
+subject = "kus"                    # pole, o co jde: sloupec přehledu a předmět e-mailu
+collection = "kusy"                # editor k poptávce doplní fotku a odkaz položky
+keep_months = 12                   # starší se smažou samy, 0 = nemazat
+fields = [
+  { key = "kus", label = "Kus", type = "text" },
+  { key = "jmeno", label = "Jméno", type = "name", required = true },
+  { key = "email", label = "E-mail", type = "email", required = true },
+  { key = "zprava", label = "Zpráva", type = "message" },
+]
+```
+
+Všechny klíče popisuje hlavička `inquiries.py`, instalaci na server `INSTALACE.md` § 7. Vzhled a texty má web.
+
+**Formulář** je obyčejné HTML s `method="post"` a `action="/poptavky/api.php"`, jména polí jsou `key` z
+`cms.toml`. K nim patří čtyři pole modulu: prázdná past na roboty `pole_x` ve skrytém prvku, `page_path`
+a `page_title` (odkud poptávka přišla) a `vyplneni` (sekundy od načtení stránky). Skript webu ho pošle přes
+`fetch` a podle odpovědi ukáže hlášku z HTML. Bez JavaScriptu vrátí server návštěvníka na stránku s
+`?odeslano=1` nebo `?chyba=<důvod>`. Důvody vypisuje hlavička `inquiries/api.php`, vzor je `example/www/kontakt.html`
+a `example/www/assets/poptavka.js`.
+
+**Spam** se pozná podle pasti, rychlosti vyplnění, odkazů, písma, jednorázových adres a stránky, ze které
+formulář přišel. Z jedné adresy se za hodinu uloží nejvýš 5 poptávek, místo IP adresy se na den ukládá jen její
+otisk. Kde je pochyba (past vyplnil nejspíš prohlížeč), poptávka se uloží a správce to u ní uvidí.
+
+**Nic se neztratí.** Poptávka se uloží dřív, než odejde e-mail, a nejde-li uložit, pošle se aspoň e-mailem.
+Upozornění, které neodešlo, se během 15 hodin zkusí ještě pětkrát. Potom to ukáže přehled a jde poslat znovu. Když
+server odmítne jen některého z příjemců, ostatním odejde a zůstane to v historii poptávky. Za hodinu odejde nejvýš
+10 e-mailů a za den 30, zbytek počká.
+
+**Vlastní zdroj.** Hostitel, který poptávky vede jinde, předá editoru místo modulu vlastní objekt
+(`app.Web(…, inquiries=zdroj)`). Zdroj říká, jaké má poptávka stavy, co s ní jde dělat a kdo ji vidí. Rozhraní
+popisuje hlavička `inquiries.py`.
+
+**Zkouška u sebe.** `python cms/tests/shop_world.py --root .` spustí kopii webu s falešnou poštou a k ní editor.
+Poptávka jde projít od formuláře po přehled a nic neodejde ven.
 
 ## Editor jako server
 

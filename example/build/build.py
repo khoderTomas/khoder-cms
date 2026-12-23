@@ -25,7 +25,7 @@ def lock():
 
 
 def build(data):
-    changed = len(data.shop().sync()) if data.shop() else 0      # PHP část prodeje z motoru do www/prodej/
+    changed = sum(len(p.sync()) for p in data.parts())       # PHP části z motoru: www/prodej/ a www/poptavky/
     manifest = data.manifest()
     generated = K.pages(data)
     for slug in sorted(manifest):
@@ -69,10 +69,10 @@ def generated_drift(data):
     return out
 
 
-def shop_drift(data):
-    """Soubory prodeje ve www/prodej/, které neodpovídají motoru (po jeho aktualizaci je přepíše build)."""
-    return ["%s: soubor prodeje neodpovídá motoru (spusťte python build/build.py)" % rel
-            for rel in (data.shop().stale() if data.shop() else [])]
+def parts_drift(data):
+    """Soubory PHP částí, které neodpovídají motoru (po jeho aktualizaci je přepíše build)."""
+    return ["%s: soubor z motoru neodpovídá datům a verzi motoru (spusťte python build/build.py)" % rel
+            for p in data.parts() for rel in p.stale()]
 
 
 def main(argv):
@@ -81,7 +81,7 @@ def main(argv):
             if "--verify" not in argv:
                 build(W.Data())
             data = W.Data()
-            fails = W.verify(data) + generated_drift(data) + shop_drift(data)
+            fails = W.verify(data) + generated_drift(data) + parts_drift(data)
         except W.BuildError as e:
             print("BUILD FAILED: %s" % e)
             return 1

@@ -69,7 +69,7 @@ esac
 class World(Base):
     """Svět, ve kterém PHP běží pod php-fpm jako uživatel prodej a web servíruje Caddy nebo nginx podle návodu."""
     kind = "caddy"
-    wait = 0                                      # s poolem z balíčku si opcache změny nastavení všimne do 2 sekund
+    wait = 0                                      # s poolem z balíčku si opcache změny nastavení všimne do 3 sekund
 
     db_path = property(lambda self: VAR / "objednavky.sqlite", lambda self, v: None)
     www = property(lambda self: WWW, lambda self, v: None)
@@ -137,7 +137,7 @@ class World(Base):
     def reset(self):
         self.tick()
         for f in VAR.glob("objednavky.sqlite*"):
-            f.unlink()
+            f.unlink(missing_ok=True)              # -wal a -shm maže PHP samo, když evidenci zavírá
         self.stripe.reset()
         self.packeta.reset()
         self.smtp.reset()
@@ -148,7 +148,7 @@ class World(Base):
         super().close()
         subprocess.run(["pkill", "-x", self.kind])
         for f in VAR.glob("objednavky.sqlite*"):
-            f.unlink()
+            f.unlink(missing_ok=True)
 
 
 def pool(owner, children):
@@ -160,7 +160,7 @@ def pool(owner, children):
         s, n = re.subn(r"^pm\.max_children = \d+$", "pm.max_children = %d" % children, s, flags=re.M)
         assert n == 1
         s += "php_admin_value[opcache.revalidate_freq] = 0\n"
-    World.wait = 0 if children else 2.2
+    World.wait = 0 if children else 3.2
     Path("/etc/php/%s/fpm/pool.d/prodej.conf" % v).write_text(s, encoding="utf-8")
     sh("sudo systemctl restart php%s-fpm" % v)
 

@@ -480,9 +480,9 @@ class World:
     # ── čas a nový začátek ──
     def tick(self):
         """Počká, až PHP dodělá práci po odpovědi (e-maily, zásilky, úklid). php -S odbavuje po jednom, takže další
-        požadavek začne, až předchozí opravdu skončí."""
-        for _ in range(2):
-            self.http("GET", self.path + "/uklid.php")
+        požadavek začne, až předchozí opravdu skončí. Poslední evidenci neotvírá, soubory pak nikdo nedrží."""
+        for file in ("uklid.php", "uklid.php", "prodej.js"):
+            self.http("GET", "%s/%s" % (self.path, file))
 
     def later(self, seconds):
         """Posune evidenci i platby u brány do minulosti, jako by mezitím uplynul čas."""

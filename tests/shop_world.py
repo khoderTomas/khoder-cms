@@ -387,8 +387,9 @@ class World:
         self.proc = self.serve(self.port)
 
     def serve(self, port):
-        """Spustí PHP nad nasazeným webem."""
-        proc = subprocess.Popen([php(), "-S", "127.0.0.1:%d" % port, "-t", str(self.www),
+        """Spustí PHP nad nasazeným webem. Opcache kontroluje soubory při každém požadavku, jinak by si změny
+        nastavení všimla až po dvou sekundách."""
+        proc = subprocess.Popen([php(), "-d", "opcache.revalidate_freq=0", "-S", "127.0.0.1:%d" % port, "-t", str(self.www),
                                  str(CMS / "tests" / "shop_router.php")], stdout=self.log, stderr=self.log)
         for _ in range(100):
             try:

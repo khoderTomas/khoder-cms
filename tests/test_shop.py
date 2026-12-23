@@ -881,6 +881,15 @@ class SettingsTest(ShopCase):
         self.logged("Chybí nastavení prodeje", "Chybí nastavení prodeje", "mimo složku webu", "mimo složku webu",
                     "nejde otevřít", "unable to open", "secretKey", "secretKey")
 
+    @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "práva souboru nezastaví Windows ani roota")
+    def test_unreadable_settings(self):
+        self.w.config_path.chmod(0)
+        r = self.w.admin("orders")
+        self.w.config_path.chmod(0o600)
+        self.assertEqual(r.status, 503, r)
+        self.assertIn("nebo ho uživatel PHP nepřečte", r.message)
+        self.logged("Chybí nastavení prodeje")
+
     def test_notices(self):
         w = self.w
         w.write_config(stripe=dict(w.config["stripe"], webhookSecret=""), mail=None, zasilkovna={"apiKey": "0123456789abcdef"})

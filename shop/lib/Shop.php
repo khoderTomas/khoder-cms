@@ -33,7 +33,7 @@ final class Shop
         }
         $root = str_replace("\\", "/", (string) realpath("$dir/{$web['root']}"));
         $file = (string) ($_SERVER['CMS_SHOP_CONFIG'] ?? '') ?: (string) getenv('CMS_SHOP_CONFIG') ?: "$root.prodej.php";
-        $config = is_file($file) ? require $file : null;
+        $config = is_file($file) && is_readable($file) ? require $file : null;
         if (!is_array($config)) {
             throw new SetupError("Chybí nastavení prodeje $file, nebo ho uživatel PHP nepřečte.");
         }

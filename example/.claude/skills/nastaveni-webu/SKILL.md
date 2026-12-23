@@ -1,6 +1,6 @@
 ---
 name: nastaveni-webu
-description: Vlastní web z ukázkového webu Khoder CMS a jeho nastavení – požadavky (Python 3.12+), adresa webu a cms.toml, údaje firmy v content/site.json, adaptér build/cms_adapter.py (TITLE_SUFFIX, panel SEO, menu), deploy z gitu do složky, přes rsync nebo sftp, editor lokálně i jako služba na serveru a prodej kusů (Stripe, Zásilkovna, doprava) nebo jeho odebrání. Použij při zakládání webu z ukázky, změně domény, názvu webu nebo struktury hlavičky a při nastavení či ladění deploye, editoru a prodeje.
+description: Vlastní web z ukázkového webu Khoder CMS a jeho nastavení – požadavky (Python 3.12+), adresa webu a cms.toml, údaje firmy v content/site.json, adaptér build/cms_adapter.py (TITLE_SUFFIX, panel SEO, menu), deploy z gitu do složky, přes rsync nebo sftp, editor lokálně i jako služba na serveru, prodej kusů (Stripe, Zásilkovna, doprava) a poptávky z formuláře nebo jejich odebrání. Použij při zakládání webu z ukázky, změně domény, názvu webu nebo struktury hlavičky a při nastavení či ladění deploye, editoru, prodeje a poptávek.
 ---
 
 # Nastavení webu s Khoder CMS
@@ -24,7 +24,7 @@ Postup od ukázky k vlastnímu webu. Po každém kroku musí `python build/build
    proto po prvním commitu `git branch -M main` a `git push -u origin main`.
 2. Motor převezměte do složky `cms/` z vydané verze (`git subtree add` chce aspoň jeden commit):
    ```
-   git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.5.0 --squash
+   git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.6.0 --squash
    ```
    Ve webu se `cms/` neupravuje. Novou verzi stáhne `git subtree pull` podle `cms/UPGRADING.md`.
 3. `python build/build.py` a `python cms/coverage.py` musí projít ještě před první změnou. Od teď
@@ -152,7 +152,7 @@ Kus K mání s cenou jde na webu koupit. Jak to funguje, popisuje `cms/README.md
 
 **Web bez prodeje.** Odeberte:
 
-- z `cms.toml` sekce `[shop]` a `[collections.doprava]`, klíč `php` v `[deploy]` a pole `cena`, `hmotnost`
+- z `cms.toml` sekce `[shop]` a `[collections.doprava]`, cesty `prodej/` v `[deploy] php` a pole `cena`, `hmotnost`
   a `balik` u kolekce;
 - `content/doprava.json`, složku `www/prodej/` a stránky `objednavka`, `objednavka-prijata`,
   `obchodni-podminky` a `odstoupeni-od-smlouvy` i s řádky v `content/pages.json`;
@@ -160,3 +160,21 @@ Kus K mání s cenou jde na webu koupit. Jak to funguje, popisuje `cms/README.md
   v `content/site.json`.
 
 Kód v `build/` nechte, bez `[shop]` nic nedělá. Pak `python build/build.py` a `python build/sitemap.py`.
+
+## 8. Poptávky
+
+Formulář na stránce Kontakt ukládá poptávky na server a správce je vyřizuje v editoru. Jak to funguje, popisuje
+`cms/README.md` v oddílu Poptávky.
+
+1. **`[inquiries]` v `cms.toml`:** pole formuláře, kotva a za kolik měsíců se poptávka smaže. Klíče popisuje
+   hlavička `cms/inquiries.py`. Pole ve formuláři (`name`) a v `cms.toml` (`key`) musí sedět, jiné server zahodí.
+2. **Texty** formuláře a hlášek jsou ve `www/kontakt.html`, skript `www/assets/poptavka.js` je jen ukazuje.
+   Lhůtu mazání slibuje i `www/ochrana-osobnich-udaju.html`, změňte ji na obou místech.
+3. **Zkouška u sebe:** `python cms/tests/shop_world.py --root .` (PHP 8.3+), poptávku pošlete z webu a vyřiďte
+   v editoru.
+4. **Server:** nastavení, pošta a cron podle `cms/INSTALACE.md` § 7. Heslo k poště nepatří do repa.
+
+**Web bez poptávek.** Odeberte sekci `[inquiries]` a cesty `poptavky/` v `[deploy] php` v `cms.toml`, složku
+`www/poptavky/`, `www/assets/poptavka.js` a ve `www/kontakt.html` formulář i řádek s tím skriptem. Sekci s kotvou
+`#poptavka` nechte, vede na ni hlavička a další stránky. Odkaz ze stránek kusů (`ask` v `build/kusy.py`) nasměrujte
+na `/kontakt` a z Ochrany osobních údajů smažte větu o formuláři. Pak `python build/build.py`.

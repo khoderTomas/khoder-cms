@@ -1,5 +1,5 @@
 <?php
-// Khoder CMS 0.5.0: nastavení webu pro poptávky. Píše ho build z cms.toml, ručně se neupravuje.
+// Khoder CMS 0.6.0: nastavení webu pro poptávky. Píše ho build z cms.toml, ručně se neupravuje.
 return [
     'root' => '..',
     'url' => 'https://www.example.com',

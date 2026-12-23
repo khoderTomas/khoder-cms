@@ -39,7 +39,8 @@ nebo ho dodá hostitel (app.Web, inquiries=). Nepovinný atribut roles říká, 
   status (id, {statusId}) · notes (id, {eshopRemark}) · delete (id) · email (id, bez něj všechny nedoručené) → {error}
 
 link, now a extra jsou pro hostitele, který stav poptávek vede jinde: tlačítko na řádku, věta, co je na řadě,
-a oddíly detailu. Zdroj, který nic nemění, nechá actions prázdné.
+a oddíly detailu. Odkazy (url) jsou https nebo cesta začínající /, stejně tak image. Zdroj, který dovolí jen část
+změn, vyjmenuje je i ve svém atributu actions (výchozí jsou všechny), prázdný = přehled jen pro čtení.
 """
 import re
 from pathlib import Path

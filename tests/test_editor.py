@@ -588,8 +588,8 @@ class InstallGuideTest(unittest.TestCase):
                               "install/github-deploy.yml", "bin/cms-deploy"}, set(files))
         self.assertEqual([c for c in cmds if not (CMS / c).is_file()], [])
         self.assertEqual([f for f in files if not (CMS / f).is_file()], [])
-        php = (CMS / "shop" / "lib" / "Shop.php").read_text(encoding="utf-8")
-        # popsané v hlavičce editor.py, nebo je čte PHP část prodeje
+        php = "".join((CMS / f).read_text(encoding="utf-8") for f in ("shop/lib/Shop.php", "inquiries/lib/Site.php"))
+        # popsané v hlavičce editor.py, nebo je čte PHP část prodeje a poptávek
         self.assertEqual(sorted(n for n in names if "  %s " % n not in self.code and "ENV = '%s';" % n not in php), [])
         self.assertEqual({k for k in re.findall(r"^(CMS_\w+)=", self.install["editor.env"], re.M)} - names, set())
 
@@ -636,28 +636,55 @@ class InstallGuideTest(unittest.TestCase):
             self.assertIn(name, flow)
             self.assertIn("`%s`" % name.split(".")[1], self.guide)
 
-    def test_shop_section_matches_code(self):
-        guide = self.guide[self.guide.index("## 6. Prodej"):self.guide.index("## Web na jiném serveru")]
-        shop = {p.name: p.read_text(encoding="utf-8") for d in ("shop", "php") for p in (CMS / d).rglob("*.php")}
+    def php_part(self, module, path, start, end, env):
+        """Oddíl návodu o PHP části modulu a její zdrojáky. Společné kontroly: server pouští PHP jen ve vstupních
+        souborech a každý klíč vzorového nastavení PHP opravdu čte."""
+        guide = self.guide[self.guide.index(start):self.guide.index(end)]
+        code = {p.name: p.read_text(encoding="utf-8") for d in (module, "php") for p in (CMS / d).rglob("*.php")}
         caddy, pool = self.install["Caddyfile"], self.install["php-prodej.conf"]
-        # PHP běží jen ve vstupních souborech, ostatní soubory složky ven nejdou
-        entry = sorted(p.stem for p in (CMS / "shop").glob("*.php"))
-        self.assertEqual(sorted(re.findall(r"/prodej/(\w+)\.php", re.search(r"#@prodej path (.*)", caddy)[1])), entry)
-        self.assertEqual(sorted(re.search(r"\^/prodej/\(([\w|]+)\)\\\.php\$", guide)[1].split("|")), entry)
-        self.assertIn("#@prodej_ne path /prodej/lib/* /prodej/web.php", caddy)
-        self.assertIn("location ~ ^/prodej/(lib/|web\\.php) { return 404; }", guide)
+        entry = sorted(p.stem for p in (CMS / module).glob("*.php"))
+        self.assertEqual(sorted(re.findall(r"/%s/(\w+)\.php" % path, re.search(r"#@%s path (.*)" % path, caddy)[1])), entry)
+        self.assertEqual(sorted(re.search(r"\^/%s/\(([\w|]+)\)\\\.php\$" % path, guide)[1].split("|")), entry)
+        self.assertIn("#@%s_ne path /%s/lib/* /%s/web.php" % (path, path, path), caddy)
+        self.assertIn("#error @%s_ne 404" % path, caddy)
+        self.assertIn("location ~ ^/%s/(lib/|web\\.php) { return 404; }" % path, guide)
         sock = re.search(r"^listen = (\S+)$", pool, re.M)[1]
-        self.assertIn("php_fastcgi @prodej unix/%s\n" % sock, caddy)
+        self.assertIn("php_fastcgi @%s unix/%s\n" % (path, sock), caddy)
         self.assertIn("fastcgi_pass unix:%s;" % sock, guide)
+        self.assertIn("prodej php /var/www/mojedilna/%s/uklid.php" % path, guide)
+        self.assertIn("| sudo tee /etc/cron.d/%s\n" % path, guide)
+        self.assertIn("cms/install/%s.php /var/www/mojedilna.%s.php" % (path, path), guide)
+        self.assertIn("`%s=<token>`" % env, guide)
+        self.assertIn("#%s=\n" % env, self.install["editor.env"])
+        self.assertIn("https://www.mojedilna.cz/%s/lib/" % path, guide)
+        keys = re.findall(r"^\s*(?://\s*)?'(\w+)' =>", self.install[path + ".php"], re.M)
+        self.assertEqual([k for k in keys if "'%s'" % k not in "".join(code.values())], [])
+        return guide, code, keys
+
+    def test_shop_section_matches_code(self):
+        guide, shop, keys = self.php_part("shop", "prodej", "## 6. Prodej", "## 7. Poptávky", "CMS_SHOP_TOKEN")
         self.assertIn("/etc/php/$V/fpm/pool.d/prodej.conf", guide)
         # události, které má prodejce ve Stripe zapnout, jsou ty, které brána čte
         read = set(re.findall(r"'((?:checkout\.session|charge)\.[\w.]+)'", shop["Stripe.php"]))
         self.assertEqual(set(re.findall(r"`((?:checkout\.session|charge)\.[\w.]+)`", guide)), read)
-        # každý klíč vzorového nastavení PHP opravdu čte
-        code = "".join(shop.values())
-        keys = re.findall(r"^\s*(?://\s*)?'(\w+)' =>", self.install["prodej.php"], re.M)
         self.assertLessEqual({"database", "token", "secretKey", "webhookSecret", "homeDeliveryId", "keepYears"}, set(keys))
-        self.assertEqual([k for k in keys if "'%s'" % k not in code], [])
+
+    def test_inquiries_section_matches_code(self):
+        guide, php, keys = self.php_part("inquiries", "poptavky", "## 7. Poptávky", "## Web na jiném serveru",
+                                         "CMS_INQUIRIES_TOKEN")
+        self.assertLessEqual({"database", "token", "to", "mail", "host", "from", "overviewUrl", "log", "hosts"}, set(keys))
+        # čísla v návodu a v README jsou ta z kódu
+        readme = (CMS / "README.md").read_text(encoding="utf-8")
+        readme = readme[readme.index("## Poptávky"):readme.index("## Editor jako server")].replace("\n", " ")
+        hourly = re.search(r"const HOURLY = (\d+);", php["Form.php"])[1]
+        self.assertIn("se za hodinu uloží nejvýš %s poptávek" % hourly, guide)
+        self.assertIn("se za hodinu uloží nejvýš %s poptávek" % hourly, readme)
+        self.assertIn("Za hodinu odejde nejvýš %s e-mailů a za den %s," % re.search(
+            r"const CAP = \[3600 => (\d+), 86400 => (\d+)\];", php["Jobs.php"]).groups(), readme)
+        retry = [int(x) for x in re.search(r"const RETRY = \[([\d, ]+)\];", php["Queue.php"])[1].split(",")]
+        self.assertEqual((len(retry), round(sum(retry) / 3600)), (5, 15))
+        self.assertIn("se během 15 hodin zkusí ještě pětkrát", readme)
+        self.assertIn("nejméně %s znaků" % re.search(r"strlen\(\$token\) < (\d+)", "".join(php.values()))[1], guide)
 
 
 if __name__ == "__main__":
@@ -666,13 +693,15 @@ if __name__ == "__main__":
 
 class TextsTest(unittest.TestCase):
     """Texty editoru čte majitel webu: vykání, kroky publikace bez slov z gitu, detail pro správce zvlášť."""
-    FILES = ("app.py", "apply.py", "collection.py", "editor.py", "journal.py", "publish.py", "replace.py", "seo.py", "shop.py",
-             "webpart.py", "static/editor.js", "static/orders.js", "shop/sprava.php", "shop/lib/Admin.php",
-             "shop/lib/Jobs.php", "php/Module.php", "php/Smtp.php", "php/Database.php")
+    FILES = ("app.py", "apply.py", "collection.py", "editor.py", "inquiries.py", "journal.py", "publish.py", "replace.py",
+             "seo.py", "shop.py", "webpart.py", "static/editor.js", "static/orders.js", "static/inquiries.js",
+             "static/overview.js", "shop/sprava.php", "shop/lib/Admin.php", "shop/lib/Jobs.php", "inquiries/sprava.php",
+             "inquiries/lib/Admin.php", "inquiries/lib/Jobs.php", "inquiries/lib/Notice.php", "php/Module.php",
+             "php/Smtp.php", "php/Database.php")
     INFORMAL = re.compile(
         r"(?<![\w-])(?i:zkus|počkej|načti|ulož|zruš|klikni|klepni|přepiš|uprav|oprav|vyber|vyplň|potvrď|spusť|zkontroluj|"
         r"otevři|vrať|zahoď|odemkni|obnov|přihlas|publikuj|označ|nahraj|dokonči|udělej|napiš|tebe|tobě|tvůj|tvoje|jsi|"
-        r"\w+(?:íš|áš|eš))(?![\w-])")
+        r"(?!nejspíš)\w+(?:íš|áš|eš))(?![\w-])")
 
     def test_formal_address(self):
         bad = ["%s:%d %s" % (f, i, m.group(0)) for f in self.FILES

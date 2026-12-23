@@ -4,6 +4,25 @@ Verze se řídí [sémantickým verzováním](https://semver.org/lang/cs/). Do v
 verze (0.x.0) změnit rozhraní adaptéru nebo `cms.toml`. Co pak v adaptéru upravit, píše `UPGRADING.md`.
 Opravná verze (0.x.y) rozhraní nemění.
 
+## 0.6.0 (2026-12-23)
+
+Poptávky z formuláře na webu, nepovinný modul. Rozhraní adaptéru 1 beze změny, web bez `[inquiries]` se nemění
+a PHP nepotřebuje.
+
+- Poptávka z formuláře se uloží na serveru webu a správci o ní přijde e-mail, na který odpoví rovnou zákazníkovi.
+  Upozornění, které neodejde, se opakuje a poptávka se kvůli němu neztratí.
+- Editor má přehled Poptávky: co čeká na vyřízení, hledání, detail, odpověď e-mailem, vyřízeno, poznámka
+  a smazání. Na seznamu stránek je u tlačítka počet nových.
+- K poptávce z kolekce editor doplní fotku a odkaz na položku.
+- Poptávky starší než nastavený počet měsíců se smažou samy (`keep_months`).
+- Spam odmítá past na roboty, rychlost vyplnění, cizí odkazy a písma, jednorázové adresy a limit na adresu.
+  Formulář funguje i bez JavaScriptu.
+- Hostitel editoru, který poptávky vede jinde, dodá vlastní zdroj, i jen pro čtení a pro vybrané role.
+- Ukázkový web má na stránce Kontakt formulář a stránky kusů na něj vedou s předvyplněným kusem.
+- PHP část prodeje a poptávek má společné třídy v `php/`, přehledy v editoru společný základ `static/overview.js`.
+  Prodej se nemění, po aktualizaci stačí build a plný deploy.
+- Instalaci na server popisuje `INSTALACE.md` § 7.
+
 ## 0.5.0 (2026-12-23)
 
 Prodej kusů z kolekce, nepovinný modul. Rozhraní adaptéru 1 beze změny, web bez `[shop]` se nemění a PHP

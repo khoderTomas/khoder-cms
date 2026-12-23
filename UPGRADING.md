@@ -9,7 +9,7 @@ Příkazy se pouštějí z kořene repa webu s čistým pracovním stromem. Tag 
 ## První převzetí
 
 ```
-git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.5.0 --squash
+git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.6.0 --squash
 ```
 
 Web podle ukázky pak nastaví skill `nastaveni-webu` (`example/.claude/skills/`).
@@ -20,7 +20,7 @@ Web podle ukázky pak nastaví skill `nastaveni-webu` (`example/.claude/skills/`
    v tomhle souboru jejich oddíly.
 2. Stáhněte novou verzi:
    ```
-   git subtree pull --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.5.0 --squash
+   git subtree pull --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.6.0 --squash
    ```
 3. Upravte adaptér podle oddílů verzí. Pak musí projít `python build/build.py` (končí `BUILD OK`)
    a `python cms/coverage.py`.
@@ -41,6 +41,31 @@ Editor a `coverage.py` ho při startu porovnají s číslem motoru (`CONTRACT` v
 Když nesedí, skončí chybou „Adaptér … je napsaný pro rozhraní …“. Upravte adaptér podle oddílů
 verzí níž a teprve potom číslo zvyšte. Číslo bez úpravy adaptéru nepřepisujte, kontrola by pak nic
 nechránila.
+
+## 0.6.0
+
+Rozhraní 1 beze změny. Web bez poptávek se neupravuje: stačí `git subtree pull` na `v0.6.0`. Kdo hostí editor ve
+vlastním serveru (`app.Web`), nemusí nic, nový parametr `inquiries` je nepovinný.
+
+**Web s prodejem** musí po aktualizaci pustit `python build/build.py`, commit a plný deploy: PHP část prodeje se
+rozdělila na `shop/lib/` a společné `php/`, build zkopíruje obojí do `prodej/lib/`. Nastavení na serveru, adresy
+ani evidence se nemění. Vlastní build, který PHP kopíruje přes `Shop.sync()`, se neupravuje.
+
+Poptávky na stávajícím webu, vzor je ukázka v `cms/example/`:
+
+1. **Motor a server.** Nejdřív dostaňte na server novou verzi motoru, ještě bez poptávek, a projděte
+   `INSTALACE.md` § 7, kroky 1 až 4.
+2. **`cms.toml`:** `poptavky/*.php` a `poptavky/lib/*.php` do `[deploy] php` a sekce `[inquiries]` s poli formuláře
+   (klíče popisuje hlavička `cms/inquiries.py`).
+3. **Build.** `Inquiries.sync()` kopíruje PHP část do složky webu a `Inquiries.stale()` hlásí starou kopii (`parts`
+   v `example/build/web.py` a `example/build/build.py`).
+4. **Formulář** míří na `/poptavky/api.php` a má pole modulu `pole_x`, `page_path`, `page_title` a `vyplneni`
+   (README § Poptávky). Všechny hlášky stojí v HTML, skript je jen ukazuje.
+5. **Odkaz s názvem položky** v adrese (`?kus=…`) skládejte v generátoru přes `shop.plain()`, jinak se do adresy
+   dostanou značky zkušebního buildu a editor stránku položky zamkne (`ask` v `example/build/kusy.py`).
+6. **Ochrana osobních údajů:** že se poptávky ukládají a jak dlouho (`keep_months`).
+7. **Plný deploy**, cron a zkouška (`INSTALACE.md` § 7, kroky 5 a 6). Publikovat z editoru PHP ani skripty
+   nenasadí.
 
 ## 0.5.0
 

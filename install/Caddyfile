@@ -11,6 +11,11 @@ www.mojedilna.cz {
 	#php_fastcgi @prodej unix//run/php/prodej.sock
 	#@prodej_ne path /prodej/lib/* /prodej/web.php
 	#error @prodej_ne 404
+	# Poptávky (jen web s [inquiries], cms/INSTALACE.md § 7): PHP běží ve třech souborech
+	#@poptavky path /poptavky/api.php /poptavky/sprava.php /poptavky/uklid.php
+	#php_fastcgi @poptavky unix//run/php/prodej.sock
+	#@poptavky_ne path /poptavky/lib/* /poptavky/web.php
+	#error @poptavky_ne 404
 	handle_errors {
 		@notfound expression {err.status_code} == 404
 		handle @notfound {

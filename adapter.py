@@ -27,6 +27,8 @@ cms.toml:
   [publish] build a sitemap (Python skripty s argumenty, spouští se ve worktree publikace),
             sitemap_file (cesta sitemapy v repu), deploy_ssh (cíl ssh deploye, CMS_DEPLOY_SSH ho přebíjí),
             deploy = "direct" (bez ssh: deploy.py z checkoutu editoru rovnou na [deploy.target])
+  [shop]      prodej kusů z kolekce (shop.py), nepovinné
+  [inquiries] poptávky z formuláře na webu (inquiries.py), nepovinné
 """
 import contextlib
 import importlib.util
@@ -38,7 +40,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-VERSION = "0.5.0"     # verze balíčku: tag v0.5.0, CHANGELOG.md
+VERSION = "0.6.0"     # verze balíčku: tag v0.6.0, CHANGELOG.md
 CONTRACT = 1          # verze rozhraní adaptéru (Rules, Site, cms.toml), Site.contract adaptéru webu
 CONFIG = "cms.toml"
 # Ruční přepis: prvek s tímhle atributem editor uložil přímo do stránky, protože text bral build z dat

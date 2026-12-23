@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Build ukázkového webu: kroky buildu stránky a kontroly. Jediné místo s pořadím kroků pro build
 z příkazové řádky (build/build.py) i pro editor (adaptér build/cms_adapter.py: Site.inject, Site.check).
-Jen standardní knihovna.
+Jen standardní knihovna a prodej z motoru Khoder CMS (shop.py).
 
 Stránky jsou ruční HTML ve www/ a build je přepisuje na místě; stránky kolekce Hotové kusy (výpis a kus
 ve www/kusy/) píše generátor build/kusy.py a projdou stejnými kroky. Kroky render():
@@ -12,6 +12,8 @@ ve www/kusy/) píše generátor build/kusy.py a projdou stejnými kroky. Kroky r
             hodnotami stránky z pages.<slug> (údaje o vás v panelu SEO)
   atoms     prvek s data-site="<klíč>" nese údaj z business: text, u odkazu i href (tel:, mailto:);
             address je ulice, PSČ a město
+  shop      slot <!-- SHOP:doprava --> na stránce objednávky dostane způsoby dopravy z content/doprava.json
+            a blok data-prodej="eshop" (údaje prodejce, měna, doprava), ze kterého čte PHP část na serveru
 
 Kontroly check() hlídají, že stránka odpovídá datům (render ji nezmění) a projde SEO: jazyk, title
 a description (délka, jedinečnost), jeden h1, canonical a og u indexovaných stránek, JSON-LD parsuje,
@@ -21,10 +23,22 @@ stránky z manifestu nebo soubory webu a kontakty v odkazech (tel:, mailto:) sed
 import html
 import json
 import re
+import sys
 import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def engine():
+    """Složka motoru Khoder CMS: cms/ v repu webu, nebo repo motoru, ve kterém je web ukázkou."""
+    return next((p for p in (ROOT / "cms", ROOT.parent) if (p / "shop.py").is_file()), None)
+
+
+if engine() and str(engine()) not in sys.path:
+    sys.path.append(str(engine()))
+import shop as SH  # noqa: E402
+
 CONFIG = "cms.toml"                              # složka stránek, manifest a adresa webu ([deploy])
 SITE_FILE = "content/site.json"
 PARTIALS = ("header", "footer")
@@ -35,6 +49,7 @@ TITLE_MAX, DESCRIPTION_MAX = 70, 170
 
 SLOT_RE = re.compile(r"^<!-- PARTIAL:([a-z]+) -->\n(.*?)^<!-- /PARTIAL:\1 -->\n", re.S | re.M)
 MARK_RE = re.compile(r"<!-- /?PARTIAL:")
+SHOP_RE = re.compile(r"^(<!-- SHOP:doprava -->\n)(.*?)^(<!-- /SHOP:doprava -->\n)", re.S | re.M)
 LD_RE = re.compile(r'(<script type="application/ld\+json">)(.*?)(</script>)', re.S)
 ATOM_RE = re.compile(r'<(a|span|p)\b([^>]*?)\sdata-site="([A-Za-z.]+)"([^>]*)>(.*?)</\1>', re.S)
 HREF_RE = re.compile(r'\shref="[^"]*"')
@@ -63,7 +78,8 @@ class Data:
         self.overlay = dict(overlay or {})
         self._cache = {}
         with open(self.root / CONFIG, "rb") as f:
-            dep = tomllib.load(f).get("deploy") or {}
+            self.config = tomllib.load(f)
+        dep = self.config.get("deploy") or {}
         self.source = dep.get("source", "www")
         self.manifest_rel = dep.get("pages", "content/pages.json")
         self.url = (dep.get("site") or "").rstrip("/")
@@ -90,6 +106,26 @@ class Data:
         if not isinstance(data.get(ENTITY_KEY), dict):
             raise BuildError("%s nemá objekt %s" % (SITE_FILE, ENTITY_KEY))
         return data
+
+    def shop(self):
+        """Prodej podle cms.toml [shop] (motor shop.py), None = web neprodává."""
+        if "shop" not in self._cache:
+            try:
+                self._cache["shop"] = SH.load(self.root, self.config)
+            except ValueError as e:
+                raise BuildError(str(e)) from None
+        return self._cache["shop"]
+
+    def for_sale(self, item):
+        """Jde kus z kolekce koupit na webu?"""
+        return self.shop() is not None and self.shop().for_sale(item)
+
+    def shipping_methods(self):
+        """Nabízené způsoby dopravy (shop.py, shipping_methods)."""
+        try:
+            return self.shop().shipping_methods(self.json(self.shop().delivery.file))
+        except ValueError as e:
+            raise BuildError(str(e)) from None
 
     def template(self, name):
         rel = partial_rel(name)
@@ -196,7 +232,8 @@ def atom_value(business, key):
     """Text údaje data-site="key" z objektu business."""
     if key == "address":
         a = business.get("address") or {}
-        parts = [a.get("streetAddress"), " ".join(x for x in (a.get("postalCode"), a.get("addressLocality")) if x)]
+        parts = [a.get("streetAddress"), " ".join(x for x in ((a.get("postalCode") or "").replace(" ", "\u00a0"),
+                                                              a.get("addressLocality")) if x)]
         v = ", ".join(x for x in parts if x)
     else:
         v = _dig(business, key)
@@ -236,14 +273,66 @@ def render_atoms(s, slug, data):
             if not HREF_RE.search(attrs):
                 raise BuildError('odkaz s data-site="%s" nemá href' % key)
             attrs = HREF_RE.sub(lambda _: ' href="%s"' % html.escape(href), attrs, count=1)
-        return "<%s%s>%s</%s>" % (tag, attrs, html.escape(atom_value(business, key), quote=False), tag)
+        text = html.escape(atom_value(business, key), quote=False).replace("\u00a0", "&nbsp;")
+        return "<%s%s>%s</%s>" % (tag, attrs, text, tag)
     return ATOM_RE.sub(fill, s)
 
 
-STEPS = (("partials", render_partials), ("entity", render_entity), ("atoms", render_atoms))
+def seller(data):
+    """Údaje prodejce do potvrzení objednávky a na odstoupení od smlouvy (shop.py, eshop_block)."""
+    site = data.site()
+    b, address = site[ENTITY_KEY], site[ENTITY_KEY].get("address") or {}
+    return {"contactInformation": {"eshopName": b.get("name"), "url": data.url, "email": b.get("email"),
+                                   "phone": atom_value(b, "telephone")},
+            "billingInformation": {"billingName": b.get("legalName") or b.get("name"),
+                                   "company": {"companyId": b.get("taxID"), "vatId": b.get("vatID")},
+                                   "address": {"streetAddress": address.get("streetAddress"),
+                                               "city": address.get("addressLocality"), "zip": address.get("postalCode")},
+                                   "registration": (site.get("prodejce") or {}).get("zapis")}}
+
+
+def shop_text(s):
+    """Cena nebo text dopravy do HTML. Panel editoru pevné mezery neukládá, doplní je tady build."""
+    return typo_html(html.escape(s, quote=False)).replace("\u00a0", "&nbsp;")
+
+
+def shipping_price(shop, m):
+    """Cena způsobu dopravy pro zákazníka."""
+    price = shop.shipping_price(m)
+    return shop_text(shop.money(price)) if price else "zdarma"
+
+
+def choice(shop, m):
+    """Způsob dopravy ve formuláři objednávky."""
+    note = '<span class="choice__note" data-shop="doprava">%s</span>' % shop_text(m["description"]) if m["description"] else ""
+    return ('<label class="choice" data-prodej-shipping="%s"><input type="radio" name="shippingGuid" value="%s" '
+            'data-delivery="%s" data-carrier="%s" required><span class="choice__name" data-shop="doprava">%s</span>'
+            '<span class="choice__price" data-shop="doprava" data-prodej-price>%s</span>%s</label>\n'
+            % (m["guid"], m["guid"], m["delivery"], (m["shippingCompany"] or {}).get("code", ""), shop_text(m["name"]),
+               shipping_price(shop, m), note))
+
+
+def render_shop(s, slug, data):
+    if "SHOP:doprava" not in s:
+        return s
+    if len(SHOP_RE.findall(s)) != 1 or s.count("SHOP:doprava") != 2:
+        raise BuildError("značky SHOP:doprava nejsou v páru na vlastních řádcích bez odsazení")
+    shop = data.shop()
+    if shop is None:
+        raise BuildError("stránka má slot SHOP:doprava, ale cms.toml nemá [shop]")
+    methods = data.shipping_methods()
+    try:
+        block = shop.eshop_block(methods, seller(data))
+    except ValueError as e:
+        raise BuildError(str(e)) from None
+    return SHOP_RE.sub(lambda m: m.group(1) + "".join(choice(shop, x) for x in methods) + block + "\n" + m.group(3), s)
+
+
+STEPS = (("partials", render_partials), ("entity", render_entity), ("atoms", render_atoms), ("shop", render_shop))
 STEP_LABEL = {"partials": "hlavička a patička (content/partials/)",
               "entity": "údaje o firmě v JSON-LD (content/site.json)",
-              "atoms": "údaje z content/site.json v textu (data-site)"}
+              "atoms": "údaje z content/site.json v textu (data-site)",
+              "shop": "způsoby dopravy a údaje prodejce (content/doprava.json, content/site.json)"}
 
 
 def render(slug, s, data=None):
@@ -453,7 +542,7 @@ def verify(data=None, pages=None):
 # ── typografie (editor ji dává textu, kterého se úprava dotkla) ──
 _TAG = re.compile(r"(<(?:[^>\"']|\"[^\"]*\"|'[^']*')*>)")
 _ONE_LETTER = re.compile(r"(^|[\s(„]|&nbsp;)([vVsSzZkKaAiIoOuU]) ")
-_UNIT = re.compile(r"(?<=\d) (?=(?:%|km|m|cm|mm|kg|h|Kč)(?![^\W\d_]))")
+_UNIT = re.compile(r"(?<=\d) (?=(?:%|km|m|cm|mm|kg|h|Kč|dny|dnů|dní|hodin|let)(?![^\W\d_]))")
 
 
 def typo_text(s):

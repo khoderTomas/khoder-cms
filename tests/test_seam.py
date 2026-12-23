@@ -4,7 +4,7 @@
 
 - moduly cms/ importují jen standardní knihovnu a sebe navzájem (ne build/ ani hostitele), testy navíc
   moduly ukázkového webu (example/build/, fixtura motoru);
-- kód motoru (py, js, css, spouštěč; bez testů) nemá cesty webu (build/, content/) a nesahá mimo repo;
+- kód motoru (py, js, css, php, spouštěč; bez testů) nemá cesty webu (build/, content/) a nesahá mimo repo;
   ukázkový web example/ je web, ne motor, jeho kód tyhle dvě kontroly nehlídají;
 - v celém cms/ není „khoder“ kromě názvu balíčku Khoder CMS a adresy jeho repa (LICENSE nese jméno autora,
   .git není balíček),
@@ -24,7 +24,7 @@ CMS = Path(__file__).resolve().parents[1]
 FILES = [p for p in CMS.rglob("*") if p.is_file() and not {"__pycache__", ".git"} & set(p.relative_to(CMS).parts)
          and p.relative_to(CMS).parts[0] != ".claude"
          and p.suffix != ".pyc" and p != Path(__file__).resolve() and p.relative_to(CMS).as_posix() != "LICENSE"]
-CODE = [p for p in FILES if (p.suffix in (".py", ".js", ".css") or p.parent.name == "bin")
+CODE = [p for p in FILES if (p.suffix in (".py", ".js", ".css", ".php") or p.parent.name == "bin")
         and p.relative_to(CMS).parts[0] != "example"]
 ENGINE = [p for p in CODE if p.parent.name != "tests"]       # testy mají syntetická repa s vlastními cestami
 OWN = {p.stem for p in CMS.glob("*.py")} | {p.stem for p in (CMS / "tests").glob("*.py")}

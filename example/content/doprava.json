@@ -1,0 +1,48 @@
+{
+  "polozky": [
+    {
+      "id": "zasilkovna-vydejni-misto",
+      "stav": "nabizi-se",
+      "stav_od": "2026-12-10",
+      "pridano": "2026-12-10",
+      "nazev": "Zásilkovna na výdejní místo",
+      "zpusob": "zasilkovna",
+      "cena": "89",
+      "popis": "Balíme do 2 pracovních dnů, doručení trvá 1 až 2 dny.",
+      "do_kg": "5"
+    },
+    {
+      "id": "zasilkovna-na-adresu",
+      "stav": "nabizi-se",
+      "stav_od": "2026-12-10",
+      "pridano": "2026-12-10",
+      "nazev": "Zásilkovna až domů",
+      "zpusob": "zasilkovna-domu",
+      "cena": "129",
+      "popis": "Balíme do 2 pracovních dnů, doručení trvá 1 až 2 dny.",
+      "do_kg": "10"
+    },
+    {
+      "id": "osobni-odber",
+      "stav": "nabizi-se",
+      "stav_od": "2026-12-10",
+      "pridano": "2026-12-10",
+      "nazev": "Vyzvednutí v dílně",
+      "zpusob": "osobni",
+      "cena": "",
+      "popis": "Po–Pá 7–16 hodin, připraveno do 2 pracovních dnů.",
+      "do_kg": ""
+    },
+    {
+      "id": "dovoz-dilnou",
+      "stav": "nabizi-se",
+      "stav_od": "2026-12-10",
+      "pridano": "2026-12-10",
+      "nazev": "Přivezeme a postavíme",
+      "zpusob": "adresa",
+      "cena": "1900",
+      "popis": "Praha a okolí do 50 km, nejpozději do týdne.",
+      "do_kg": ""
+    }
+  ]
+}

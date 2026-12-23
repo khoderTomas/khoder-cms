@@ -2,14 +2,15 @@
 """Adaptér Khoder CMS pro ukázkový web (cms.toml [editor] adapter, rozhraní cms/adapter.py).
 Načítá ho motor, který už má v procesu svůj modul adapter.
 
-Rules  údaje z content/site.json v textu (data-site) jako pevné prvky, které počítá build,
-       hlavička a patička z content/partials/ (partial_parts: bloky v nich editor upravuje
+Rules  údaje z content/site.json v textu (data-site) a ceny s dopravou (data-shop) jako pevné prvky,
+       které počítá build, hlavička a patička z content/partials/ (partial_parts: bloky v nich editor upravuje
        v šabloně), panel SEO (texty JSON-LD, které admin mění, a údaje o firmě jako entita),
        Najít a nahradit vynechá blok entity a údaje data-site, menu webu pro editační pohled,
        typografie a og:title bez názvu webu.
 Site   build stránky v paměti a kontrola (build/web.py, stejné kroky jako build/build.py),
        sdílené části a stránky, které je nesou, overlay pro zkušební sestavení s neuloženou
-       šablonou, content/site.json nebo daty kolekce a stránky, kterým změna údajů o firmě změní výstup.
+       šablonou, content/site.json nebo daty kolekce a stránky, kterým změna údajů o firmě nebo způsobů
+       dopravy změní výstup.
        Generátor build/kusy.py (kolekce Hotové kusy, cms.toml [collections.kusy]): zkušební build
        v paměti, texty kusů z content/kusy.json jde na stránce kusu upravit klikem.
 """
@@ -26,6 +27,7 @@ import kusy as K  # noqa: E402
 import web as W  # noqa: E402
 
 WHY_ATOM = "Údaj z content/site.json: build ho vkládá na všechny stránky, mění ho Claude Code v datech webu."
+WHY_SHOP = "Cena nebo doprava: cenu změníte v panelu Hotové kusy, dopravu v přehledu Objednávky. Všude, kde stojí, se přepíše sama."
 TITLE_SUFFIX = r"\s+\|\s+Truhlářství Habr\s*$"
 
 LD_ALLOW = {
@@ -44,8 +46,8 @@ LD_TYPES = {"WebSite": "Web", "WebPage": "Stránka", "AboutPage": "Stránka O n�
 
 
 class Rules(CA.Rules):
-    atom_attrs = frozenset({"data-site"})
-    computed = (("data-site", WHY_ATOM, None),)
+    atom_attrs = frozenset({"data-site", "data-shop"})
+    computed = (("data-site", WHY_ATOM, None), ("data-shop", WHY_SHOP, None))
     title_suffix = TITLE_SUFFIX
     menu = {"toggle": ".nav-toggle", "nav": ".site-nav", "open": "is-open", "narrow": 760,
             "frame": {"header": ".site-header__inner", "footer": ".site-footer__inner"}}
@@ -107,6 +109,9 @@ class Site(CA.Site):
     @contextlib.contextmanager
     def overlay(self, files):
         allowed = set(self.partial_files()) | {W.SITE_FILE, K.DATA}
+        shop = W.Data(self.root).shop()
+        if shop:
+            allowed.add(shop.delivery.file)
         bad = sorted(set(files or {}) - allowed)
         if bad:
             raise ValueError("overlay: %s není šablona ani %s" % (", ".join(bad), W.SITE_FILE))
@@ -136,6 +141,14 @@ class Site(CA.Site):
 
     def data_files(self):
         return [K.DATA]
+
+    def collection_reach(self, key):
+        # způsoby dopravy stojí na stránce objednávky a u každého kusu, který jde koupit; Hotové kusy
+        # mění jen generované stránky (None)
+        shop = self.data().shop()
+        if shop is None or key != shop.delivery.key:
+            return None
+        return [shop.pages["order"]] + [s for s, v in self.registry().items() if v["kind"] == W.GENERATED]
 
     # ── údaje o firmě (content/site.json) ──
     def entity_text(self, data):

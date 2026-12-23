@@ -6,13 +6,21 @@ Kolekci popisuje cms.toml v sekci [collections.<klíč>]:
   label  = "Kousky"                      název panelu
   item   = "kousek"                      „Přidat kousek“, „Smazat kousek“
   file   = "<data>/kusy.json"            data kolekce: objekt s klíčem "polozky", zbytek souboru zůstane
-  media  = "<složka stránek>/foto/kusy"  sem editor ukládá fotky (pod složkou stránek, [deploy] source)
+  media  = "<složka stránek>/foto/kusy"  sem editor ukládá fotky (pod složkou stránek, [deploy] source),
+                                         bez media je kolekce bez fotek
   page   = "<složka stránek>/kusy/{id}.html"   stránka položky (generovaná), nepovinné
   source = "<skript generátoru>"         skript, který stránky položek píše (povinné s page)
   states = [["k-mani", "K mání"], ["prodano", "Prodané"]]
   photos = { max = 8, sizes = [1600, 800] }
   fields = [{ key = "nazev", label = "Název", type = "text", required = true }, …]
-           type: text, textarea, choice (options = [[hodnota, popisek]]); první pole je název položky
+           type: text, textarea, choice (options = [[hodnota, popisek]]), number (unit = "Kč",
+           decimals = 0 až 3), size (tři rozměry v cm); hint = nápověda pod polem; první pole je název
+           položky
+  tool   = false                         kolekce bez tlačítka v liště úprav a v seznamu stránek (otevírá ji
+                                         odkaz #kolekce-<klíč>)
+
+Číslo (type number) je v datech text s tečkou a bez mezer („2390“, „3.2“), rozměry (type size) tři taková čísla
+s křížkem („62 × 22.5 × 20“), prázdné pole je prázdný text.
 
 Položka v datech: {"id", "stav", "stav_od" (datum přesunu), "pridano", <pole>, "fotky": [{src, src_male,
 w, h, alt}]}. src jsou cesty vůči složce stránek (foto/kusy/<otisk>-1600.webp), první fotka je hlavní.
@@ -43,7 +51,8 @@ import jsonsource as J
 from fail import Fail
 
 LIST = "polozky"
-FIELD_TYPES = ("text", "textarea", "choice")
+FIELD_TYPES = ("text", "textarea", "choice", "number", "size")
+TIMES = " × "                             # mezi rozměry v datech
 MAX_FIELD = 20000                         # znaků v jednom poli
 FORMATS = {"webp": ".webp", "jpeg": ".jpg"}
 PHOTO_KEYS = ("src", "src_male", "w", "h", "alt")
@@ -67,9 +76,10 @@ class Collection:
         self.label = d.get("label") or key
         self.item = d.get("item") or "položka"
         self.file = need("file")
-        self.media = need("media")
-        if not (self.media + "/").startswith(source + "/") or self.media == source:
+        self.media = need("media") if "media" in d or d.get("photos") else None
+        if self.media and (not self.media.startswith(source + "/") or self.media == source):
             raise CollectionError("cms.toml [collections.%s]: media musí být podsložka %s/." % (key, source))
+        self.tool = d.get("tool", True) is not False
         self.page = (d.get("page") or "").strip("/") or None
         self.source = (d.get("source") or "").strip("/") or None
         if self.page:
@@ -87,7 +97,7 @@ class Collection:
         if len(sizes) != 2 or not all(isinstance(x, int) and 100 <= x <= 4000 for x in sizes) or sizes[1] > sizes[0]:
             raise CollectionError("cms.toml [collections.%s]: photos.sizes = [velká, malá] v px." % key)
         self.sizes = sizes
-        self.max_photos = int(ph.get("max", 8))
+        self.max_photos = int(ph.get("max", 8)) if self.media else 0
         fields = d.get("fields") or []
         if not fields:
             raise CollectionError("cms.toml [collections.%s]: chybí fields." % key)
@@ -102,10 +112,17 @@ class Collection:
             opts = [(o[0], o[1]) for o in f.get("options") or []] if t == "choice" else []
             if t == "choice" and not opts:
                 raise CollectionError("cms.toml [collections.%s]: pole %s typu choice potřebuje options." % (key, k))
-            self.fields.append({"key": k, "label": f.get("label") or k, "type": t,
-                                "required": bool(f.get("required")), "options": opts})
+            rec = {"key": k, "label": f.get("label") or k, "type": t,
+                   "required": bool(f.get("required")), "options": opts}
+            if f.get("hint"):
+                rec["hint"] = str(f["hint"])
+            if t == "number":
+                rec["unit"], rec["decimals"] = str(f.get("unit") or ""), f.get("decimals", 0)
+                if rec["decimals"] not in (0, 1, 2, 3):
+                    raise CollectionError("cms.toml [collections.%s]: pole %s má decimals 0 až 3." % (key, k))
+            self.fields.append(rec)
         self.title = self.fields[0]["key"]
-        self.prefix = self.media[len(source) + 1:]          # foto/kusy: cesta fotek vůči složce stránek
+        self.prefix = self.media[len(source) + 1:] if self.media else None   # foto/kusy: vůči složce stránek
         self.source_dir = source
 
     def page_rel(self, iid):
@@ -117,8 +134,8 @@ class Collection:
     def meta(self):
         """Nastavení pro panel editoru."""
         return {"key": self.key, "label": self.label, "item": self.item, "states": self.states,
-                "fields": self.fields, "photos": {"max": self.max_photos, "sizes": self.sizes},
-                "page": bool(self.page)}
+                "fields": self.fields, "page": bool(self.page),
+                "photos": {"max": self.max_photos, "sizes": self.sizes} if self.media else None}
 
 
 RESERVED = {"id", "stav", "stav_od", "pridano", "smazano", "fotky"}
@@ -274,7 +291,7 @@ def _photo_bytes(editor, coll, src):
     u nové fotky z čekárny. Jiná cesta = Fail."""
     rel = _rel(src)
     name = rel.rsplit("/", 1)[-1]
-    if not rel.startswith(coll.prefix + "/") or "\\" in rel or any(x in ("", ".", "..") for x in rel.split("/")):
+    if not coll.media or not rel.startswith(coll.prefix + "/") or "\\" in rel or any(x in ("", ".", "..") for x in rel.split("/")):
         raise Fail("Fotka %s nepatří do kolekce." % src, status=400)
     if (editor.root / coll.source_dir / rel).is_file():
         return None
@@ -301,6 +318,32 @@ def in_head(root, rels):
 
 
 # ── vstup z panelu ──
+def number(text, decimals=0, unit=""):
+    """Číslo z panelu jako text do dat: „2 390 Kč“ → 2390, „3,20“ → 3.2. None = není to číslo, má víc
+    desetinných míst nebo nejde poznat, co znamená (2.390 u pole s desetinami: tisíce, nebo zlomek?)."""
+    s = "".join(text.split())
+    if unit and s.lower().endswith(unit.lower()):
+        s = s[:-len(unit)]
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", s):
+        if decimals:
+            return None
+        s = s.replace(".", "")
+    m = re.fullmatch(r"(\d{1,9})(?:[.,](\d+))?", s)
+    if not m:
+        return None
+    frac = (m.group(2) or "").rstrip("0")
+    if len(frac) > decimals:
+        return None
+    return str(int(m.group(1))) + ("." + frac if frac else "")
+
+
+def size(text):
+    """Tři rozměry v cm z panelu jako text do dat: „62x22,5x20 cm“ i „62 22 20“ → „62 × 22 × 20“. None = nejsou to
+    tři rozměry."""
+    parts = [number(p, 1, "cm") for p in (re.split("[x×*]", text.lower()) if re.search("[x×*]", text.lower()) else text.split())]
+    return TIMES.join(parts) if len(parts) == 3 and all(p and float(p) for p in parts) else None
+
+
 def clean_item(coll, src, old=None):
     """Pole a fotky položky z panelu, ověřené proti nastavení. Vrací novou položku (bez id a stavu)."""
     out = {}
@@ -320,7 +363,20 @@ def clean_item(coll, src, old=None):
             raise Fail("Pole %s nemá volbu %r." % (f["label"], v), status=422)
         if f["required"] and not v:
             raise Fail("Vyplňte pole %s." % f["label"], code="required", status=422)
+        if f["type"] == "number" and v:
+            n = number(v, f["decimals"], f["unit"])
+            if n is None:
+                raise Fail("Pole %s musí být číslo, třeba %s." % (f["label"], "3,2" if f["decimals"] else "2390"),
+                           code="number", status=422)
+            v = n
+        if f["type"] == "size" and v:
+            v = size(v)
+            if v is None:
+                raise Fail("Pole %s potřebuje délku, šířku a výšku v centimetrech, třeba 62 × 22 × 20." % f["label"],
+                           code="size", status=422)
         out[f["key"]] = v
+    if not coll.media:
+        return out
     photos = src.get("fotky", (old or {}).get("fotky", []))
     if not isinstance(photos, list) or len(photos) > coll.max_photos:
         raise Fail("Položka může mít nejvýš %d fotek." % coll.max_photos, code="photo", status=422)
@@ -475,7 +531,7 @@ def save(editor, key, op, d):
     # kontrola webu hledá soubory a stránky na disku: odkaz na fotku nebo stránku, kterou tenhle záznam
     # teprve zapíše, není chyba
     pending = [rel[len(coll.source_dir) + 1:] for rel, b in writes.items()
-               if b is not None and rel.startswith(coll.source_dir + "/" + coll.prefix + "/")
+               if b is not None and coll.media and rel.startswith(coll.media + "/")
                and not (editor.root / rel).exists()]
     pending += [s for s, h in pages.items() if h is not None and not (editor.root / site.page_rel(s)).exists()]
     if pending:
@@ -496,8 +552,8 @@ def save(editor, key, op, d):
         entry = editor.journal.write(writes, slug=None, kind="replace", pages=sorted(s for s in pages),
                                      block=None, part=coll.file, collection=coll.key,
                                      label=label[:200], before=before, after=after)
-    for x in list(upload_dir(editor).iterdir()):
-        if coll.source_dir + "/" + coll.prefix + "/" + x.name in writes:
+    for x in list(upload_dir(editor).iterdir()) if coll.media else []:
+        if coll.media + "/" + x.name in writes:
             x.unlink()
     out = panel(editor, key)
     out.update(ok=True, entry=entry["id"], pages=sorted(pages), warnings=warnings,
@@ -511,8 +567,12 @@ def _summary(coll, items, iid):
         return "" if iid else ", ".join(i.get(coll.title, "") for i in live(items))[:300]
     if x.get("smazano"):
         return "smazáno"
-    parts = [x.get(coll.title, ""), coll.state_label(x.get("stav")), "%d fotek" % len(x.get("fotky") or [])]
-    return " · ".join(p for p in parts if p)[:300]
+    parts = [x.get(coll.title, ""), coll.state_label(x.get("stav"))]
+    parts += ["%s %s" % (x[f["key"]].replace(".", ","), f["unit"]) for f in coll.fields
+              if f["type"] == "number" and x.get(f["key"])]
+    if coll.media:
+        parts.append("%d fotek" % len(x.get("fotky") or []))
+    return " · ".join(p.strip() for p in parts if p)[:300]
 
 
 def _manifest_text(raw, old, want):
@@ -567,5 +627,5 @@ def _rebuild(editor, coll, texts, removed_page):
 
 
 def config_metas(site):
-    """Kolekce webu pro editační pohled (meta ke-collections): {klíč: {label, item}}."""
-    return {k: {"label": c.label, "item": c.item} for k, c in collections(site).items()}
+    """Kolekce webu pro editační pohled (meta ke-collections): {klíč: {label, item, tool}}."""
+    return {k: {"label": c.label, "item": c.item, "tool": c.tool} for k, c in collections(site).items()}

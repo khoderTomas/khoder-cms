@@ -1,6 +1,28 @@
 {
   "polozky": [
     {
+      "id": "orechova-policka",
+      "stav": "k-mani",
+      "stav_od": "2026-12-10",
+      "pridano": "2026-12-10",
+      "nazev": "Ořechová polička",
+      "material": "Masivní ořech, olejovaný",
+      "rozmer": "60 × 20 × 18 cm",
+      "popis": "Polička na zeď ze zbytku ořechové fošny po jídelním stole. Rohy drží na rybinách a olej si můžete kdykoli sami obnovit.\n\nKování na zavěšení je zapuštěné v zádech, šrouby a hmoždinky přibalíme.",
+      "cena": "2390",
+      "hmotnost": "3.2",
+      "balik": "66 × 26 × 24",
+      "fotky": [
+        {
+          "src": "foto/kusy/2e2c991fcf0d7e29-1600.webp",
+          "src_male": "foto/kusy/2e2c991fcf0d7e29-800.webp",
+          "w": 1448,
+          "h": 1086,
+          "alt": "Ořechová polička na stěně, na ní hrnek, dvě knihy a sklenička se suchou trávou"
+        }
+      ]
+    },
+    {
       "id": "dubova-skrin-s-posuvnymi-dvermi",
       "stav": "k-mani",
       "stav_od": "2026-12-01",
@@ -9,6 +31,8 @@
       "material": "Dubový masiv, olejovaný",
       "rozmer": "180 × 60 × 220 cm",
       "popis": "Skříň zbyla z větší zakázky, zákazník nakonec zvolil vestavbu. Posuvné dveře jedou na tichém kování a uvnitř jsou dvě police a tyč na ramínka.\n\nRádi ji upravíme na výšku vašeho stropu.",
+      "cena": "48900",
+      "hmotnost": "",
       "fotky": [
         {
           "src": "foto/kusy/000f050cb2a27968-1600.webp",

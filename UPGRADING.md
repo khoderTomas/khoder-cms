@@ -9,7 +9,7 @@ Příkazy se pouštějí z kořene repa webu s čistým pracovním stromem. Tag 
 ## První převzetí
 
 ```
-git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.4.3 --squash
+git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.5.0 --squash
 ```
 
 Web podle ukázky pak nastaví skill `nastaveni-webu` (`example/.claude/skills/`).
@@ -20,7 +20,7 @@ Web podle ukázky pak nastaví skill `nastaveni-webu` (`example/.claude/skills/`
    v tomhle souboru jejich oddíly.
 2. Stáhněte novou verzi:
    ```
-   git subtree pull --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.4.3 --squash
+   git subtree pull --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.5.0 --squash
    ```
 3. Upravte adaptér podle oddílů verzí. Pak musí projít `python build/build.py` (končí `BUILD OK`)
    a `python cms/coverage.py`.
@@ -41,6 +41,35 @@ Editor a `coverage.py` ho při startu porovnají s číslem motoru (`CONTRACT` v
 Když nesedí, skončí chybou „Adaptér … je napsaný pro rozhraní …“. Upravte adaptér podle oddílů
 verzí níž a teprve potom číslo zvyšte. Číslo bez úpravy adaptéru nepřepisujte, kontrola by pak nic
 nechránila.
+
+## 0.5.0
+
+Rozhraní 1 beze změny. Web, který neprodává, se neupravuje: stačí `git subtree pull` na `v0.5.0`. Editor se
+chová stejně a PHP web nepotřebuje. Kdo hostí editor ve vlastním serveru (`app.Web`), nemusí nic, nový
+parametr `shop` je nepovinný.
+
+V kolekcích jde nově použít pole typu `number` a `size`, nápovědu `hint`, kolekci bez `media` a `tool = false`
+(hlavička `cms/collection.py`).
+
+Prodej na stávajícím webu s kolekcí, vzor je ukázka v `cms/example/`:
+
+1. **Motor a server.** Nejdřív dostaňte na server novou verzi motoru, ještě bez prodeje, a projděte
+   `INSTALACE.md` § 6, kroky 1 až 6.
+2. **`cms.toml`:** `[deploy] php = ["prodej/*.php", "prodej/lib/*.php"]`, u kolekce pole s cenou (`number`)
+   a nepovinná hmotnost a rozměr balíku, sekce `[shop]` (klíče popisuje hlavička `cms/shop.py`) a kolekce
+   způsobů dopravy s daty v `content/doprava.json`.
+3. **Údaje prodejce** v datech webu: jméno nebo firma, IČO, adresa, e-mail, telefon a zápis v rejstříku.
+   Tiskne je potvrzení objednávky (`seller` v `example/build/web.py`).
+4. **Build.** `Shop.sync()` kopíruje PHP část do složky webu a `Shop.stale()` hlásí starou kopii
+   (`example/build/build.py`). Stránka kusu nese cenu, Koupit a `Shop.product_block()` (`buy` v
+   `example/build/kusy.py`), stránka objednávky dopravu a `Shop.eshop_block()` (`render_shop` ve `web.py`).
+5. **Adaptér.** Ceny a doprava jsou pevné prvky s atributem `data-shop` (`atom_attrs`, `computed`), `overlay`
+   přijme soubor způsobů dopravy a `collection_reach` pro ně vrátí stránku objednávky a stránky kusů.
+6. **Stránky** `objednavka`, `objednavka-prijata`, `obchodni-podminky` a `odstoupeni-od-smlouvy` s vlastními
+   styly, odkazy na podmínky a odstoupení v patičce a nákup v zásadách ochrany osobních údajů. Obchodní
+   podmínky ukázky jsou vzor, pro svůj web si je nechte zkontrolovat.
+7. **Plný deploy**, cron a zkouška (`INSTALACE.md` § 6, kroky 7 až 9). Publikovat z editoru PHP ani styly
+   nenasadí.
 
 ## 0.4.3
 

@@ -24,6 +24,8 @@ from unittest import mock
 CMS = Path(__file__).resolve().parents[1]
 EXAMPLE = CMS / "example"
 sys.path.insert(0, str(CMS))
+# kopie ukázky nemá motor vedle sebe (cms/), její build ho najde takhle
+os.environ["PYTHONPATH"] = str(CMS)
 import adapter as AD    # noqa: E402
 import apply as A       # noqa: E402
 import blocks as B      # noqa: E402
@@ -586,7 +588,9 @@ class InstallGuideTest(unittest.TestCase):
                               "install/github-deploy.yml", "bin/cms-deploy"}, set(files))
         self.assertEqual([c for c in cmds if not (CMS / c).is_file()], [])
         self.assertEqual([f for f in files if not (CMS / f).is_file()], [])
-        self.assertEqual(sorted(n for n in names if "  %s " % n not in self.code), [])     # popsané v hlavičce
+        php = (CMS / "shop" / "lib" / "Shop.php").read_text(encoding="utf-8")
+        # popsané v hlavičce editor.py, nebo je čte PHP část prodeje
+        self.assertEqual(sorted(n for n in names if "  %s " % n not in self.code and "getenv('%s')" % n not in php), [])
         self.assertEqual({k for k in re.findall(r"^(CMS_\w+)=", self.install["editor.env"], re.M)} - names, set())
 
     def test_service_proxy_and_port_agree(self):
@@ -626,10 +630,34 @@ class InstallGuideTest(unittest.TestCase):
         self.assertIn("die \"režim cms umí jen deploy, dry-run a status\"",
                       (CMS / "bin" / "cms-deploy").read_text(encoding="utf-8"))
         self.assertIn("Verzi se nepodařilo uložit, nic se nepublikovalo", (CMS / "publish.py").read_text(encoding="utf-8"))
+        self.assertIn("`try_files $uri $uri.html $uri/index.html =404;`", self.guide)      # bez index.html je úvod 404
         flow = self.install["github-deploy.yml"]
         for name in ("secrets.DEPLOY_KEY", "secrets.DEPLOY_KNOWN_HOSTS", "vars.DEPLOY_SSH"):
             self.assertIn(name, flow)
             self.assertIn("`%s`" % name.split(".")[1], self.guide)
+
+    def test_shop_section_matches_code(self):
+        guide = self.guide[self.guide.index("## 6. Prodej"):self.guide.index("## Web na jiném serveru")]
+        shop = {p.name: p.read_text(encoding="utf-8") for p in (CMS / "shop").rglob("*.php")}
+        caddy, pool = self.install["Caddyfile"], self.install["php-prodej.conf"]
+        # PHP běží jen ve vstupních souborech, ostatní soubory složky ven nejdou
+        entry = sorted(p.stem for p in (CMS / "shop").glob("*.php"))
+        self.assertEqual(sorted(re.findall(r"/prodej/(\w+)\.php", re.search(r"#@prodej path (.*)", caddy)[1])), entry)
+        self.assertEqual(sorted(re.search(r"\^/prodej/\(([\w|]+)\)\\\.php\$", guide)[1].split("|")), entry)
+        self.assertIn("#@prodej_ne path /prodej/lib/* /prodej/web.php", caddy)
+        self.assertIn("location ~ ^/prodej/(lib/|web\\.php) { return 404; }", guide)
+        sock = re.search(r"^listen = (\S+)$", pool, re.M)[1]
+        self.assertIn("php_fastcgi @prodej unix/%s\n" % sock, caddy)
+        self.assertIn("fastcgi_pass unix:%s;" % sock, guide)
+        self.assertIn("/etc/php/$V/fpm/pool.d/prodej.conf", guide)
+        # události, které má prodejce ve Stripe zapnout, jsou ty, které brána čte
+        read = set(re.findall(r"'((?:checkout\.session|charge)\.[\w.]+)'", shop["Stripe.php"]))
+        self.assertEqual(set(re.findall(r"`((?:checkout\.session|charge)\.[\w.]+)`", guide)), read)
+        # každý klíč vzorového nastavení PHP opravdu čte
+        code = "".join(shop.values())
+        keys = re.findall(r"^\s*(?://\s*)?'(\w+)' =>", self.install["prodej.php"], re.M)
+        self.assertLessEqual({"database", "token", "secretKey", "webhookSecret", "homeDeliveryId", "keepYears"}, set(keys))
+        self.assertEqual([k for k in keys if "'%s'" % k not in code], [])
 
 
 if __name__ == "__main__":
@@ -638,8 +666,8 @@ if __name__ == "__main__":
 
 class TextsTest(unittest.TestCase):
     """Texty editoru čte majitel webu: vykání, kroky publikace bez slov z gitu, detail pro správce zvlášť."""
-    FILES = ("app.py", "apply.py", "collection.py", "editor.py", "journal.py", "publish.py", "replace.py", "seo.py",
-             "static/editor.js")
+    FILES = ("app.py", "apply.py", "collection.py", "editor.py", "journal.py", "publish.py", "replace.py", "seo.py", "shop.py",
+             "static/editor.js", "static/orders.js", "shop/sprava.php", "shop/lib/Admin.php", "shop/lib/Jobs.php")
     INFORMAL = re.compile(
         r"(?<![\w-])(?i:zkus|počkej|načti|ulož|zruš|klikni|klepni|přepiš|uprav|oprav|vyber|vyplň|potvrď|spusť|zkontroluj|"
         r"otevři|vrať|zahoď|odemkni|obnov|přihlas|publikuj|označ|nahraj|dokonči|udělej|napiš|tebe|tobě|tvůj|tvoje|jsi|"

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Odstoupení od smlouvy | Truhlářství Habr</title>
+<meta name="description" content="Vrácení kusu koupeného na webu do 14 dnů bez udání důvodu. Stačí vyplnit krátký formulář.">
+<link rel="canonical" href="https://www.example.com/odstoupeni-od-smlouvy">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.example.com/odstoupeni-od-smlouvy">
+<meta property="og:title" content="Odstoupení od smlouvy">
+<meta property="og:description" content="Vrácení kusu koupeného na webu do 14 dnů bez udání důvodu. Stačí vyplnit krátký formulář.">
+<meta property="og:locale" content="cs_CZ">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<!-- PARTIAL:header -->
+<header class="site-header">
+  <div class="site-header__inner">
+    <a class="brand" href="/">Truhlářství Habr</a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+    <nav class="site-nav" id="site-nav" aria-label="Hlavní menu">
+      <a href="/sluzby">Co vyrábíme</a>
+      <a href="/hotove-kusy">Hotové kusy</a>
+      <a href="/o-dilne">O dílně</a>
+      <a href="/kontakt">Kontakt</a>
+      <a class="button" href="/kontakt#poptavka">Poptat zakázku</a>
+    </nav>
+  </div>
+</header>
+<!-- /PARTIAL:header -->
+<main>
+  <section class="page-head page-head--short">
+    <div class="wrap">
+      <h1>Odstoupení od smlouvy</h1>
+      <p class="lead">Kus, který jste koupili přes web, můžete do 14&nbsp;dnů od převzetí vrátit. Důvod uvádět nemusíte.</p>
+    </div>
+  </section>
+
+  <section class="section section--after">
+    <div class="wrap split split--top">
+      <div>
+        <div role="alert">
+          <p class="note" id="nepodarilo" data-prodej-error="error" hidden>Odstoupení se nepodařilo odeslat. Zkuste to prosím znovu, nebo nám napište na <a data-site="email" href="mailto:dilna@example.com">dilna@example.com</a>, platí to stejně.</p>
+        </div>
+        <div class="receipt" id="prijato" data-prodej-state="received" hidden>
+          <h2>Odstoupení jsme přijali</h2>
+          <p>Potvrzení s&nbsp;celým zněním a&nbsp;časem odeslání vám posíláme e-mailem.</p>
+          <dl class="sums">
+            <div><dt>Odesláno</dt><dd data-prodej-text="creation-time"></dd></div>
+            <div><dt>Smlouva</dt><dd data-prodej-text="contract"></dd></div>
+            <div><dt>Jméno</dt><dd data-prodej-text="full-name"></dd></div>
+            <div><dt>E-mail</dt><dd data-prodej-text="email"></dd></div>
+          </dl>
+        </div>
+        <form class="withdrawal" data-prodej="withdrawal" action="/prodej/api.php?a=withdrawals" method="post">
+          <div class="fields">
+            <div class="field field--wide">
+              <label for="v-jmeno">Jméno a&nbsp;příjmení</label>
+              <input id="v-jmeno" name="fullName" autocomplete="name" maxlength="120" required>
+              <p class="field__error" id="v-jmeno-chyba" data-prodej-field="fullName" hidden>Doplňte jméno a&nbsp;příjmení.</p>
+            </div>
+            <div class="field field--wide">
+              <label for="v-smlouva">Číslo objednávky</label>
+              <input id="v-smlouva" name="contract" aria-describedby="v-smlouva-napoveda" maxlength="300" required>
+              <p class="field__hint" id="v-smlouva-napoveda">Najdete ho v&nbsp;potvrzení objednávky. Když ho nemáte po ruce, napište, co a&nbsp;kdy jste koupili.</p>
+              <p class="field__error" id="v-smlouva-chyba" data-prodej-field="contract" hidden>Doplňte číslo objednávky, nebo co a&nbsp;kdy jste koupili.</p>
+            </div>
+            <div class="field field--wide">
+              <label for="v-email">E-mail</label>
+              <input id="v-email" name="email" aria-describedby="v-email-napoveda" type="email" autocomplete="email" maxlength="254" required>
+              <p class="field__hint" id="v-email-napoveda">Pošleme vám na něj potvrzení, že odstoupení dorazilo.</p>
+              <p class="field__error" id="v-email-chyba" data-prodej-field="email" hidden>Zkontrolujte e-mail, má mít tvar jmeno@domena.cz.</p>
+            </div>
+          </div>
+          <div class="trap" aria-hidden="true"><label for="v-web">Tohle pole nevyplňujte</label><input id="v-web" name="website" tabindex="-1" autocomplete="off"></div>
+          <p>Oznamuji, že odstupuji od kupní smlouvy uvedené výš.</p>
+          <button class="button button--wide" type="submit">Potvrdit odstoupení od smlouvy</button>
+        </form>
+      </div>
+      <div>
+        <h2>Co bude dál</h2>
+        <ul class="ticks">
+          <li>Hned vám přijde e-mail, který odstoupení potvrdí.</li>
+          <li>Kus nám do 14&nbsp;dnů pošlete nebo přivezte na adresu <span data-site="address">Ukázková 12, 100&nbsp;00 Praha</span>. Poštovné za vrácení platíte vy.</li>
+          <li>Do 14&nbsp;dnů od odstoupení vám stejnou cestou vrátíme cenu kusu i&nbsp;dopravu ve výši nejlevnějšího způsobu, který jsme nabízeli. Počkat můžeme, jen dokud kus nedostaneme nebo nám nedoložíte, že jste ho odeslali.</li>
+        </ul>
+        <p>Odstoupit můžete i&nbsp;e-mailem na <a data-site="email" href="mailto:dilna@example.com">dilna@example.com</a> nebo dopisem. Podrobnosti jsou v&nbsp;<a href="/obchodni-podminky">obchodních podmínkách</a>.</p>
+      </div>
+    </div>
+  </section>
+</main>
+<!-- PARTIAL:footer -->
+<footer class="site-footer">
+  <div class="site-footer__inner">
+    <div class="site-footer__about">
+      <p>Kuchyně, skříně a&nbsp;nábytek na míru z&nbsp;vlastní dílny.</p>
+    </div>
+    <nav class="site-footer__nav" aria-label="Odkazy v patičce">
+      <a href="/sluzby">Co vyrábíme</a>
+      <a href="/o-dilne">O dílně</a>
+      <a href="/kontakt">Kontakt</a>
+      <a href="/ochrana-osobnich-udaju">Ochrana osobních údajů</a>
+      <a href="/obchodni-podminky">Obchodní podmínky</a>
+      <a class="button button--quiet" href="/odstoupeni-od-smlouvy">Odstoupit od smlouvy</a>
+    </nav>
+    <p class="site-footer__name">Truhlářství Habr</p>
+    <p class="site-footer__note">Ukázkový web Khoder CMS. Firma, údaje i&nbsp;fotky jsou smyšlené, fotky vytvořila AI.</p>
+  </div>
+</footer>
+<!-- /PARTIAL:footer -->
+<script src="/assets/menu.js" defer></script>
+<script src="/prodej/prodej.js" defer></script>
+</body>
+</html>

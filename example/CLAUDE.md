@@ -6,9 +6,10 @@ postavený z ukázky.
 ## O webu
 
 Ukázkový web smyšleného truhlářství: úvod, Co vyrábíme (s FAQ), O dílně, Kontakt, Ochrana osobních
-údajů, 404 a Hotové kusy (výpis a stránka každého kusu z kolekce v `content/kusy.json`). Ruční HTML
-česky, údaje firmy v `content/site.json`. Tady popište svůj web: komu je určený, jakým tónem píše a co
-se na něm mění nejčastěji.
+údajů, 404 a Hotové kusy (výpis a stránka každého kusu z kolekce v `content/kusy.json`). Kus s cenou jde
+koupit a zaplatit kartou: Objednávka, Objednávka přijata, Obchodní podmínky a Odstoupení od smlouvy.
+Ruční HTML česky, údaje firmy v `content/site.json`. Tady popište svůj web: komu je určený, jakým tónem
+píše a co se na něm mění nejčastěji. Web, který neprodává, prodej odebere podle skillu `nastaveni-webu`.
 
 ## Jak web funguje
 
@@ -24,6 +25,8 @@ content/pages.json     manifest stránek: každé HTML ve www/ v něm musí být
 content/site.json      údaje firmy (business) a jejich přepisy po stránkách (pages)
 content/partials/      hlavička a patička, společné pro všechny stránky
 content/kusy.json      kolekce Hotové kusy: kusy s poli, fotkami a stavem (spravuje je panel editoru)
+content/doprava.json   způsoby dopravy: název, cena, nejvyšší hmotnost (mění je správce v Objednávkách)
+www/prodej/            PHP část prodeje a prodej.js, kopie z motoru (needitovat, píše ji build)
 build/web.py           kroky buildu a kontroly (jediné místo, editor je pouští při každém uložení)
 build/build.py         build a kontrola celého webu
 build/sitemap.py       www/sitemap.xml ze stránek bez noindex
@@ -82,6 +85,22 @@ python cms/deploy.py deploy --dry-run    co by se nasadilo (z commitu na origin/
 - Pevná mezera po jednopísmenné předložce nebo spojce a mezi číslem a jednotkou (`v&nbsp;Praze`,
   `80&nbsp;km`) jako ve stávajících stránkách. Editor ji při úpravě doplní sám, build ne.
 
+## Prodej
+
+- **Cenu a dopravu píše build.** Prvek s `data-shop` se neupravuje ručně: cena kusu je v `content/kusy.json`
+  (panel Hotové kusy), doprava v `content/doprava.json` (přehled Objednávky). Ze stejné stránky čte cenu
+  i server, takže zákazník platí to, co vidí.
+- **Všechny hlášky objednávky stojí v HTML.** Skript `prodej.js` je jen ukazuje a skrývá podle atributů
+  `data-prodej…` a jmen polí (`name`). Text změňte klidně, atributy a jména nechte. Co znamenají, popisuje
+  hlavička `www/prodej/prodej.js`.
+- **Texty tlačítek předepisuje zákon:** „Objednat a zaplatit“ s částkou (§ 1826a občanského zákoníku),
+  „Odstoupit od smlouvy“ a „Potvrdit odstoupení od smlouvy“ (§ 1830a). Neměňte je.
+- **Klíče a hesla do repa nepatří.** Klíče Stripe a Zásilkovny a heslo k poště jsou jen v nastavení na
+  serveru (`cms/INSTALACE.md` § 6).
+- **Zkouška u sebe:** `python cms/tests/shop_world.py --root .` spustí kopii webu s falešným Stripem,
+  Zásilkovnou a poštou a k ní editor. Nákup jde projít až po přehled objednávek, ven nic neodejde.
+  Potřebuje PHP 8.3+.
+
 ## Kam sahat opatrně
 
 - `build/cms_adapter.py` zná třídy menu (`.nav-toggle`, `.site-nav`, `is-open`, šířka 760 px) a rámy
@@ -93,13 +112,14 @@ python cms/deploy.py deploy --dry-run    co by se nasadilo (z commitu na origin/
   editoru, fotky ukládá do `www/foto/kusy/`. Stránky kusů a výpis jsou generované (`build/kusy.py`),
   ručně je neupravujte. Kus se `"smazano"` v `content/kusy.json` nemažte: jeho stránka už je na webu
   a generátor z ní dělá stránku „už není v nabídce“ s noindex.
-- Stránka s `"kind": "owner"` v `content/pages.json` (tady ochrana osobních údajů) je v editoru zamčená,
-  dokud ji admin neodemkne. V kódu se upravuje normálně.
+- Stránka s `"kind": "owner"` v `content/pages.json` (tady ochrana osobních údajů a obchodní podmínky) je
+  v editoru zamčená, dokud ji admin neodemkne. V kódu se upravuje normálně. Obchodní podmínky ukázky jsou
+  vzor, pro svůj web si je nechte zkontrolovat.
 
 ## Podrobné postupy
 
 - Skill `stranky-webu`: nová stránka, sekce, FAQ, obrázek, údaj z dat, JSON-LD, čtení reportu pokrytí.
-- Skill `nastaveni-webu`: vlastní web z ukázky, `cms.toml`, údaje firmy, adaptér a deploy.
+- Skill `nastaveni-webu`: vlastní web z ukázky, `cms.toml`, údaje firmy, adaptér, deploy a prodej.
 
 V repu motoru Khoder CMS je tenhle web ukázkou ve složce `example/` a motor leží o složku výš: místo
 `cms/…` tam platí `../…` a pokrytí se pouští jako `python ../coverage.py --root .`.

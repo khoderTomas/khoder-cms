@@ -1,2 +1,4 @@
 # pracovní kopie na LF jako v repu webu: bin/cms-deploy a testy s fixtures chtějí LF i na Windows
 * text=auto eol=lf
+# kopie shop/, kterou do ukázkového webu píše build: v rozdílu na GitHubu se sbalí
+example/www/prodej/** linguist-generated=true

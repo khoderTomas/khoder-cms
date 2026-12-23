@@ -1,6 +1,6 @@
 # Khoder CMS
 
-Obecný balíček pro statický web v gitu: editor textů, deploy a sloučení s `main`. Nic v něm
+Obecný balíček pro statický web v gitu: editor textů, deploy, sloučení s `main` a nepovinný prodej. Nic v něm
 není o konkrétním webu: nastavení webu je v `cms.toml` v kořeni repa a vše ostatní dodá adaptér
 webu (§ Adaptér webu). Do repa webu patří jako složka `cms/`, příkazy v tomhle README se pouštějí
 z kořene repa webu. Šev hlídá `tests/test_seam.py`: moduly importují jen standardní knihovnu a sebe
@@ -8,11 +8,11 @@ navzájem, kód nemá cesty webu a v balíčku není jméno konkrétního webu.
 
 ## Stav
 
-Verze 0.4.3 (`CHANGELOG.md`), rozhraní adaptéru 1. Do repa webu se motor převezme a aktualizuje jako
+Verze 0.5.0 (`CHANGELOG.md`), rozhraní adaptéru 1. Do repa webu se motor převezme a aktualizuje jako
 `git subtree` z tagu, postup a co při nové verzi upravit v adaptéru je v `UPGRADING.md`:
 
 ```
-git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.4.3 --squash
+git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.5.0 --squash
 ```
 
 Ukázkový web je v `example/`: šablona
@@ -25,6 +25,7 @@ jako služba na vlastním serveru s přihlášením (§ Editor jako server, náv
 Testy v tomhle repu: `python -m unittest discover -s tests -t tests` (Python 3.12+, jen standardní
 knihovna; samotný `deploy.py` stačí s 3.11). Část testů běží jen na Linuxu (práva souborů, rsync, procesy jiného uživatele).
 `tests/test_example.py` pouští nad kopií ukázkového webu build, kontroly, deploy, pokrytí a úpravy v editoru.
+Zkoušky prodeje (`tests/test_shop.py`) potřebují PHP 8.3+ (§ Prodej), bez něj se přeskočí.
 
 Licence MIT, viz `LICENSE`.
 
@@ -125,6 +126,10 @@ journalu. Smazaná publikovaná položka zůstane se `smazano` jako stránka s `
 nic nemaže. Stránka položky smí ležet v podsložce (`kusy/<id>.html`). Klíče popisuje hlavička
 `collection.py`, vzor je `example/cms.toml` a generátor `example/build/kusy.py`.
 
+Pole typu `number` hlídá číslo a jednotku, `size` tři rozměry v centimetrech, `hint` je nápověda pod
+polem. Kolekce bez `media` nemá fotky. S `tool = false` nemá tlačítko v liště úprav a otevírá ji odkaz,
+v ukázce takhle správce mění způsoby dopravy z přehledu objednávek.
+
 ```toml
 [collections.kusy]
 label = "Hotové kusy"
@@ -138,6 +143,119 @@ photos = { max = 6, sizes = [1600, 800] }
 fields = [{ key = "nazev", label = "Název", type = "text", required = true },
           { key = "popis", label = "Popis", type = "textarea" }]
 ```
+
+## Prodej
+
+Kus z kolekce jde koupit přímo na webu: zákazník vybere dopravu, zaplatí kartou a prodejce vidí
+objednávku v editoru. Modul zapíná sekce `[shop]` v `cms.toml`. Web bez ní zůstává čistě statický a PHP
+nepotřebuje.
+
+```
+editor ── cena, doprava ──> stránky HTML ── deploy ──> web <── zákazník (prodej.js)
+   │                                                    │
+   │                                                    v
+   └── přehled Objednávky ── token ────────────> PHP část prodej/ ──> evidence (SQLite mimo web)
+                                                        ├──> platební brána (Stripe)
+                                                        ├──> dopravce (Zásilkovna)
+                                                        └──> e-maily zákazníkovi a prodejci
+```
+
+Motor i editor jsou dál v Pythonu. PHP (8.3+, bez knihoven) dělá jen to, co musí běžet na veřejném
+webu: přijme objednávku a oznámení o platbě.
+
+| Soubor | Co dělá |
+|---|---|
+| `shop.py` | čte `[shop]`, vyrábí bloky dat do stránek, kopíruje PHP část do složky webu a volá její správu |
+| `shop/api.php` | objednávka, stav po platbě a odstoupení, volá ji `shop/prodej.js` ze stránek webu |
+| `shop/oznameni.php` | oznámení platební brány, jen s platným podpisem |
+| `shop/sprava.php` | objednávky pro editor, jen s tokenem |
+| `shop/uklid.php` | opakuje, co se napoprvé nepovedlo, uvolní propadlé rezervace a maže staré údaje (cron) |
+| `static/orders.js` | přehled Objednávky v editoru, `/_objednavky` |
+
+```toml
+[deploy]
+php = ["prodej/*.php", "prodej/lib/*.php"]        # jediné PHP, které smí na web
+
+[shop]
+collection = "kusy"                # ze které kolekce se prodává
+state = "k-mani"                   # stav, ve kterém jde kus koupit
+price = "cena"                     # pole typu number, kus bez ceny zůstane na poptávku
+weight = "hmotnost"                # nepovinné: bez hmotnosti kus dopravce nevezme
+size = "balik"                     # nepovinné: mapa nabídne jen místa, kam se balík vejde
+delivery = "doprava"               # kolekce způsobů dopravy
+```
+
+Všechny klíče a tvar bloků popisuje hlavička `shop.py`, značky `data-prodej` ve stránkách hlavička
+`shop/prodej.js`. Texty a vzhled má web, vzor je `example/`. Instalaci na server, klíče Stripe
+a Zásilkovny a zkoušku popisuje `INSTALACE.md` § 6. Hesla jsou jen v nastavení na serveru.
+
+**Cena jde na server stránkou kusu.** Build ji zapíše do bloku JSON v HTML a PHP ji čte z nasazeného
+souboru, z prohlížeče ji nikdy nebere. Zákazník tak platí přesně to, co na stránce vidí, a novou cenu
+pošle ven běžné Publikovat. Stejně se na server dostanou způsoby dopravy a údaje prodejce.
+
+### Od objednávky k předání
+
+1. Odesláním objednávky se kus na 40 minut zamluví a zákazník odejde na stránku brány. Když nezaplatí,
+   kus se vrátí do prodeje.
+2. Brána pošle podepsané oznámení, objednávka je zaplacená a kus prodaný. Zákazníkovi odejde potvrzení
+   s obchodními podmínkami v příloze, prodejci e-mail a u Zásilkovny se založí zásilka.
+3. Prodejce v Objednávkách vytiskne štítek a označí odeslání, zákazník dostane e-mail se sledováním. Pro
+   vyzvednutí a vlastní dopravu má přehled vlastní kroky.
+4. Odstoupení od smlouvy pošle zákazník formulářem (§ 1830a občanského zákoníku, účinný od 1. 1. 2027).
+   Dostane potvrzení s datem a časem, prodejce e-mail a v přehledu lhůtu. Peníze vrací prodejce
+   v administraci brány, objednávka se podle jejího oznámení stornuje sama.
+
+Zásilka a e-maily se zapíšou jednou transakcí se zaplacením a dělají se až po odpovědi. Opakované
+oznámení brány proto nic nezdvojí a výpadek pošty nebo dopravce objednávku nezastaví. Co nejde ani na
+pošesté, ukáže přehled. Ve zkušebním režimu Stripe se zásilky u dopravce nezakládají.
+
+| `status.id` | Stav | Kdy |
+|---|---|---|
+| -1 | Čeká na platbu | odeslaná, zatím nezaplacená |
+| -2 | Vyřizuje se | zaplacená |
+| 1 | Připravena k vyzvednutí | jen u vyzvednutí |
+| 2 | Odeslána | jen s dopravcem |
+| -3 | Vyřízena | zboží je u zákazníka |
+| -4 | Stornována | nezaplacená, nebo vrácené peníze (`paid` pak zůstává `true`) |
+
+### Schéma ze Shoptet API
+
+Produkt, objednávka, doprava, platba, poznámky, historie, zásilky i chyby mají názvy a tvar ze
+[Shoptet API](https://api.docs.shoptet.com). Je to ozkoušené schéma a data z něj jde jednou převést
+jinam. Objednávka v přehledu odpovídá `GET /api/orders/{code}` a nemá jediné pole navíc. Co Shoptet nezná
+(odstoupení, lhůty, další krok), leží vedle ní. Vynechaná pole:
+
+| Pole v Shoptetu | Proč tu nejsou |
+|---|---|
+| `customerGuid`, `clientIPAddress`, `birthDate`, `referer` | zákaznické účty modul nemá a osobní údaje navíc neukládá |
+| `source`, `salesChannelGuid`, `marketplaceExternalOrderId`, `cashDeskOrder`, `externalCode`, `internalOrderNumber` | objednávka vzniká jen na webu a má jedno číslo |
+| `stockId`, `completion`, u položky `amountCompleted`, `stockLocation`, `status` | kus existuje jednou, sklad se nevede |
+| `language`, `exchangeRate`, `invoicingExchangeRate` | web má jeden jazyk a jednu měnu |
+| `preAuthorization`, `partialPaymentAmount`, `partialPaymentType` | platí se hned a celá částka |
+| u položky `priceRatio`, `displayPrices`, `itemPriceVatBreakdown` | slevy modul nemá, cena je jedna |
+| u položky `variantName`, `surchargeParameters`, `brand`, `ean`, `purchasePrice`, `supplierName`, `productFlags`, `recyclingFee` a další údaje z karty zboží | kus nemá varianty ani příplatky a ostatní nese jeho stránka |
+| u položky `nonReturnable` | kus z nabídky vrátit jde vždy, zboží na míru se tlačítkem Koupit neprodává |
+| u adresy `additional`, `district`, `regionName`, `regionShortcut`, `taxId`, `vatIdValidationStatus` | česká adresa je nepotřebuje, DIČ se neověřuje |
+| u výdejního místa `latitude`, `longitude`, `link`, `note`, `shippingServiceCode` | k zásilce stačí číslo místa |
+| `notes.additionalFields` | formulář má jednu poznámku |
+
+### Meze
+
+Jedna objednávka je jeden kus. Košík, počty kusů, varianty, slevy, dopravu zdarma od částky, faktury
+a sledování pohybu zásilky modul nemá. Vyzkoušený je s Českem a korunou: telefon bez předvolby bere jako
++420 a PSČ má 5 číslic. Evidence patří na místní disk, SQLite na síťovém disku zámky nehlídá.
+
+**Další brána** je třída s rozhraním `shop/lib/Gateway.php` a řádek v `Shop::gateway()`. **Další dopravce**
+je třída s rozhraním `shop/lib/Carrier.php`, řádek v `Shop::carrier()`, kód v `CARRIERS` v `shop.py` a výběr
+výdejního místa v `shop/prodej.js`. Rozhraní počítají i s dobírkou (`billingMethod.id` 1), hotová zatím není.
+
+**Měření.** Zaplacenou objednávku stránka jednou ohlásí událostí `prodej:paid` na `document`, objednávka je
+v `detail.order` a `detail.test` říká, že šlo o zkušební platbu.
+
+**Zkouška u sebe.** `python cms/tests/shop_world.py --root .` spustí kopii webu s falešným Stripem,
+Zásilkovnou a poštou a k ní editor. Nákup jde projít v prohlížeči až po přehled objednávek a nic neodejde
+ven. Potřebuje PHP 8.3+ s rozšířeními pdo_sqlite, curl, mbstring, dom a simplexml, cestu k němu jde zadat
+v `CMS_TEST_PHP`. Bez `--root` běží ukázkový web.
 
 ## Editor jako server
 

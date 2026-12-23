@@ -31,23 +31,34 @@
 </header>
 <!-- /PARTIAL:header -->
 <main>
-  <section class="page-head">
-    <div class="wrap">
-      <p><a href="/hotove-kusy#k-mani">Kusy k mání</a></p>
-      <h1>Dubová skříň s posuvnými dveřmi</h1>
-      <ul>
-        <li>Dubový masiv, olejovaný</li>
-        <li>180 × 60 × 220 cm</li>
-      </ul>
-      <p>Skříň zbyla z větší zakázky, zákazník nakonec zvolil vestavbu. Posuvné dveře jedou na tichém kování a uvnitř jsou dvě police a tyč na ramínka.</p>
-      <p>Rádi ji upravíme na výšku vašeho stropu.</p>
-      <p><a class="button" href="/kontakt#poptavka">Poptat kus</a></p>
-    </div>
-  </section>
-  <section class="section">
-    <div class="wrap">
-      <div class="materials">
-        <figure class="photo"><img src="/foto/kusy/000f050cb2a27968-1600.webp" srcset="/foto/kusy/000f050cb2a27968-800.webp 800w, /foto/kusy/000f050cb2a27968-1600.webp 1600w" sizes="(max-width: 760px) 100vw, 33vw" alt="Dubová skříň s posuvnými dveřmi" width="1200" height="900" loading="lazy"></figure>
+  <section class="piece">
+    <div class="wrap piece__grid">
+      <div class="piece__photos">
+        <figure class="photo"><img src="/foto/kusy/000f050cb2a27968-1600.webp" srcset="/foto/kusy/000f050cb2a27968-800.webp 800w, /foto/kusy/000f050cb2a27968-1600.webp 1600w" sizes="(max-width: 960px) 100vw, 58vw" alt="Dubová skříň s posuvnými dveřmi" width="1200" height="900"></figure>
+      </div>
+      <div class="piece__head">
+        <p><a href="/hotove-kusy#k-mani">Kusy k mání</a></p>
+        <h1>Dubová skříň s posuvnými dveřmi</h1>
+        <ul class="facts">
+          <li>Dubový masiv, olejovaný</li>
+          <li>180 × 60 × 220 cm</li>
+        </ul>
+        <div class="buy" data-prodej="buy" data-code="dubova-skrin-s-posuvnymi-dvermi">
+          <p class="buy__price" data-shop="cena">48&nbsp;900&nbsp;Kč</p>
+          <p class="buy__action" data-prodej-state="free"><a class="button" href="/objednavka?code=dubova-skrin-s-posuvnymi-dvermi">Koupit</a></p>
+          <p class="note" data-prodej-state="claimed" hidden>Právě ho někdo kupuje. Když nezaplatí do <span data-prodej-text="until"></span>, bude zase volný.</p>
+          <p class="note" data-prodej-state="sold" hidden>Tenhle kus se právě prodal. <a href="/kontakt#poptavka">Podobný vyrobíme na míru.</a></p>
+          <ul class="buy__delivery" data-prodej-state="free claimed">
+            <li><span data-shop="doprava">Vyzvednutí v&nbsp;dílně</span><strong data-shop="doprava">zdarma</strong><span class="buy__note" data-shop="doprava">Po–Pá 7–16&nbsp;hodin, připraveno do 2 pracovních dnů.</span></li>
+            <li><span data-shop="doprava">Přivezeme a&nbsp;postavíme</span><strong data-shop="doprava">1&nbsp;900&nbsp;Kč</strong><span class="buy__note" data-shop="doprava">Praha a&nbsp;okolí do 50&nbsp;km, nejpozději do týdne.</span></li>
+          </ul>
+        </div>
+<script type="application/json" data-prodej="product">{"type":"product","name":"Dubová skříň s posuvnými dveřmi","url":"/kusy/dubova-skrin-s-posuvnymi-dvermi","images":[{"name":"/foto/kusy/000f050cb2a27968-800.webp","description":"Dubová skříň s posuvnými dveřmi"}],"variants":[{"code":"dubova-skrin-s-posuvnymi-dvermi","stock":"1.000","unit":"ks","weight":null,"width":null,"height":null,"depth":null,"price":"48900.00","includingVat":true,"vatRate":"0.00","currencyCode":"CZK"}]}</script>
+      </div>
+      <div class="piece__text">
+        <p>Skříň zbyla z větší zakázky, zákazník nakonec zvolil vestavbu. Posuvné dveře jedou na tichém kování a uvnitř jsou dvě police a tyč na ramínka.</p>
+        <p>Rádi ji upravíme na výšku vašeho stropu.</p>
+        <p class="piece__maker">Výrobce: <span data-site="legalName">Karel Habr</span>, <span data-site="name">Truhlářství Habr</span>, <span data-site="address">Ukázková 12, 100&nbsp;00 Praha</span>, <a data-site="email" href="mailto:dilna@example.com">dilna@example.com</a></p>
       </div>
     </div>
   </section>
@@ -63,6 +74,8 @@
       <a href="/o-dilne">O dílně</a>
       <a href="/kontakt">Kontakt</a>
       <a href="/ochrana-osobnich-udaju">Ochrana osobních údajů</a>
+      <a href="/obchodni-podminky">Obchodní podmínky</a>
+      <a class="button button--quiet" href="/odstoupeni-od-smlouvy">Odstoupit od smlouvy</a>
     </nav>
     <p class="site-footer__name">Truhlářství Habr</p>
     <p class="site-footer__note">Ukázkový web Khoder CMS. Firma, údaje i&nbsp;fotky jsou smyšlené, fotky vytvořila AI.</p>
@@ -70,5 +83,6 @@
 </footer>
 <!-- /PARTIAL:footer -->
 <script src="/assets/menu.js" defer></script>
+<script src="/prodej/prodej.js" defer></script>
 </body>
 </html>

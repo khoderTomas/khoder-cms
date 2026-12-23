@@ -4,6 +4,28 @@ Verze se řídí [sémantickým verzováním](https://semver.org/lang/cs/). Do v
 verze (0.x.0) změnit rozhraní adaptéru nebo `cms.toml`. Co pak v adaptéru upravit, píše `UPGRADING.md`.
 Opravná verze (0.x.y) rozhraní nemění.
 
+## 0.5.0 (2026-12-23)
+
+Prodej kusů z kolekce, nepovinný modul. Rozhraní adaptéru 1 beze změny, web bez `[shop]` se nemění a PHP
+nepotřebuje.
+
+- Kus s cenou jde na webu koupit, bez ceny zůstane na poptávku. Zákazník vybere výdejní místo na mapě
+  Zásilkovny, doručení na adresu, vyzvednutí nebo vlastní dopravu prodejce a zaplatí na stránce Stripe.
+  Než zaplatí, nikdo jiný stejný kus nekoupí.
+- Po zaplacení odejde zákazníkovi potvrzení s obchodními podmínkami, prodejci e-mail a u Zásilkovny se
+  založí zásilka.
+- Editor má přehled Objednávky: hledání, stavy, štítek v PDF, oprava údajů zákazníka, poznámka, vrácení
+  kusu do prodeje a způsoby dopravy.
+- Zákazník odstoupí od smlouvy přímo na webu (§ 1830a občanského zákoníku, účinný od 1. 1. 2027), hned
+  dostane potvrzení a prodejce v přehledu vidí lhůtu na vrácení peněz.
+- Produkt, objednávka, doprava, platba i chyby mají názvy a tvar ze Shoptet API.
+- Kolekce: pole s číslem a jednotkou (`number`), rozměry (`size`), nápověda pod polem (`hint`), kolekce bez
+  fotek a kolekce bez tlačítka v liště (`tool = false`).
+- Ukázkový web prodává: objednávka, děkovná stránka, vzorové obchodní podmínky a odstoupení od smlouvy.
+- PHP část (`shop/`, PHP 8.3+, bez knihoven) přijímá objednávky na webu. Instalaci popisuje `INSTALACE.md`
+  § 6, ve zkušebním světě `tests/shop_world.py` jde nákup projít bez účtu u Stripe a Zásilkovny.
+- Návod pro nginx: s řádkem `try_files` z dřívějších verzí vracela úvodní stránka 404, teď se otevře.
+
 ## 0.4.3 (2026-12-21)
 
 Lišta úprav na telefonu nahoře. Rozhraní adaptéru 1 beze změny, aktualizace je jen `git subtree pull`.

@@ -4,10 +4,12 @@
     "@type": "LocalBusiness",
     "@id": "https://www.example.com/#business",
     "name": "Truhlářství Habr",
+    "legalName": "Karel Habr",
     "description": "Truhlářská dílna, která vyrábí kuchyně, vestavěné skříně a nábytek na míru.",
     "url": "https://www.example.com/",
     "telephone": "+420123456789",
     "email": "dilna@example.com",
+    "taxID": "12345678",
     "address": {
       "@type": "PostalAddress",
       "streetAddress": "Ukázková 12",
@@ -22,5 +24,8 @@
       "Renovace nábytku"
     ]
   },
-  "pages": {}
+  "pages": {},
+  "prodejce": {
+    "zapis": "Fyzická osoba zapsaná v živnostenském rejstříku"
+  }
 }

@@ -17,25 +17,15 @@ import kusy as K  # noqa: E402
 import web as W  # noqa: E402
 
 
-def engine():
-    """Složka motoru Khoder CMS: cms/ v repu webu, nebo repo motoru, ve kterém je web ukázkou."""
-    for p in (W.ROOT / "cms", W.ROOT.parent):
-        if (p / "buildlock.py").is_file():
-            return p
-    return None
-
-
 def lock():
-    cms = engine()
-    if cms is None:
+    if W.engine() is None:
         return contextlib.nullcontext()
-    sys.path.insert(0, str(cms))
     import buildlock
     return buildlock.hold("build/build.py")
 
 
 def build(data):
-    changed = 0
+    changed = len(data.shop().sync()) if data.shop() else 0      # PHP část prodeje z motoru do www/prodej/
     manifest = data.manifest()
     generated = K.pages(data)
     for slug in sorted(manifest):
@@ -79,13 +69,19 @@ def generated_drift(data):
     return out
 
 
+def shop_drift(data):
+    """Soubory prodeje ve www/prodej/, které neodpovídají motoru (po jeho aktualizaci je přepíše build)."""
+    return ["%s: soubor prodeje neodpovídá motoru (spusťte python build/build.py)" % rel
+            for rel in (data.shop().stale() if data.shop() else [])]
+
+
 def main(argv):
     with lock():
         try:
             if "--verify" not in argv:
                 build(W.Data())
             data = W.Data()
-            fails = W.verify(data) + generated_drift(data)
+            fails = W.verify(data) + generated_drift(data) + shop_drift(data)
         except W.BuildError as e:
             print("BUILD FAILED: %s" % e)
             return 1

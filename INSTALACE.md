@@ -13,6 +13,8 @@ cms/install/cms-editor.service   systemd služba editoru
 cms/install/editor.env           proměnné služby
 cms/install/Caddyfile            web a editor za HTTPS
 cms/install/github-deploy.yml    deploy po pushi do main (GitHub Actions)
+cms/install/php-prodej.conf      PHP pro prodej (jen web s [shop])
+cms/install/prodej.php           nastavení prodeje na serveru: klíče, pošta, evidence
 ```
 
 ## Jak to do sebe zapadá
@@ -200,7 +202,7 @@ location / {
 }
 ```
 
-Web pak `root /var/www/mojedilna;`, `try_files $uri $uri.html =404;` a `error_page 404 /404.html;`.
+Web pak `root /var/www/mojedilna;`, `try_files $uri $uri.html $uri/index.html =404;` a `error_page 404 /404.html;`.
 
 ## 5. Zkouška
 
@@ -208,6 +210,96 @@ Web pak `root /var/www/mojedilna;`, `try_files $uri $uri.html =404;` a `error_pa
 - `https://editor.mojedilna.cz` v prohlížeči přesměruje na přihlášení a po přihlášení ukáže seznam stránek.
 - Malá úprava textu a Publikovat: kroky Načtení cizích změn, Sestavení a kontrola stránek, Mapa webu
   pro vyhledávače, Uložení verze, Nahrání na web a Kontrola na webu skončí zeleně a commit je v `main` na GitHubu.
+
+## 6. Prodej (jen web s `[shop]`)
+
+Objednávky, platby a zásilky obsluhuje PHP část, kterou build zkopíroval do složky webu `prodej/`
+(README § Prodej). Kdo k čemu může:
+
+- **Uživatel `prodej`** spouští PHP. Složku webu jen čte, zapisuje do `/var/lib/prodej`: evidence
+  objednávek s osobními údaji zákazníků a log chyb.
+- **Klíče a hesla** drží `/var/www/mojedilna.prodej.php` vedle složky webu. V gitu ani v editoru nejsou.
+- **Editor** čte objednávky přes `https://www.mojedilna.cz/prodej/sprava.php` s tokenem, který zná jen on
+  a tohle nastavení.
+
+Na webu, který už někdo navštěvuje, udělejte kroky 1 až 6 dřív, než prodej nasadíte. Tlačítko Koupit by
+jinak vedlo k objednávce, kterou server nepřijme.
+
+1. **PHP.** Stačí verze z distribuce, nejméně 8.3.
+   ```
+   sudo apt install php-fpm php-cli php-sqlite3 php-curl php-mbstring php-xml cron
+   sudo useradd --system --user-group --home-dir /var/lib/prodej --shell /usr/sbin/nologin prodej
+   sudo install -d -o prodej -g prodej -m 700 /var/lib/prodej
+   V=$(php -r 'echo PHP_MAJOR_VERSION, ".", PHP_MINOR_VERSION;')
+   sudo install -m 644 /home/cms/web/cms/install/php-prodej.conf /etc/php/$V/fpm/pool.d/prodej.conf
+   sudo systemctl restart php$V-fpm
+   ```
+   S nginx před restartem přepište v `prodej.conf` `listen.owner` a `listen.group` na `www-data`.
+2. **Web server.** V `/etc/caddy/Caddyfile` odkomentujte čtyři řádky prodeje (starší soubor je nemá, vezměte
+   je z `cms/install/Caddyfile`) a pusťte `sudo systemctl reload caddy`. V nginx patří do vhostu webu,
+   před obecné `location ~ \.php$`:
+   ```nginx
+   location ~ ^/prodej/(api|oznameni|sprava|uklid)\.php$ {
+       include fastcgi_params;
+       fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+       fastcgi_pass unix:/run/php/prodej.sock;
+   }
+   location ~ ^/prodej/(lib/|web\.php) { return 404; }
+   ```
+   Z jedné adresy jde za hodinu odeslat 6 objednávek. Stojí-li před webem CDN nebo další proxy, předejte
+   PHP skutečnou adresu zákazníka, jinak mají ten limit všichni dohromady. V nginx to umí `real_ip_header`,
+   v Caddy `trusted_proxies` a u `php_fastcgi` řádek `env REMOTE_ADDR {client_ip}` (Caddy 2.7 a novější).
+3. **Nastavení.** Soubor se jmenuje jako složka webu a leží vedle ní.
+   ```
+   sudo install -o root -g prodej -m 640 /home/cms/web/cms/install/prodej.php /var/www/mojedilna.prodej.php
+   openssl rand -hex 32
+   sudo nano /var/www/mojedilna.prodej.php
+   ```
+   Výstup `openssl` je `token`. Stejný token dostane editor: v `/home/cms/editor.env` nastavte
+   `CMS_SHOP_TOKEN=<token>` a pusťte `sudo systemctl restart cms-editor`. `overviewUrl` je adresa přehledu
+   v editoru, odkazují na ni e-maily prodejci.
+4. **Stripe.** Peníze jdou rovnou na účet prodejce, účet si proto zakládá on. Začněte v sandboxu
+   (přepíná se v nabídce účtu), jeho klíče obsahují `_test_`.
+   - `secretKey`: na https://dashboard.stripe.com/apikeys **Create secret key**, **Custom permissions**
+     a u Checkout Sessions zápis (Write). Nic dalšího klíč nepotřebuje.
+   - `webhookSecret`: na https://dashboard.stripe.com/webhooks **Create an event destination**,
+     **Your account**, payload **Snapshot** (nabízený Thin nese jen odkaz a prodej ho nečte) a nejnovější
+     **API version**. Verze před 2025-03-31 hlásí částku v měně zákazníka a jeho zaplacená objednávka by
+     čekala na kontrolu, že částka nesedí. Události `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+     `checkout.session.async_payment_failed`, `checkout.session.expired` a `charge.refunded`. Cíl
+     **Webhook endpoint** s adresou `https://www.mojedilna.cz/prodej/oznameni.php?gateway=stripe`. Podpis
+     začíná `whsec_` a ukáže ho **Reveal secret**.
+
+   Čím jde platit (karta, Apple Pay, Google Pay), se vybírá ve Stripe v nastavení Payment methods.
+5. **Zásilkovna**, když ji web nabízí. I tady má účet prodejce. API klíč a API heslo jsou v klientské
+   sekci na https://client.packeta.com/support, odesílatele založíte v Informace o uživateli › Odesílatelé ›
+   Nový odesílatel a jeho Označení patří do `eshop`. Zkušební prostředí Zásilkovna nemá, při zkušební
+   platbě se proto zásilka nezakládá.
+
+   Posílá-li web hlavičku `Content-Security-Policy`, povolte mapu výdejních míst: `script-src`
+   a `connect-src https://widget.packeta.com`, `frame-src https://widget.packeta.com
+   https://backup.widget.packeta.com` a `style-src 'unsafe-inline'`.
+6. **Pošta.** `mail` je schránka nebo služba s SMTP, spojení se vždy šifruje. `from` musí být adresa, za
+   kterou ten server smí posílat (SPF a DKIM domény), jinak potvrzení objednávky skončí ve spamu.
+7. **Nasazení a úklid.** Plný deploy (`sudo -iu web /home/web/bin/cms-deploy deploy`) přinese na web stránky
+   i PHP. Úklid z cronu opakuje e-maily, které napoprvé neodešly, uvolňuje propadlé rezervace a maže staré
+   údaje:
+   ```
+   sudo -u prodej php /var/www/mojedilna/prodej/uklid.php
+   echo '*/5 * * * * prodej php -d error_log=/var/lib/prodej/php.log /var/www/mojedilna/prodej/uklid.php >/dev/null' | sudo tee /etc/cron.d/prodej
+   ```
+   První příkaz vypíše `"errors":null`. Když nepřečte nastavení nebo neotevře evidenci, napíše proč.
+8. **Zkouška.** `curl -s -o /dev/null -w '%{http_code}\n' https://www.mojedilna.cz/prodej/lib/Shop.php`
+   vrátí `404`. V editoru přibudou Objednávky a nahoře v nich stojí, co ještě není nastavené. Pak kupte
+   kus zkušební kartou `4242 4242 4242 4242` s libovolnou budoucí platností a kódem CVC: stránka poděkuje,
+   přijdou oba e-maily a objednávka je v přehledu jako zkušební. Platbu ve Stripe vraťte, objednávka se do
+   chvíle stornuje. Tím je vyzkoušené i oznámení.
+9. **Ostrý provoz.** Do nastavení patří klíč z ostrého režimu a podpis webhooku, který tam založíte
+   znovu, sandbox má svoje. Pak smažte zkušební evidenci, číslování začne od začátku a zkušebně koupené
+   kusy půjdou zase koupit:
+   ```
+   sudo sh -c 'rm /var/lib/prodej/objednavky.sqlite*'
+   ```
 
 ## Web na jiném serveru
 
@@ -224,10 +316,15 @@ printf 'Host server-hostingu.cz\n  User ucet\n  IdentityFile ~/.ssh/hosting\n  I
 Veřejný klíč `~/.ssh/hosting.pub` vložte do správy hostingu a změnu `[deploy.target]` nasaďte plným
 deployem. Z `Caddyfile` pak smažte bloky webu, Caddy pouští jen editor.
 
+**Prodej na hostingu** potřebuje PHP 8.3+ s rozšířeními pdo_sqlite, curl, mbstring, dom, simplexml
+a openssl a složku mimo web pro evidenci a nastavení. Nastavení leží vedle složky webu jako
+`<složka webu>.prodej.php`, jinou cestu zadá proměnná prostředí `CMS_SHOP_CONFIG`. Místo cronu stačí, když
+hosting každých 5 minut otevře `https://www.mojedilna.cz/prodej/uklid.php`. Zbytek platí jako v § 6.
+
 ## Deploy po pushi
 
 Publikovat v editoru nasadí jen HTML, sitemapy a nové fotky kolekce (`[deploy] media`). Změny kódu webu z vašeho počítače (styly, skripty,
-nové stránky) nasadí plný deploy: ručně `sudo -iu web ~/bin/cms-deploy deploy`, nebo po každém pushi do
+nové stránky) nasadí plný deploy: ručně `sudo -iu web /home/web/bin/cms-deploy deploy`, nebo po každém pushi do
 `main` workflow `cms/install/github-deploy.yml`:
 
 1. U sebe vyrobte klíč jen pro GitHub Actions:
@@ -272,13 +369,20 @@ Publikovat sloučí úpravy s `main`, udělá build, commit a push s vaším git
 - **Aktualizace balíčku.** Novou verzi `cms/` přinese do repa webu `git subtree pull` tagu
   (`cms/UPGRADING.md`), server ji dostane pushem do `main`. Editor do `CMS_SYNC_S`
   sekund (výchozí 120) posune checkout a po změně mimo složku stránek se sám restartuje. Novou verzi
-  `cms/bin/cms-deploy` zkopírujte do `/home/web/bin/` ručně (§ 2, krok 3).
+  `cms/bin/cms-deploy` zkopírujte do `/home/web/bin/` ručně (§ 2, krok 3). Web s prodejem má ve složce
+  stránek kopii PHP části: po aktualizaci pusťte `python build/build.py`, commit a plný deploy.
 - **Neodeslané úpravy a změny v main.** Sync posouvá checkout jen dopředu a soubor s neodeslanou úpravou
   nepřepíše. Editor to ukáže v hlášce a checkout posune až publikace.
 - **Odhlásit všechny:** `sudo systemctl stop cms-editor`, smazat `/home/cms/data/sessions.sqlite`,
   `sudo systemctl start cms-editor`.
 - **Log:** `sudo journalctl -u cms-editor` ukáže start, přihlášení s adresou, restart po syncu a chyby.
   Kdo co v editoru udělal, je v `audit.jsonl` ve složce `CMS_JOURNAL`.
-- **Záloha:** `/home/cms/data` (neodeslané úpravy, audit, uživatelé). Web sám je v gitu.
-- **Rollback:** `sudo -iu web ~/bin/cms-deploy rollback <sha>` nasadí starší commit z `main`. Soubory
+- **Záloha:** `/home/cms/data` (neodeslané úpravy, audit, uživatelé). Web sám je v gitu. S prodejem i
+  `/var/www/mojedilna.prodej.php` a evidence objednávek. Za běhu ji zkopíruje (balíček `sqlite3`)
+  `sudo -u prodej sqlite3 /var/lib/prodej/objednavky.sqlite ".backup /var/lib/prodej/zaloha.sqlite"`.
+- **Chyby prodeje** jsou v `/var/lib/prodej/php.log`. Číslo požadavku z odpovědi (`requestId`) tam má svůj
+  řádek. Co musí vyřešit prodejce, ukáže přehled objednávek.
+- **Osobní údaje zákazníků:** nezaplacená objednávka se smaže po 30 dnech, zaplacená po 4 letech
+  (`keepYears` v nastavení). Stejně dlouho držte i zálohy.
+- **Rollback:** `sudo -iu web /home/web/bin/cms-deploy rollback <sha>` nasadí starší commit z `main`. Soubory
   přidané později zůstanou, deploy nemaže. Oprava pak jde revertem v gitu a běžným deployem.

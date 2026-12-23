@@ -487,9 +487,10 @@ def _script(page, n, path, managed, item):
         except ValueError:
             return
         why = _region(path, managed, n.s)
+        name = n.attrs.get("class") or next((a for a in n.attrs if a.startswith("data-")), None)
         for v in _json_strings(data):
             if is_text(v):
-                item("data", n.attrs.get("class") or None, path, norm(re.sub(r"<[^>]*>", " ", v)), n.s,
+                item("data", name, path, norm(re.sub(r"<[^>]*>", " ", v)), n.s,
                      ZAMCENY, why or WHY_DATA)
     elif _SCRIPT_TYPE.match(typ):
         for at, t in js_texts(body):

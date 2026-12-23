@@ -9,6 +9,7 @@ site = "https://www.example.com"
 pages = "content/pages.json"         # manifest: každé HTML ve www/ v něm, každá položka ve www/
 pages_field = "output"
 media = ["foto/kusy/*.webp", "foto/kusy/*.jpg"]   # editor smí nasadit i nové fotky kolekce (jen nové soubory)
+php = ["prodej/*.php", "prodej/lib/*.php"]        # jediné skripty, které smí na web: prodej ([shop] níž)
 
 [deploy.target]
 kind = "local"                       # local: path · rsync: dest, ssh · sftp: host, path, args
@@ -34,6 +35,36 @@ fields = [
   { key = "material", label = "Materiál", type = "text" },
   { key = "rozmer", label = "Rozměr", type = "text" },
   { key = "popis", label = "Popis", type = "textarea" },
+  { key = "cena", label = "Cena", type = "number", unit = "Kč", hint = "S cenou jde kus koupit přímo na webu. Bez ceny zůstane na poptávku." },
+  { key = "hmotnost", label = "Hmotnost i s obalem", type = "number", unit = "kg", decimals = 1, hint = "Potřebuje ji Zásilkovna. Bez hmotnosti jde kus jen vyzvednout nebo přivézt." },
+  { key = "balik", label = "Rozměr balíku", type = "size", hint = "Délka, šířka a výška i s obalem. Mapa pak nabídne jen místa, kam se balík vejde." },
+]
+
+# Prodej: kus K mání s cenou jde koupit, zaplatit kartou a poslat (motor shop.py, PHP část www/prodej/).
+# Klíče brány a dopravce tu nejsou, patří jen na server: README § Prodej a INSTALACE.md v balíčku.
+[shop]
+collection = "kusy"
+state = "k-mani"
+price = "cena"
+weight = "hmotnost"
+size = "balik"
+delivery = "doprava"
+
+# Způsoby dopravy: správce je mění v přehledu Objednávky, na stránku objednávky a kusů je píše build.
+[collections.doprava]
+label = "Doprava"
+item = "způsob dopravy"
+file = "content/doprava.json"
+tool = false
+states = [["nabizi-se", "Nabízí se"], ["vypnuto", "Vypnuto"]]
+fields = [
+  { key = "nazev", label = "Název", type = "text", required = true },
+  { key = "zpusob", label = "Jak se posílá", type = "choice", required = true, options = [
+    ["zasilkovna", "Zásilkovna, výdejní místo a Z-BOX"], ["zasilkovna-domu", "Zásilkovna až na adresu"],
+    ["osobni", "Vyzvednutí u nás"], ["adresa", "Vlastní doprava na adresu"]] },
+  { key = "cena", label = "Cena", type = "number", unit = "Kč", hint = "Prázdné pole znamená zdarma." },
+  { key = "popis", label = "Poznámka pro zákazníka", type = "text" },
+  { key = "do_kg", label = "Nejvyšší hmotnost", type = "number", unit = "kg", decimals = 1, hint = "Těžší kus tímhle způsobem poslat nepůjde." },
 ]
 
 [publish]

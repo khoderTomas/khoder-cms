@@ -1,6 +1,6 @@
 ---
 name: nastaveni-webu
-description: Vlastní web z ukázkového webu Khoder CMS a jeho nastavení – požadavky (Python 3.12+), adresa webu a cms.toml, údaje firmy v content/site.json, adaptér build/cms_adapter.py (TITLE_SUFFIX, panel SEO, menu), deploy z gitu do složky, přes rsync nebo sftp, a editor lokálně i jako služba na serveru. Použij při zakládání webu z ukázky, změně domény, názvu webu nebo struktury hlavičky a při nastavení či ladění deploye a editoru.
+description: Vlastní web z ukázkového webu Khoder CMS a jeho nastavení – požadavky (Python 3.12+), adresa webu a cms.toml, údaje firmy v content/site.json, adaptér build/cms_adapter.py (TITLE_SUFFIX, panel SEO, menu), deploy z gitu do složky, přes rsync nebo sftp, editor lokálně i jako služba na serveru a prodej kusů (Stripe, Zásilkovna, doprava) nebo jeho odebrání. Použij při zakládání webu z ukázky, změně domény, názvu webu nebo struktury hlavičky a při nastavení či ladění deploye, editoru a prodeje.
 ---
 
 # Nastavení webu s Khoder CMS
@@ -24,7 +24,7 @@ Postup od ukázky k vlastnímu webu. Po každém kroku musí `python build/build
    proto po prvním commitu `git branch -M main` a `git push -u origin main`.
 2. Motor převezměte do složky `cms/` z vydané verze (`git subtree add` chce aspoň jeden commit):
    ```
-   git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.1.1 --squash
+   git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.5.0 --squash
    ```
    Ve webu se `cms/` neupravuje. Novou verzi stáhne `git subtree pull` podle `cms/UPGRADING.md`.
 3. `python build/build.py` a `python cms/coverage.py` musí projít ještě před první změnou. Od teď
@@ -130,3 +130,33 @@ s klíčem IndexNow ve `www/` (výchozí `indexnow-key.txt`), `sitemap` cesta si
   s jeho adresou, lokální editor pak nepublikuje.
 - **Na serveru:** služba s přihlášením, HTTPS, deploy key se zápisem a nasazením přes `cms-deploy`.
   Postup krok za krokem je v `cms/INSTALACE.md`, soubory služby a proxy v `cms/install/`.
+
+## 7. Prodej
+
+Kus K mání s cenou jde na webu koupit. Jak to funguje, popisuje `cms/README.md` v oddílu Prodej.
+
+1. **Údaje prodejce** v `content/site.json`: v `business` `name`, `legalName` (jméno a příjmení nebo firma),
+   `taxID` (IČO), adresa, e-mail a telefon, v `prodejce` `zapis` zápis v rejstříku. Zákazník je dostane
+   v potvrzení objednávky.
+2. **Doprava** v `content/doprava.json`: název, způsob, cena a nejvyšší hmotnost. Později ji mění správce
+   v přehledu Objednávky.
+3. **`[shop]` v `cms.toml`.** Všechny klíče popisuje hlavička `cms/shop.py`. Plátce DPH přidá `vat = 21`
+   a do `business` `vatID` (DIČ), ceny jsou pak s daní.
+4. **Texty.** Obchodní podmínky (`www/obchodni-podminky.html`), odstoupení a zásady ochrany osobních údajů
+   jsou vzor pro neplátce, který posílá Zásilkovnou a platby bere přes Stripe. Upravte je podle skutečnosti
+   a nechte zkontrolovat.
+5. **Zkouška u sebe:** `python cms/tests/shop_world.py --root .` (PHP 8.3+), nákup projděte až po přehled
+   objednávek.
+6. **Server:** PHP, klíče Stripe a Zásilkovny, pošta a zkušební platba podle `cms/INSTALACE.md` § 6. Klíče
+   a hesla nepatří do repa.
+
+**Web bez prodeje.** Odeberte:
+
+- z `cms.toml` sekce `[shop]` a `[collections.doprava]`, klíč `php` v `[deploy]` a pole `cena`, `hmotnost`
+  a `balik` u kolekce;
+- `content/doprava.json`, složku `www/prodej/` a stránky `objednavka`, `objednavka-prijata`,
+  `obchodni-podminky` a `odstoupeni-od-smlouvy` i s řádky v `content/pages.json`;
+- oba odkazy v `content/partials/footer.html`, nákup v `www/ochrana-osobnich-udaju.html` a `prodejce`
+  v `content/site.json`.
+
+Kód v `build/` nechte, bez `[shop]` nic nedělá. Pak `python build/build.py` a `python build/sitemap.py`.

@@ -33,7 +33,7 @@ try {
 } catch (Refused $e) {
     [$outcome, $status, $note] = [$e->reason, $e->status, (string) ($e->data['note'] ?? '')];
 } catch (\Throwable $e) {
-    error_log(Site::LOG . ' ' . Http::id() . ': ' . ($e instanceof SetupError ? $e->getMessage() : $e));
+    error_log(Site::LOG . ' ' . Http::id() . ': ' . ($e instanceof SetupError ? $e->log : $e));
 }
 if ($outcome === 'save_failed') {
     error_log(Site::LOG . ' ' . Http::id() . ": poptávka se neuložila ani neodešla. $note");

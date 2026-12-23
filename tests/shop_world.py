@@ -252,8 +252,8 @@ class FakePacketa(Fake):
 
 
 class FakeSmtp:
-    """Poštovní server: zprávy sbírá v messages, příkazy v lines. refuse = {adresa: odpověď na RCPT}, auth = nabízené
-    přihlášení. S context (ssl.SSLContext) šifruje: od začátku (first), nebo po STARTTLS."""
+    """Poštovní server: zprávy sbírá v messages, příkazy v lines. refuse = {adresa: odpověď na RCPT, prázdná =
+    zavěsí}, auth = nabízené přihlášení. S context (ssl.SSLContext) šifruje: od začátku (first), nebo po STARTTLS."""
 
     def __init__(self, host="127.0.0.1", port=0, context=None, first=False, auth="PLAIN LOGIN"):
         self.reset()
@@ -304,6 +304,8 @@ class FakeSmtp:
                         say("235 ok" if got == [b"posta", b"heslo-posty"] else "535 spatne heslo")
                     elif up.startswith("RCPT TO:"):
                         addr = line[line.index("<") + 1:line.index(">")]
+                        if me.refuse.get(addr) == "":
+                            return
                         say(me.refuse.get(addr, "250 ok"))
                         if addr not in me.refuse:
                             rcpt.append(addr)

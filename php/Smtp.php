@@ -61,17 +61,18 @@ final class Smtp
                 $this->login($features);
             }
             $this->command('MAIL FROM:<' . $this->config['from'] . '>', 250, 'odesílatele ' . $this->config['from']);
-            $refused = [];
+            $refused = $codes = [];
             foreach ($to as $address) {
                 try {
                     $this->command("RCPT TO:<$address>", 250, "adresu $address");
                 } catch (RemoteError $e) {
                     $refused[] = $e->getMessage();
-                    if (count($refused) === count($to)) {
-                        // jen tady jde o adresu příjemce: trvalé odmítnutí (5xx) nemá cenu opakovat
-                        throw new RemoteError($e->getMessage(), true, $this->code);
-                    }
+                    $codes[] = $this->code;
                 }
+            }
+            if (count($refused) === count($to)) {
+                // jen tady jde o adresu příjemce: když server trvale (5xx) odmítl všechny, nemá cenu zprávu opakovat
+                throw new RemoteError(implode(' ', $refused), true, min($codes));
             }
             $this->command('DATA', 354);
             // řádek, který začíná tečkou, by zprávu ukončil
@@ -112,6 +113,7 @@ final class Smtp
     private function expect(int $code, string $name = 'spojení'): string
     {
         $out = '';
+        $this->code = 0;                            // bez odpovědi nesmí zůstat kód té minulé
         do {
             $line = fgets($this->socket, 2048);
             if ($line === false) {

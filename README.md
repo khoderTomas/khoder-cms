@@ -309,8 +309,9 @@ formulář přišel. Z jedné adresy se za hodinu uloží nejvýš 5 poptávek, 
 otisk. Kde je pochyba (past vyplnil nejspíš prohlížeč), poptávka se uloží a správce to u ní uvidí.
 
 **Nic se neztratí.** Poptávka se uloží dřív, než odejde e-mail, a nejde-li uložit, pošle se aspoň e-mailem.
-Upozornění, které neodešlo, se během 15 hodin zkusí ještě pětkrát. Potom to ukáže přehled a jde poslat znovu. Za hodinu
-odejde nejvýš 10 e-mailů a za den 30, zbytek počká.
+Upozornění, které neodešlo, se během 15 hodin zkusí ještě pětkrát. Potom to ukáže přehled a jde poslat znovu. Když
+server odmítne jen některého z příjemců, ostatním odejde a zůstane to v historii poptávky. Za hodinu odejde nejvýš
+10 e-mailů a za den 30, zbytek počká.
 
 **Vlastní zdroj.** Hostitel, který poptávky vede jinde, předá editoru místo modulu vlastní objekt
 (`app.Web(…, inquiries=zdroj)`). Zdroj říká, jaké má poptávka stavy, co s ní jde dělat a kdo ji vidí. Rozhraní

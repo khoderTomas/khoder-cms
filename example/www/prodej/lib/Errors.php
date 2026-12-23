@@ -6,6 +6,14 @@ namespace Cms;
 /** Chybí nebo nesedí nastavení na serveru. Zákazník uvidí obecnou hlášku, správce tenhle text. */
 final class SetupError extends \RuntimeException
 {
+    /** Text do logu serveru, smí v něm být cesta na disku. */
+    public readonly string $log;
+
+    public function __construct(string $message, ?string $log = null, ?\Throwable $previous = null)
+    {
+        parent::__construct($message, 0, $previous);
+        $this->log = $log ?? $message;
+    }
 }
 
 /**

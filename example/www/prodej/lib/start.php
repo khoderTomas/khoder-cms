@@ -20,7 +20,7 @@ foreach (['Errors', 'Http', 'Module', 'Database', 'Queue', 'Smtp', 'Letter'] as 
  * @template M of Module
  * @param string $name jméno modulu v logu
  * @param string $setup kód chyby, když nesedí nastavení na serveru
- * @param callable(): M $open načte nastavení modulu
+ * @param callable(): M $open načte nastavení modulu. Token se ověřuje až v $work, text jeho chyby proto dostane kdokoli
  * @param callable(M): void $work pošle odpověď přes Http
  * @param callable(M): void $tick práce po odpovědi
  * @param ?callable(Refused, string): string $message text chyby: důvod a podrobnosti, které smí vidět jen správce.
@@ -29,9 +29,9 @@ foreach (['Errors', 'Http', 'Module', 'Database', 'Queue', 'Smtp', 'Letter'] as 
 function serve(string $name, string $setup, callable $open, callable $work, callable $tick, ?callable $message = null): void
 {
     $module = null;
-    $refuse = static function (Refused $e, string $detail = '') use ($name, $message): void {
+    $refuse = static function (Refused $e, string $detail = '', ?string $log = null) use ($name, $message): void {
         if ($detail !== '') {
-            error_log("$name " . Http::id() . ": $detail");
+            error_log("$name " . Http::id() . ': ' . ($log ?? $detail));
         }
         Http::refuse($e, $message === null ? null : $message($e, $detail));
     };
@@ -41,7 +41,7 @@ function serve(string $name, string $setup, callable $open, callable $work, call
     } catch (Refused $e) {
         $refuse($e);
     } catch (SetupError $e) {
-        $refuse(new Refused($setup, [], 503), $e->getMessage());
+        $refuse(new Refused($setup, [], 503), $e->getMessage(), $e->log);
     } catch (RemoteError $e) {
         $refuse(new Refused('remote-error', [], 502), $e->getMessage());
     } catch (\Throwable $e) {

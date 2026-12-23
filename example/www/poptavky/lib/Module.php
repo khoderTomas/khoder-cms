@@ -37,7 +37,9 @@ abstract class Module
         $file = (string) ($_SERVER[static::ENV] ?? '') ?: (string) getenv(static::ENV) ?: "$root." . static::FILE . '.php';
         $config = is_file($file) && is_readable($file) ? require $file : null;
         if (!is_array($config)) {
-            throw new SetupError('Chybí nastavení ' . static::OF . " $file, nebo ho uživatel PHP nepřečte.");
+            // bez nastavení není token, tenhle text dostane každý, kdo si o správu řekne: cesta patří jen do logu
+            throw new SetupError('Chybí nastavení ' . static::OF . ' na serveru, nebo ho uživatel PHP nepřečte. Cesta je v logu PHP.',
+                'Chybí nastavení ' . static::OF . " $file, nebo ho uživatel PHP nepřečte.");
         }
         return new static($config, $web, $root);
     }

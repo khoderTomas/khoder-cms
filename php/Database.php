@@ -37,7 +37,7 @@ abstract class Database
             }
         } catch (\PDOException $e) {
             throw new SetupError('Evidence ' . static::WHAT . ' nejde otevřít (' . $path . '): ' . $e->getMessage()
-                . ' Složka musí patřit uživateli, pod kterým běží PHP.', 0, $e);
+                . ' Složka musí patřit uživateli, pod kterým běží PHP.', previous: $e);
         }
     }
 

@@ -272,6 +272,30 @@ class MailTest(InquiryCase):
         self.assertEqual((d["history"][0]["text"], d["history"][0]["author"]), ("Upozornění odesláno znovu.", "Karel Habr"))
         self.assertIsNone(w.admin("inquiries").data["mail"])
 
+    def test_more_recipients(self):
+        """Vzdát to má jen upozornění, které server trvale odmítl všem. Na pořadí adres nezáleží."""
+        w = self.w
+        other = "druha@example.cz"
+        late, never, gone = "451 zkuste to pozdeji", "550 schranka neexistuje", ""
+        for answers in ({OWNER: late, other: never}, {other: never, OWNER: late}, {other: never, OWNER: gone}, {OWNER: gone, other: never}):
+            w.reset()
+            w.write_config(to=list(answers))
+            w.smtp.refuse.update(answers)
+            w.inquiry()
+            w.tick()
+            self.assertEqual(self.jobs(), [("waiting", 1)], answers)
+            del w.smtp.refuse[OWNER]
+            w.later(60)
+            self.assertEqual((self.jobs(), len(w.smtp.to(OWNER)), w.smtp.to(other)), ([("done", 2)], 1, []), answers)
+        w.reset()
+        w.write_config(to=[OWNER, other])
+        w.smtp.refuse.update({OWNER: never, other: never})
+        w.inquiry()
+        w.tick()
+        self.assertEqual(self.jobs(), [("failed", 1)])
+        error = w.admin("inquiries").data["mail"]["error"]
+        self.assertTrue(OWNER in error and other in error, error)
+
     def test_all_undelivered_again(self):
         w = self.w
         w.write_config(mail=None)                                              # nastavení bez pošty
@@ -488,13 +512,13 @@ class AdminTest(InquiryCase):
         away = w.config_path.with_suffix(".pryc")
         w.config_path.rename(away)
         try:
-            r = w.admin("inquiries")
+            answers = [w.admin("inquiries"), w.admin("inquiries", token="")]   # token není podle čeho ověřit
         finally:
             away.rename(w.config_path)
-        self.logged("Chybí nastavení poptávek")
-        self.assertGreaterEqual(r.status, 400)
-        self.assertRegex(r.message, r"(?i)nastaven")
-        self.assertNotIn(str(w.dir), r.message)
+        for r in answers:
+            self.assertEqual((r.status, r.message), (503, "Chybí nastavení poptávek na serveru, nebo ho uživatel PHP nepřečte. "
+                                                          "Cesta je v logu PHP."))
+        self.logged(*["Chybí nastavení poptávek .*server.poptavky.php"] * 2)
 
     def test_status_notes_and_delete(self):
         w = self.w

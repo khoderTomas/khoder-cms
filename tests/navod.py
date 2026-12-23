@@ -69,6 +69,7 @@ esac
 class World(Base):
     """Svět, ve kterém PHP běží pod php-fpm jako uživatel prodej a web servíruje Caddy nebo nginx podle návodu."""
     kind = "caddy"
+    wait = 0                                      # s poolem z balíčku si opcache změny nastavení všimne do 2 sekund
 
     db_path = property(lambda self: VAR / "objednavky.sqlite", lambda self, v: None)
     www = property(lambda self: WWW, lambda self, v: None)
@@ -89,6 +90,7 @@ class World(Base):
         super().write_config(**change)
         shutil.chown(CONF, "root", "prodej")
         CONF.chmod(0o640)
+        time.sleep(self.wait)
 
     def serve(self, port):
         shutil.chown(VAR / "php.log", "prodej", "prodej")
@@ -124,7 +126,12 @@ class World(Base):
     def twin(self):
         import copy
         w, port = copy.copy(self), SW.free_port()
-        w.url, w.proc = "http://127.0.0.1:%d" % port, Base.serve(self, port)
+        # pod stejným uživatelem jako PHP-FPM: rootovi by evidence na chvíli patřila a FPM by do ní nezapsal
+        cmd = ["php", "-d", "opcache.revalidate_freq=0", "-S", "127.0.0.1:%d" % port, "-t", str(self.www), "/tmp/router.php"]
+        shutil.copyfile(CMS / "tests/shop_router.php", "/tmp/router.php")
+        os.chmod("/tmp/router.php", 0o644)
+        w.url, w.proc = "http://127.0.0.1:%d" % port, subprocess.Popen(cmd, stdout=self.log, stderr=self.log, user="prodej", group="prodej")
+        time.sleep(0.5)
         return w
 
     def reset(self):
@@ -152,6 +159,8 @@ def pool(owner, children):
     if children:
         s, n = re.subn(r"^pm\.max_children = \d+$", "pm.max_children = %d" % children, s, flags=re.M)
         assert n == 1
+        s += "php_admin_value[opcache.revalidate_freq] = 0\n"
+    World.wait = 0 if children else 2.2
     Path("/etc/php/%s/fpm/pool.d/prodej.conf" % v).write_text(s, encoding="utf-8")
     sh("sudo systemctl restart php%s-fpm" % v)
 

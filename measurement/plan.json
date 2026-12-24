@@ -121,6 +121,8 @@
     "item_category": {"type": "string", "label": "Kategorie"},
     "item_category2": {"type": "string", "label": "Podkategorie"},
     "item_category3": {"type": "string", "label": "Podkategorie"},
+    "item_category4": {"type": "string", "label": "Podkategorie"},
+    "item_category5": {"type": "string", "label": "Podkategorie"},
     "item_variant": {"type": "string", "label": "Varianta"},
     "item_availability": {"type": "string", "label": "Dostupnost", "dimension": true, "values": ["in_stock", "sold", "on_request"]},
     "price": {"type": "number", "label": "Cena"},

@@ -317,11 +317,14 @@ class Measurement(WP.Part):
 
     def inject(self, html, *a, **k):
         """Stránka s blokem měření, opakovaně beze změny. Blok nahradí dosavadní vložení GTM, nebo se vloží na začátek
-        hlavičky, aby byl skript před ostatními skripty stránky. Web bez kontejneru blok nemá."""
+        hlavičky, aby byl skript před ostatními skripty stránky. Web bez kontejneru blok nemá. Google dává svůj kód se
+        stejnými komentáři: vedle bloku měření zůstane a ohlásí ho check()."""
         html = self.for_purposes(NOSCRIPT_RE.sub("", html))
         block = self.head(*a, **k) if self.on else ""
-        if BLOCK_RE.search(html):
-            return BLOCK_RE.sub(lambda _: block, html, count=1)
+        found = list(BLOCK_RE.finditer(html))
+        if found:
+            m = next((x for x in found if 'data-mereni="page"' in x.group()), found[0])
+            return html[:m.start()] + block + html[m.end():]
         if not block:
             return html
         end = max((m.end() for m in HEAD_RE.finditer(html[:html.find("</head>")])), default=None)
@@ -382,7 +385,8 @@ class Measurement(WP.Part):
             out.append("blok měření má být na stránce právě jednou")
         if any(d is None for _, d in found):
             out.append("blok měření není platný JSON")
-        extra = re.findall(r"googletagmanager\.com/(?:gtm|gtag/js|ns)[^\"' ]*", BLOCK_RE.sub("", html))
+        # v celé stránce: blok měření adresu Googlu nenese a cizí vložení může mít kolem sebe stejné komentáře
+        extra = re.findall(r"googletagmanager\.com/(?:gtm|gtag/js|ns)[^\"' ]*", html)
         if extra:
             out.append("druhé vložení Google Tag Manageru mimo modul (%s), měřilo by se dvakrát" % extra[0])
         out += ["%s: %s" % (d.get("event"), p) for name, d in found if d and name == "event" for p in problems(self.plan, d)]
@@ -402,7 +406,7 @@ class Measurement(WP.Part):
             out.append("chybí odkaz, kterým se volba souhlasu dá změnit (data-mereni=\"consent-open\")")
         if _page_type(html) == "legal":
             out += self._policy(html)
-        foreign = {*FOREIGN_RE.findall(html), *LINK_RE.findall(html), *TRACKERS_RE.findall(" ".join(SCRIPT_RE.findall(BLOCK_RE.sub("", html))))}
+        foreign = {*FOREIGN_RE.findall(html), *LINK_RE.findall(html), *TRACKERS_RE.findall(" ".join(SCRIPT_RE.findall(html)))}
         out += ["obsah z cizí domény %s se načte i bez souhlasu, do allowed v cms.toml [measurement] patří, jen když souhlas nepotřebuje" % h
                 for h in sorted(foreign - self.allowed)]
         return out

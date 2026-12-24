@@ -943,6 +943,27 @@ class SiteTest(unittest.TestCase):
             self.assertNotEqual(bad, page)
             self.assertTrue([x for x in m.check(bad) if word in x], word)
 
+    def test_official_code_of_tag_manager_is_replaced_or_refused(self):
+        """Kód, který dává ke zkopírování Google, má kolem sebe stejné komentáře jako blok měření."""
+        m, page = self.site(), self.page()
+        code = """<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-STARY12');</script>
+<!-- End Google Tag Manager -->
+"""
+        own = ME.BLOCK_RE.search(page).group()
+        old = m.inject(page.replace(own, code), "home")                         # web, který měřil sám: blok kód nahradí
+        self.assertEqual((m.check(old), "GTM-STARY12" in old), ([], False))
+        for bad in (page.replace(own, own + code), page.replace(own, code + own), page.replace("</head>", code + "</head>")):
+            built = m.inject(bad, "home")
+            self.assertEqual((built.count('data-mereni="page"'), m.inject(built, "home")), (1, built))
+            self.assertEqual(["druhé vložení" in x for x in m.check(built)], [True])
+        tracker = code.replace("https://www.googletagmanager.com/gtm.js?id=", "https://www.clarity.ms/tag/")
+        self.assertIn("www.clarity.ms", " ".join(m.check(page.replace("</head>", tracker + "</head>"))))
+
     def test_policy_from_times_without_measurement_is_refused(self):
         m = self.site()
         page = (EXAMPLE / "www" / "ochrana-osobnich-udaju.html").read_text(encoding="utf-8")
@@ -997,6 +1018,13 @@ class SiteTest(unittest.TestCase):
         self.assertIn("data-mereni-item", m.card(x, "k-mani", "Hotové kusy " * 12, 0))
         with self.assertRaisesRegex(ME.MeasurementError, "item_id"):
             m.card(m.item("A" * 101, "Skříň"), "k-mani", "Hotové kusy", 0)
+
+    def test_item_has_up_to_five_categories(self):
+        m = self.site()
+        x = m.item("A-1", "Stůl", 100000, 21, category=["Nábytek", "Stoly", "Jídelní", "Dub", "Masiv", "Navíc"])
+        self.assertEqual([v for k, v in x.items() if k.startswith("item_category")], ["Nábytek", "Stoly", "Jídelní", "Dub", "Masiv"])
+        self.assertIn("item_category5", m.card(x, "k-mani", "Hotové kusy", 0))
+        self.assertIn("item_category5", m.event_block("view_item", m.ecommerce([x])))
 
     def test_settings_need_analytics(self):
         for bad in ({"ga4": None}, {"ga4": None, "google_ads": None}, {"container": None}, {"container": None, "google_ads": None}):

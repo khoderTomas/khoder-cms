@@ -10,7 +10,7 @@ ini_set('log_errors', '1');
 mb_internal_encoding('UTF-8');
 ignore_user_abort(true);
 
-foreach (['Errors', 'Http', 'Module', 'Database', 'Queue', 'Smtp', 'Letter'] as $file) {
+foreach (['Errors', 'Http', 'Module', 'Database', 'Queue', 'Measured', 'Smtp', 'Letter'] as $file) {
     require_once __DIR__ . "/$file.php";
 }
 

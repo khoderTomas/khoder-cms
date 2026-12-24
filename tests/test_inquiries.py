@@ -48,7 +48,7 @@ class InquiryCase(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.w = World(module="inquiries")
+        cls.w = World(module="inquiries", measured=False)                      # s evidencí měření test_measurement.InquiryTest
         cls.addClassCleanup(cls.w.close)
 
     def setUp(self):

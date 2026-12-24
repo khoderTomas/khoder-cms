@@ -202,6 +202,7 @@ document.addEventListener('DOMContentLoaded', function () {
       + ko.remark(o.notes.eshopRemark, true)
       + sec('Platba', dl([['Objednáno', full(o.creationTime)], ['Zaplaceno', o.paidTime ? full(o.paidTime) : 'zatím ne'], ['Způsob', esc(o.billingMethod.name)]])
         + acts(o.payment ? [button({icon: 'external-link', label: 'Otevřít ve ' + o.payment.gateway, href: o.payment.url}, 'k-btn--secondary k-btn--sm')] : []))
+      + ((o.visit || []).length ? sec('Odkud přišel', dl(ko.rows(o.visit))) : '')
       + (o.emails.length ? sec('E-maily', '<ul class="o-mails">' + o.emails.map(email).join('') + '</ul>') : '')
       + (more.length ? sec('Změnit ručně', acts(more)) : '')
       + ko.log(o.orderHistory.map(function (e) { return [e.creationTime, e.user && e.user.name, e.text]; }));

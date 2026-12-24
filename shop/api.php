@@ -19,6 +19,8 @@ require __DIR__ . '/lib/boot.php';
 
 serve(static function (Shop $shop): void {
     $orders = new Orders($shop);
+    // čísla pro datovou vrstvu, jen když web měří
+    $measured = static fn (array $out, ?array $m): array => $m === null ? $out : $out + ['measurement' => $m];
     $post = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
     if ($post && ($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '') === 'cross-site') {
         throw new Refused('cross-site-request', [], 403);
@@ -44,14 +46,18 @@ serve(static function (Shop $shop): void {
                         $out['pickers'][$carrier] = (string) ($shop->config[$carrier]['apiKey'] ?? '');
                     }
                 }
+                $out = $measured($out, (new Measurement($shop))->product($product));
             }
             Http::json($out);
             return;
         case 'POST orders':
-            Http::json(['order' => $orders->create($body(), $client())], 201);
+            $in = $body();
+            $order = $orders->create($in, $client());
+            Http::json($measured(['order' => $order], (new Measurement($shop))->created($orders, $order['code'], $in['measurement'] ?? null)), 201);
             return;
         case 'GET order':
-            Http::json($orders->status($param('guid')));
+            $out = $orders->status($param('guid'));
+            Http::json($measured($out, $out['state'] === 'paid' ? (new Measurement($shop))->result($orders, $out['order']['code']) : null));
             return;
         case 'POST withdrawals':
             $form = !str_starts_with((string) ($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json');

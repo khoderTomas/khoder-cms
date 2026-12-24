@@ -281,6 +281,7 @@ final class Orders
         }
         if ($problem === null) {
             Jobs::add($this->db, 'mail-confirmation', $id);
+            $this->measure('measure-purchase', $id);
         }
         Jobs::add($this->db, 'mail-seller', $id);
     }
@@ -289,12 +290,14 @@ final class Orders
     {
         $this->db->tx(function () use ($id, $amount): void {
             $o = $this->byId($id);
-            if ($amount <= $this->payment($id)['refunded']) {
+            $before = $this->payment($id)['refunded'];
+            if ($amount <= $before) {
                 return;
             }
             // po odstoupení se vrací cena kusu a nejlevnější doprava, ne nutně celá platba
             $back = $this->db->one('SELECT 1 FROM withdrawals WHERE orderId = ?', [$id]) !== null;
             $this->setPayment($id, ['refunded' => $amount]);
+            $this->measure("measure-refund:$before:$amount", $id);
             if ($amount >= ($back ? $this->product($id)['price'] : $o['toPay'])) {
                 $this->setStatus($id, self::CANCELED);
                 $this->db->update('orders', $id, ['problem' => null]);
@@ -549,6 +552,14 @@ final class Orders
     public function setStatus(int $id, int $status): void
     {
         $this->db->update('orders', $id, ['statusId' => $status, 'changeTime' => time()]);
+    }
+
+    /** Předá událost měření, když ho web má. */
+    public function measure(string $kind, int $id): void
+    {
+        if ((new Measurement($this->shop))->on()) {
+            Jobs::add($this->db, $kind, $id);
+        }
     }
 
     /** @param array<string, mixed> $row */

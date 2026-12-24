@@ -2,11 +2,12 @@
 /**
  * Příjem poptávky z formuláře na webu (POST s poli z [inquiries] v cms.toml).
  *
- * Skriptu stránky (hlavička Accept: application/json nebo X-Requested-With: fetch) odpoví JSON {ok, reason?, silent?}.
+ * Skriptu stránky (hlavička Accept: application/json nebo X-Requested-With: fetch) odpoví JSON {ok, reason?, silent?, lead_id?}.
  * Prohlížeč bez JavaScriptu pošle zpět na stránku s ?odeslano=1 nebo ?chyba=<důvod> a kotvou formuláře. Texty pro
  * návštěvníka má stránka, tady je jen důvod: too_fast, rate_limited, invalid_name, invalid_email, invalid_phone,
  * missing_field, message_too_long, header_injection, spam_script, spam_name_url, spam_links, disposable_email,
  * blocked_origin, save_failed. silent = past chytila robota, poptávka se neuložila a měřit ji jako odeslanou se nemá.
+ * lead_id = číslo poptávky pro událost form:sent (measurement/mereni.js), nese ho web s evidencí měření.
  */
 declare(strict_types=1);
 
@@ -24,12 +25,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     exit;
 }
 
-$site = null;
+$site = $lead = null;
 [$ok, $outcome, $status, $note] = [false, 'save_failed', 500, ''];
 try {
     $site = Site::open();
-    $outcome = (new Form($site))->receive();
+    $form = new Form($site);
+    $outcome = $form->receive();
     [$ok, $status] = [true, 200];
+    $lead = $form->row === null ? null : (new Measurement($site))->received($form->row);
 } catch (Refused $e) {
     [$outcome, $status, $note] = [$e->reason, $e->status, (string) ($e->data['note'] ?? '')];
 } catch (\Throwable $e) {
@@ -42,8 +45,8 @@ $site?->log($outcome, Form::page(), $note);
 
 if (str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json')
     || str_contains((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? ''), 'fetch')) {
-    Http::reply(json_encode(['ok' => $ok] + ($ok ? [] : ['reason' => $outcome]) + ($outcome === 'honeypot' ? ['silent' => true] : []),
-        JSON_THROW_ON_ERROR), 'application/json; charset=utf-8', $status);
+    Http::reply(json_encode(['ok' => $ok] + ($ok ? [] : ['reason' => $outcome]) + ($outcome === 'honeypot' ? ['silent' => true] : [])
+        + ($lead === null ? [] : ['lead_id' => $lead]), JSON_THROW_ON_ERROR), 'application/json; charset=utf-8', $status);
 } else {
     Http::redirect((Form::page() ?: '/') . ($ok ? '?odeslano=1' : '?chyba=' . $outcome) . '#' . ($site->web['anchor'] ?? ''));
 }

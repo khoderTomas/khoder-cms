@@ -3138,9 +3138,10 @@
     }, true);
   }
 
-  /* ── pro nabidky.js: API, toast, dialogy, ikony; tools = .k-top__tools šasi nabídek ── */
+  /* ── pro další stránky editoru: API, toast, dialogy, ikony; tools = .k-top__tools šasi nabídek ── */
   window.KE = {api: api, toast: toast,
     dialog: dialog, closeDialog: closeDialog, ask: ask, sheet: sheet, closeSheet: closeSheet, ic: kic, banner: banner, help: help, tip: helpTip,
+    ownersHtml: ownersHtml, ownersGate: ownersGate,
     esc: esc, offline: offline, plural: plural, meta: meta, bar: bar, tools: SHELL ? $('.k-top__tools', SHELL) : null};
 
   /* ── po znovunačtení: toast a otevřený panel ── */

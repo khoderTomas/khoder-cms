@@ -132,7 +132,7 @@ class Shop(WP.Part):
         if unknown:
             raise ShopError("cms.toml [shop]: neznámé klíče %s." % ", ".join(unknown))
         dep = config.get("deploy") or {}
-        self.root = Path(root)
+        self.root, self.config = Path(root), config
         self.source = dep.get("source", "dist")
         self.url = (dep.get("site") or "").rstrip("/")
         self.path = str(s.get("path") or "prodej").strip("/")
@@ -289,8 +289,8 @@ class Shop(WP.Part):
     # ── PHP část ve složce webu (webpart.Part) ──
     def web_config(self):
         page = self.collection.page[len(self.source) + 1:]
-        return {"url": self.url, "product": page, "order": self.pages["order"] + ".html", "done": "/" + self.pages["done"],
-                "terms": self.pages["terms"] + ".html", "withdrawal": "/" + self.pages["withdrawal"]}
+        return dict({"url": self.url, "product": page, "order": self.pages["order"] + ".html", "done": "/" + self.pages["done"],
+                     "terms": self.pages["terms"] + ".html", "withdrawal": "/" + self.pages["withdrawal"]}, **WP.measured(self.config))
 
 
 def method(value):

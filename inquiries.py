@@ -35,8 +35,12 @@ nebo ho dodá hostitel (app.Web, inquiries=). Nepovinný atribut roles říká, 
                               suspicious, link: {label, url} | null, mail: null | waiting | failed} a k němu
                               {fields: [{key, label, value}], notes: {eshopRemark}, now: {title, text, tone} | null,
                               extra: [{title, rows: [[popisek, text, url | null]]}], emails: [{kind, name, status, error}],
-                              history: [{creationTime, text, author}], closedTime}
+                              history: [{creationTime, text, author}], closedTime,
+                              visit: [[popisek, text, url | null]]: odkud zákazník na web přišel, nepovinné}
   status (id, {statusId}) · notes (id, {eshopRemark}) · delete (id) · email (id, bez něj všechny nedoručené) → {error}
+
+Zdroj návštěvy (visit), číslo poptávky pro GA4 a zdroj v e-mailu dodává modul měření, když ho web má ([measurement],
+inquiries/lib/Measurement.php).
 
 link, now a extra jsou pro hostitele, který stav poptávek vede jinde: tlačítko na řádku, věta, co je na řadě,
 a oddíly detailu. Odkazy (url) jsou https nebo cesta začínající /, stejně tak image. Zdroj, který dovolí jen část
@@ -81,7 +85,7 @@ class Inquiries(WP.Part):
         unknown = sorted(set(s) - KEYS)
         _need(not unknown, "neznámé klíče %s.", ", ".join(unknown))
         dep = config.get("deploy") or {}
-        self.root = Path(root)
+        self.root, self.config = Path(root), config
         self.source = dep.get("source", "dist")
         self.url = (dep.get("site") or "").rstrip("/")
         _need(self.url, "chybí [deploy] site. Podle adresy webu se pozná, že formulář přišel z něj.")
@@ -133,8 +137,8 @@ class Inquiries(WP.Part):
 
     # ── PHP část ve složce webu (webpart.Part) ──
     def web_config(self):
-        return {"url": self.url, "anchor": self.anchor, "subject": self.subject, "noSubject": self.no_subject,
-                "keepMonths": self.keep_months, "links": self.links, "fields": self.fields}
+        return dict({"url": self.url, "anchor": self.anchor, "subject": self.subject, "noSubject": self.no_subject,
+                     "keepMonths": self.keep_months, "links": self.links, "fields": self.fields}, **WP.measured(self.config))
 
     # ── položka kolekce, o které poptávka je ──
     def pieces(self):

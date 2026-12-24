@@ -1,6 +1,6 @@
 /* Přehled poptávek (Khoder CMS, kostra stránky cms/app.py inquiries_page). Data a akce dává zdroj poptávek přes
    /api/inquiries, jejich tvar popisuje cms/inquiries.py. Co stránka ukáže a co na ní jde dělat, říká zdroj
-   v options. Poptávky píše kdokoli z internetu: každý text jde přes esc() a odkaz přes link(). Základ je v overview.js. */
+   v options. Poptávky píše kdokoli z internetu: každý text jde přes esc() a odkaz přes ko.link(). Základ je v overview.js. */
 document.addEventListener('DOMContentLoaded', function () {
   'use strict';
 
@@ -15,7 +15,7 @@ document.addEventListener('DOMContentLoaded', function () {
     acts: {done: function (b, x) { status(b, x, statuses().pop(), 'Poptávka je vyřízená.'); },
       undone: function (b, x) { status(b, x, statuses()[0], 'Poptávka je zpátky v K vyřízení.'); },
       email: function (b, x) { direct(b, 'email', x.id, {}, 'Upozornění odešlo.'); }, remove: remove}});
-  var KE = ko.KE, esc = ko.esc, ic = ko.ic, $ = ko.$, view = ko.view, when = ko.when, lines = ko.lines, button = ko.button, sub = ko.sub, sec = ko.sec, dl = ko.dl, direct = ko.direct;
+  var KE = ko.KE, esc = ko.esc, ic = ko.ic, $ = ko.$, view = ko.view, when = ko.when, lines = ko.lines, button = ko.button, sub = ko.sub, sec = ko.sec, dl = ko.dl, link = ko.link, direct = ko.direct;
   var SMALL = 'k-btn--secondary k-btn--sm';
 
   function find(id) { return view.data.todo.concat(view.data.inquiries).filter(function (x) { return String(x.id) === String(id); })[0]; }
@@ -26,10 +26,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
   /* ── text a odkazy ── */
   function who(x) { return x.fullName || x.email || ko.phone(x.phone); }
-  // odkaz jen na web nebo na stránku editoru, jiné schéma (javascript:) zůstane textem
-  function link(text, url) {
-    return /^(https?:\/\/|\/(?!\/))/i.test(url || '') ? '<a class="k-link" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(text) + '</a>' : esc(text);
-  }
   // předmět, který zákazník napsal jako odkaz („instagram.com/p/…“)
   function about(x) {
     var s = x.subject;
@@ -110,10 +106,11 @@ document.addEventListener('DOMContentLoaded', function () {
       + (topic && (s || x.fields.length) ? sec('O co jde', goods) : '')
       + sec('Zákazník', dl([x.fullName && ['Jméno', esc(x.fullName)], x.email && ['E-mail', ko.mailto(x.email)], x.phone && ['Telefon', ko.tel(x.phone)], !topic && subject]))
       + (can('notes') || x.notes.eshopRemark ? ko.remark(x.notes.eshopRemark, can('notes')) : '')
-      + sec('Odkud přišla', dl([x.page.path && ['Stránka', link(x.page.title || x.page.path, x.page.url)], ['Odesláno', ko.full(x.creationTime)],
-        x.suspicious && ['Filtr spamu', 'Bylo vyplněné i skryté pole, do kterého píšou roboti. Nejspíš ho doplnil prohlížeč, ale může jít o spam.']]))
+      + sec('Odkud přišla', dl(ko.rows(x.visit).concat([
+        x.page.path && ['Stránka', link(x.page.title || x.page.path, x.page.url)], ['Odesláno', ko.full(x.creationTime)],
+        x.suspicious && ['Filtr spamu', 'Bylo vyplněné i skryté pole, do kterého píšou roboti. Nejspíš ho doplnil prohlížeč, ale může jít o spam.']])))
       + (x.emails.length ? sec('E-maily', '<ul class="o-mails">' + x.emails.map(email).join('') + '</ul>') : '')
-      + x.extra.map(function (e) { return sec(esc(e.title), dl(e.rows.map(function (r) { return [esc(r[0]), link(r[1], r[2])]; }))); }).join('')
+      + x.extra.map(function (e) { return sec(esc(e.title), dl(ko.rows(e.rows))); }).join('')
       + (more.length ? sec('Změnit ručně', ko.acts(more)) : '')
       + (x.history.length ? ko.log(x.history.map(function (h) { return [h.creationTime, h.author, h.text]; })) : '');
     if (x.emails.some(function (m) { return (m.status === 'waiting' || m.status === 'running') && !m.error; })) ko.poll();

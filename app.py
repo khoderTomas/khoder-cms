@@ -19,8 +19,12 @@ GET  /                 seznam stránek (šasi hostitele)
      /api/orders | orders/count | orders/detail   data přehledu, dává je PHP část prodeje (shop.Client)
      /_poptavky        přehled poptávek z formuláře webu (static/inquiries.js)
      /api/inquiries | inquiries/count | inquiries/detail   data přehledu, dává je zdroj poptávek (inquiries.py)
+     /_mereni          měření webu s [measurement] (static/measurement.js), /_mereni/kontejner.json export pro GTM
+     /api/measurement  nastavení, plán a kontrola stránek (measuring.panel), measurement/server konverze a souhlasy z PHP
+                       části na webu, measurement/container stav publikovaného kontejneru
 POST /api/save | attrs | undo | discard | unlock | lock | source | seo | replace | publish | deploy
-     | collection | collection/photo | orders | orders/sold | orders/release | inquiries
+     | collection | collection/photo | orders | orders/sold | orders/release | inquiries | measurement
+     | measurement/settings
      (attrs = panel Další texty: alt, title, aria-label, placeholder a text v SVG, apply.save_attrs;
       collection = akce panelu kolekce, collection/photo = fotka do čekárny, collection.py;
       orders = akce s objednávkou, orders/sold a orders/release navíc přesunou kus v kolekci;
@@ -43,9 +47,12 @@ import blocks as B
 import buildlock
 import collection as CO
 import inquiries as IQ
+import measurement as ME
+import measuring as MG
 import publish as P
 import replace as R
 import shop as S
+import tagmanager as TM
 import view as V
 
 HTML = "text/html; charset=utf-8"
@@ -58,8 +65,10 @@ TYPES = {".html": HTML, ".css": "text/css; charset=utf-8", ".js": "text/javascri
          ".woff2": "font/woff2", ".woff": "font/woff", ".mp4": "video/mp4", ".webm": "video/webm",
          ".pdf": "application/pdf"}
 KINDS = {"handbuilt": "běžná", "generated": "ze šablony", "owner": "zamčená"}
-WRITES = {"save", "attrs", "undo", "discard", "source", "seo", "replace", "collection", "orders/sold", "orders/release"}
-ORDERS, INQUIRIES = "/_objednavky", "/_poptavky"
+WRITES = {"save", "attrs", "undo", "discard", "source", "seo", "replace", "collection", "orders/sold", "orders/release",
+          "measurement/settings"}
+ORDERS, INQUIRIES, MEASURING = "/_objednavky", "/_poptavky", "/_mereni"
+MEASURE_OPS = {"key", "test", "forgotten"}        # akce správy měření (measurement/sprava.php)
 # akce správy prodeje (shop/sprava.php)
 ORDER_OPS = {"status", "head", "notes", "shipment", "email", "problem", "withdrawal"}
 # Poptávky píše kdokoli z internetu: ve stránce s nimi běží jen skripty ze souborů, vložený text se nespustí
@@ -134,10 +143,11 @@ class Web:
     publish = jde tady publikovat (vývojový editor ne), publish_url = kde se publikuje, když tady ne,
     offline = hláška, když server neodpovídá (výchozí obecná v editor.js),
     shop = shop.Client pro přehled objednávek webu s [shop] (shop.client), bez něj přehled jen řekne, co chybí,
-    inquiries = zdroj poptávek (inquiries.py): inquiries.client webu s [inquiries], nebo vlastní zdroj hostitele."""
+    inquiries = zdroj poptávek (inquiries.py): inquiries.client webu s [inquiries], nebo vlastní zdroj hostitele,
+    measure = measuring.Client pro konverze webu s [measurement], bez něj panel Měření ukáže jen nastavení a plán."""
 
     def __init__(self, editor, publisher, host, base="", site=None, publish=True, publish_url=None,
-                 static_dir=None, check_drift=True, offline=None, shop=None, inquiries=None):
+                 static_dir=None, check_drift=True, offline=None, shop=None, inquiries=None, measure=None):
         self.editor, self.publisher, self.host = editor, publisher, host
         self.base = base.rstrip("/")
         self.site = (editor.site.url if site is None else site).rstrip("/")
@@ -145,7 +155,7 @@ class Web:
         self.publish_url = publish_url
         self.offline = offline
         self.selling = S.load(editor.root, editor.site.config)      # [shop] webu, None = web neprodává
-        self.shop = shop
+        self.shop, self.measure = shop, measure
         self.has_inquiries = bool(inquiries or IQ.load(editor.root, editor.site.config))
         self.inquiries = inquiries
         self.root = editor.root
@@ -244,6 +254,13 @@ class Web:
             return self._out(200, TYPES[".pdf"], self._shop().label(sub[len(ORDERS) + 1:-4], self._who()))
         if self.has_inquiries and sub == INQUIRIES:
             return self._out(200, HTML, self.inquiries_page(), {"Content-Security-Policy": INQUIRIES_CSP})
+        if self.measured() and sub == MEASURING:
+            return self._out(200, HTML, self.measurement_page())
+        if self.measured() and sub == MEASURING + "/kontejner.json":
+            m = ME.load(self.root, self.editor.site.config)
+            name = "%s-plan-%d.json" % (m.settings["container"], m.plan["version"])
+            return self._out(200, JSON, json.dumps(TM.container(m), ensure_ascii=False, indent=2) + "\n",
+                             {"Content-Disposition": 'attachment; filename="%s"' % name})
         if sub == "/_admin/ui.css" and hasattr(self.host, "ui_css"):
             return self._out(200, TYPES[".css"], self.host.ui_css().encode("utf-8"))
         if sub == "/_admin/site.css" and self.editor.site.css_rel:
@@ -324,6 +341,12 @@ class Web:
             return self._json(self.publisher.status())
         if name == "collection":
             return self._json(CO.panel(ed, q.get("key", [""])[0]))
+        if name == "measurement" and self.measured():
+            return self._json(MG.panel(ed))
+        if name == "measurement/container" and self.measured():
+            return self._json(MG.container(ME.load(self.root, ed.site.config), q.get("fresh", [""])[0] == "1"))
+        if name == "measurement/server" and self.measured():
+            return self._json(self.measure.call("overview", {"days": 28}, user=self._who()) if self.measure else None)
         if name == "orders":
             return self._json(self.orders({k: q.get(k, [""])[0] for k in ("list", "q", "page")}))
         if name == "orders/count":
@@ -431,6 +454,17 @@ class Web:
             if op == "delete":                       # smazaná poptávka zmizí i s historií
                 ed.audit("inquiry-delete", id=iid)
             r = {"ok": True, "error": (out or {}).get("error")}
+        elif name == "measurement/settings" and self.measured():
+            r = MG.save(ed, d)
+            if r.get("ok") and not r.get("unchanged"):
+                ed.audit("measurement", entry=r.get("entry"), pages=r.get("pages_changed"))
+        elif name == "measurement" and self.measured():
+            self._admin("Klíč a data měření")
+            if self.measure is None or str(d["op"]) not in MEASURE_OPS:
+                return self._error("Serverová část měření na tomhle editoru není zapnutá.", 404)
+            ed.audit("measurement", op=d["op"])      # klíč do záznamu nepatří
+            body = {"key": lambda: {"secret": str(d["secret"])}, "forgotten": lambda: {"clients": [str(x) for x in d["clients"]]}}.get(d["op"], dict)()
+            r = {"ok": True, "server": self.measure.call(d["op"], None, body, self._who())}
         elif name == "collection/photo":
             r = {"ok": True, "photo": CO.stage_photo(ed, CO.get(ed.site, str(d["key"])), d["big"], d["small"])}
         elif name in ("publish", "deploy"):
@@ -486,6 +520,11 @@ class Web:
         for p in d["soldProducts"]:
             p["move"] = p["code"] in waiting
         return d
+
+    # ── měření ──
+    def measured(self):
+        """Má web v cms.toml [measurement]?"""
+        return bool(self.editor.site.config.get("measurement"))
 
     # ── data ──
     def pages(self):
@@ -598,6 +637,8 @@ class Web:
             colls += self._inbox(ORDERS, "receipt", "Objednávky", "orders" if self.shop else "")
         if self.has_inquiries and self._sees_inquiries():
             colls += self._inbox(INQUIRIES, "inbox", "Poptávky", "inquiries" if self.inquiries else "")
+        if self.measured():
+            colls += self._inbox(MEASURING, "chart-line", "Měření", "")
         pub = ('<button class="k-btn k-btn--primary" type="button" id="kePublish"%s>%sPublikovat'
                '<span class="k-btn__count" id="keCount"%s>%d</span></button>'
                % ("" if self.publish and total else " disabled", ic("send"), "" if total else " hidden", total))
@@ -710,6 +751,24 @@ class Web:
             body = head + self._cards("Všechny poptávky", "Hledat poptávku", "Které poptávky", "Hledat", "inquiries.js")
         metas = {"ke-mode": "inquiries", "ke-base": self.base, "ke-role": A.actor()["role"], "ke-publish": "1" if self.publish else "0"}
         return self.host.page("Poptávky · editor webu", body, [("Web", self.base + "/"), ("Poptávky", None)], metas)
+
+    def measurement_page(self):
+        """Panel Měření: kostra stránky, obsah má static/measurement.js."""
+        esc, ic = html.escape, self.host.ic
+        tabs = "".join('<button class="k-tab" type="button" role="tab" data-tab="%s" aria-selected="%s">%s%s</button>'
+                       % (k, "true" if not i else "false", ic(icon), label)
+                       for i, (k, icon, label) in enumerate((("prehled", "chart-line", "Přehled"), ("udalosti", "list-checks", "Události"),
+                                                             ("nastaveni", "sliders-horizontal", "Nastavení"))))
+        body = ('<link rel="stylesheet" href="%s">\n<div class="k-page-head"><div class="k-page-head__text"><h1 class="k-h1">Měření</h1></div>'
+                '<div class="k-page-head__actions"><a class="k-btn k-btn--secondary" href="%s/?mereni=ladeni" target="_blank" rel="noopener">'
+                '%sVyzkoušet na webu</a></div></div>\n<div class="k-tabs m-tabs" role="tablist" aria-label="Měření">%s</div>\n'
+                '<div class="m-notices" id="mNotices"></div>\n<div id="mBody"><section class="k-card"><div class="m-load">'
+                '<span class="k-skel k-skel--block"></span></div></section></div>\n<script src="%s" defer></script>'
+                % (self._own("measurement.css"), esc(self.site), ic("mouse-pointer-click"), tabs, self._own("measurement.js")))
+        metas = {"ke-mode": "measurement", "ke-base": self.base, "ke-role": A.actor()["role"], "ke-publish": "1" if self.publish else "0",
+                 "ke-orders": self.base + ORDERS if self.shop else "",
+                 "ke-inquiries": self.base + INQUIRIES if self.has_inquiries and self.inquiries and self._sees_inquiries() else ""}
+        return self.host.page("Měření · editor webu", body, [("Web", self.base + "/"), ("Měření", None)], metas)
 
     def source_page(self, slug):
         ed = self.editor

@@ -8,6 +8,7 @@ režim, uživatelé z příkazové řádky, sync checkoutu s restartem a Publiko
 """
 import http.client
 import json
+import math
 import os
 import re
 import shutil
@@ -33,6 +34,7 @@ import editor as E      # noqa: E402
 import gitsync as G     # noqa: E402
 import htmltext as H    # noqa: E402
 import login as L       # noqa: E402
+import measurement as ME   # noqa: E402
 import publish as P     # noqa: E402
 
 URL = "https://editor.example.cz"
@@ -588,8 +590,9 @@ class InstallGuideTest(unittest.TestCase):
                               "install/github-deploy.yml", "bin/cms-deploy"}, set(files))
         self.assertEqual([c for c in cmds if not (CMS / c).is_file()], [])
         self.assertEqual([f for f in files if not (CMS / f).is_file()], [])
-        php = "".join((CMS / f).read_text(encoding="utf-8") for f in ("shop/lib/Shop.php", "inquiries/lib/Site.php"))
-        # popsané v hlavičce editor.py, nebo je čte PHP část prodeje a poptávek
+        php = "".join((CMS / f).read_text(encoding="utf-8")
+                      for f in ("shop/lib/Shop.php", "inquiries/lib/Site.php", "measurement/lib/Site.php"))
+        # popsané v hlavičce editor.py, nebo je čte PHP část prodeje, poptávek a měření
         self.assertEqual(sorted(n for n in names if "  %s " % n not in self.code and "ENV = '%s';" % n not in php), [])
         self.assertEqual({k for k in re.findall(r"^(CMS_\w+)=", self.install["editor.env"], re.M)} - names, set())
 
@@ -651,8 +654,9 @@ class InstallGuideTest(unittest.TestCase):
         sock = re.search(r"^listen = (\S+)$", pool, re.M)[1]
         self.assertIn("php_fastcgi @%s unix/%s\n" % (path, sock), caddy)
         self.assertIn("fastcgi_pass unix:%s;" % sock, guide)
-        self.assertIn("prodej php /var/www/mojedilna/%s/uklid.php" % path, guide)
-        self.assertIn("| sudo tee /etc/cron.d/%s\n" % path, guide)
+        if "uklid" in entry:
+            self.assertIn("prodej php /var/www/mojedilna/%s/uklid.php" % path, guide)
+            self.assertIn("| sudo tee /etc/cron.d/%s\n" % path, guide)
         self.assertIn("cms/install/%s.php /var/www/mojedilna.%s.php" % (path, path), guide)
         self.assertIn("`%s=<token>`" % env, guide)
         self.assertIn("#%s=\n" % env, self.install["editor.env"])
@@ -670,8 +674,7 @@ class InstallGuideTest(unittest.TestCase):
         self.assertLessEqual({"database", "token", "secretKey", "webhookSecret", "homeDeliveryId", "keepYears"}, set(keys))
 
     def test_inquiries_section_matches_code(self):
-        guide, php, keys = self.php_part("inquiries", "poptavky", "## 7. Poptávky", "## Web na jiném serveru",
-                                         "CMS_INQUIRIES_TOKEN")
+        guide, php, keys = self.php_part("inquiries", "poptavky", "## 7. Poptávky", "## 8. Měření", "CMS_INQUIRIES_TOKEN")
         self.assertLessEqual({"database", "token", "to", "mail", "host", "from", "overviewUrl", "log", "hosts"}, set(keys))
         # čísla v návodu a v README jsou ta z kódu
         readme = (CMS / "README.md").read_text(encoding="utf-8")
@@ -686,6 +689,39 @@ class InstallGuideTest(unittest.TestCase):
         self.assertIn("se během 15 hodin zkusí ještě pětkrát", readme)
         self.assertIn("nejméně %s znaků" % re.search(r"strlen\(\$token\) < (\d+)", "".join(php.values()))[1], guide)
 
+    def test_measurement_section_matches_code(self):
+        guide, php, keys = self.php_part("measurement", "mereni", "## 8. Měření", "## Web na jiném serveru",
+                                         "CMS_MEASUREMENT_TOKEN")
+        self.assertLessEqual({"database", "token"}, set(keys))
+        self.assertIn("nejméně %s znaků" % re.search(r"strlen\(\$token\) < (\d+)", "".join(php.values()))[1], guide)
+        self.assertNotIn("/etc/cron.d/mereni", guide)                  # frontu a úklid pouští samotné požadavky
+        readme = (CMS / "README.md").read_text(encoding="utf-8")
+        readme = readme[readme.index("## Měření"):readme.index("## Editor jako server")]
+        # tabulka v README vyjmenuje všechny události z plánu a page_view, který posílá značka Googlu
+        plan = json.loads((CMS / "measurement" / "plan.json").read_text(encoding="utf-8"))
+        table = readme[readme.index("| Událost |"):readme.index("Kterou událost web opravdu má")]
+        named = {n for row in table.splitlines() if row.startswith("| `") for n in re.findall(r"`(\w+)`", row.split("|")[1])}
+        self.assertEqual(named, set(plan["events"]) | {"page_view"})
+        # lhůty v README a v Provozu jsou ty z kódu
+        self.assertEqual(self.days(php["Consents.php"], "KEEP"), 4 * 365)
+        self.assertIn("drží server 4 roky", readme.replace("\n", " "))
+        self.assertEqual((ME.CONSENT["months"], ME.CONSENT["remind"]), (12, 6))
+        self.assertIn("platí 12 měsíců, po odmítnutí se web půl roku neptá", readme.replace("\n", " "))
+        self.assertIn("ještě pětkrát během 15 hodin", readme)
+        self.assertEqual(round(self.days(php["Conversions.php"], "KEEP") / 30.4), 14)
+        self.assertEqual(self.days(php["Conversions.php"], "PERSON"), 90)
+        run = self.guide[self.guide.index("## Provoz"):].replace("\n  ", " ")
+        self.assertIn("Konverze v evidenci měření se smaže po 14 měsících a doklad o souhlasu po 4 letech, "
+                      "číslo prohlížeče u konverze už po 90 dnech.", run)
+        # soubory v tabulce README existují
+        files = re.findall(r"`((?:measurement/|static/)?[\w.]+\.(?:py|js|json|php))`", readme[:readme.index("```toml")])
+        self.assertIn("measurement/api.php", files)
+        self.assertEqual([f for f in files if not (CMS / f).is_file()], [])
+
+    def days(self, code, name):
+        """Lhůta z konstanty PHP ve dnech: `private const KEEP = 4 * 365 * self::DAY;`."""
+        return math.prod(int(x) for x in re.search(r"const %s = ([\d *]+) \* self::DAY;" % name, code)[1].split("*"))
+
 
 if __name__ == "__main__":
     unittest.main()
@@ -697,7 +733,10 @@ class TextsTest(unittest.TestCase):
              "seo.py", "shop.py", "webpart.py", "static/editor.js", "static/orders.js", "static/inquiries.js",
              "static/overview.js", "shop/sprava.php", "shop/lib/Admin.php", "shop/lib/Jobs.php", "inquiries/sprava.php",
              "inquiries/lib/Admin.php", "inquiries/lib/Jobs.php", "inquiries/lib/Notice.php", "php/Module.php",
-             "php/Smtp.php", "php/Database.php")
+             "php/Smtp.php", "php/Database.php", "measurement.py", "measuring.py", "tagmanager.py",
+             "static/measurement.js", "measurement/sprava.php", "measurement/ladeni.js", "measurement/lib/Consents.php",
+             "measurement/lib/Conversions.php", "measurement/lib/Ga4.php", "measurement/lib/Jobs.php",
+             "shop/lib/Measurement.php", "inquiries/lib/Measurement.php")
     INFORMAL = re.compile(
         r"(?<![\w-])(?i:zkus|počkej|načti|ulož|zruš|klikni|klepni|přepiš|uprav|oprav|vyber|vyplň|potvrď|spusť|zkontroluj|"
         r"otevři|vrať|zahoď|odemkni|obnov|přihlas|publikuj|označ|nahraj|dokonči|udělej|napiš|tebe|tobě|tvůj|tvoje|jsi|"

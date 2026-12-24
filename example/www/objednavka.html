@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Google Tag Manager -->
+<script type="application/json" data-mereni="page">{"container":"GTM-EXAMPLE","host":"example.com","currency":"CZK","consent":{"mode":"basic","revision":1,"months":12,"remind":6,"purposes":["analytics","marketing"]},"gateways":["stripe.com","gopay.cz","gopay.com","comgate.cz","payu.com","csob.cz","gpwebpay.com"],"layer":{"page":{"page_type":"checkout","content_group":"Objednávka","page_language":"cs"},"platforms":{"ga4":"G-EXAMPLE123","google_ads":"AW-123456789"},"gtm.blocklist":["customScripts"]}}</script>
+<script src="/mereni/mereni.js" defer></script>
+<!-- End Google Tag Manager -->
 <title>Objednávka | Truhlářství Habr</title>
 <meta name="description" content="Doprava, vaše údaje a platba kartou za hotový kus z dílny.">
 <meta name="robots" content="noindex">
@@ -10,6 +14,29 @@
 <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
+<!-- PARTIAL:consent -->
+<section class="consent" data-mereni="consent" aria-labelledby="consent-title" tabindex="-1" data-nosnippet hidden>
+  <div class="consent__view" data-mereni-view="ask">
+    <h2 id="consent-title">Smíme měřit, jak web používáte?</h2>
+    <p>S&nbsp;vaším souhlasem uvidíme v&nbsp;Google Analytics, které stránky pomáhají. Podrobnosti najdete v&nbsp;<a href="/ochrana-osobnich-udaju#cookies">ochraně osobních údajů</a>.</p>
+    <p data-mereni-for="marketing">V&nbsp;Google Ads uvidíme, které reklamy přivedly zákazníka. Google údaje použije i&nbsp;k&nbsp;personalizaci reklam (<a href="https://business.safety.google/privacy/" target="_blank" rel="noopener">jak s&nbsp;nimi nakládá</a>).</p>
+    <p class="consent__actions">
+      <button type="button" class="button" data-mereni-choice="all">Povolit</button>
+      <button type="button" class="button" data-mereni-choice="none">Odmítnout</button>
+      <button type="button" class="button button--quiet" data-mereni-choice="settings" data-mereni-for="marketing">Vybrat</button>
+    </p>
+  </div>
+  <div class="consent__view" data-mereni-view="settings" hidden>
+    <h2>Co smíme měřit</h2>
+    <label class="consent__purpose"><input type="checkbox" data-mereni-purpose="analytics"><span><strong>Návštěvnost webu</strong>Google Analytics: které stránky a&nbsp;kusy lidi zajímají. Cookies vydrží 13&nbsp;měsíců.</span></label>
+    <label class="consent__purpose" data-mereni-for="marketing"><input type="checkbox" data-mereni-purpose="marketing"><span><strong>Účinnost reklam</strong>Google Ads: která reklama přivedla objednávku nebo poptávku. Cookies vydrží 90&nbsp;dní.</span></label>
+    <p class="consent__actions">
+      <button type="button" class="button" data-mereni-choice="selected">Uložit výběr</button>
+      <button type="button" class="button button--quiet" data-mereni-choice="none">Odmítnout vše</button>
+    </p>
+  </div>
+</section>
+<!-- /PARTIAL:consent -->
 <!-- PARTIAL:header -->
 <header class="site-header">
   <div class="site-header__inner">
@@ -202,6 +229,7 @@
       <a href="/kontakt">Kontakt</a>
       <a href="/ochrana-osobnich-udaju">Ochrana osobních údajů</a>
       <a href="/obchodni-podminky">Obchodní podmínky</a>
+      <button type="button" class="link" data-mereni="consent-open" data-mereni-for="analytics">Nastavení cookies</button>
       <a class="button button--quiet" href="/odstoupeni-od-smlouvy">Odstoupit od smlouvy</a>
     </nav>
     <p class="site-footer__name">Truhlářství Habr</p>

@@ -7,7 +7,7 @@ namespace Cms\Inquiries;
 use Cms\Refused;
 
 require_once __DIR__ . '/start.php';
-foreach (['Store', 'Site', 'Notice', 'Jobs', 'Form', 'Admin'] as $file) {
+foreach (['Store', 'Site', 'Measurement', 'Notice', 'Jobs', 'Form', 'Admin'] as $file) {
     require_once __DIR__ . "/$file.php";
 }
 

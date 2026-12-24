@@ -23,7 +23,7 @@ abstract class Module
         public readonly string $root,
     ) {
         date_default_timezone_set((string) ($config['timezone'] ?? 'Europe/Prague'));
-        Http::$caFile = $config['caFile'] ?? null;
+        Http::$caFile = $config['caFile'] ?? Http::$caFile;      // měření běží i uvnitř prodeje a poptávek
     }
 
     public static function open(): static
@@ -36,12 +36,19 @@ abstract class Module
         $root = str_replace("\\", "/", (string) realpath("$dir/{$web['root']}"));
         $file = (string) ($_SERVER[static::ENV] ?? '') ?: (string) getenv(static::ENV) ?: "$root." . static::FILE . '.php';
         $config = is_file($file) && is_readable($file) ? require $file : null;
-        if (!is_array($config)) {
-            // bez nastavení není token, tenhle text dostane každý, kdo si o správu řekne: cesta patří jen do logu
-            throw new SetupError('Chybí nastavení ' . static::OF . ' na serveru, nebo ho uživatel PHP nepřečte. Cesta je v logu PHP.',
-                'Chybí nastavení ' . static::OF . " $file, nebo ho uživatel PHP nepřečte.");
-        }
-        return new static($config, $web, $root);
+        return new static(is_array($config) ? $config : static::missing($file), $web, $root);
+    }
+
+    /**
+     * Nastavení na serveru chybí. Modul, který bez něj něco umí, vrátí náhradní.
+     *
+     * @return array<string, mixed>
+     */
+    protected static function missing(string $file): array
+    {
+        // bez nastavení není token, tenhle text dostane každý, kdo si o správu řekne: cesta patří jen do logu
+        throw new SetupError('Chybí nastavení ' . static::OF . ' na serveru, nebo ho uživatel PHP nepřečte. Cesta je v logu PHP.',
+            'Chybí nastavení ' . static::OF . " $file, nebo ho uživatel PHP nepřečte.");
     }
 
     /** Cesta k evidenci. Ve složce webu by ji mohl kdokoli stáhnout. */

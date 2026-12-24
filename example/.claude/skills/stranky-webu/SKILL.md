@@ -1,6 +1,6 @@
 ---
 name: stranky-webu
-description: Postupy pro změny stránek webu s Khoder CMS, po kterých zůstanou texty editovatelné v editoru – nová stránka, sekce, FAQ, obrázek, údaj z dat (data-site), cena a doprava (data-shop), objednávka, JSON-LD, hlavička stránky, nový krok buildu a čtení reportu pokrytí. Použij při každé změně HTML ve www/, šablon v content/partials/, content/pages.json, content/site.json nebo build/web.py.
+description: Postupy pro změny stránek webu s Khoder CMS, po kterých zůstanou texty editovatelné v editoru – nová stránka, sekce, FAQ, obrázek, údaj z dat (data-site), cena a doprava (data-shop), objednávka, formulář, měření (data-mereni), JSON-LD, hlavička stránky, nový krok buildu a čtení reportu pokrytí. Použij při každé změně HTML ve www/, šablon v content/partials/, content/pages.json, content/site.json nebo build/web.py.
 ---
 
 # Stránky webu s Khoder CMS
@@ -28,7 +28,9 @@ Stejnou kontrolu pouští editor při každém uložení a úpravu, která by ne
 3. Přepište hlavičku stránky (oddíl Hlavička stránky níž) a obsah v `<main>`.
 4. Odkaz do menu nebo patičky patří do `content/partials/header.html` nebo `footer.html`, ne do
    stránky. `aria-current="page"` nepište, build ho dá odkazu na stránku samu.
-5. Spusťte `python build/build.py`, `python build/sitemap.py` a `python cms/coverage.py --pages`.
+5. Do `PAGE_TYPES` v `build/web.py` přidejte typ stránky a skupinu, pod kterou ji správce uvidí v přehledech
+   návštěvnosti: `"<slug>": ("content", "Ceník")`. Blok měření v hlavičce stránky přepíše build.
+6. Spusťte `python build/build.py`, `python build/sitemap.py` a `python cms/coverage.py --pages`.
 
 Stránku smažte ze `www/` i z `content/pages.json` najednou a spusťte build a sitemapu. Odkazy, které na
 ni vedou, ohlásí kontrola. Z cíle deploye soubor nezmizí, deploy nic nemaže.
@@ -172,6 +174,17 @@ ji mění zvlášť v panelu SEO.
   z přepínačů (`input type="radio"`), popisky v `<option>` správce klikem neupraví.
 - Odkaz s předvyplněným formulářem: `/kontakt?zajem=kus&kus=<název>#poptavka` (`ask` v `build/kusy.py`).
 - Změnu vyzkoušejte celou: `python cms/tests/shop_world.py --root .`.
+
+## Měření
+
+- **Kliknutí na telefon, e-mail a WhatsApp** se počítá samo, karty výpisu a stránky kusů taky.
+- **Důležitá výzva** dostane `data-mereni-cta` s krátkým názvem bez diakritiky, který zůstane stejný, i když se text
+  tlačítka změní: `<a class="button" href="/kontakt#poptavka" data-mereni-cta="poptat-uvod">Poptat zakázku</a>`.
+- **Formulář** dostane `data-mereni-form="<název>"`. Skript webu po odpovědi serveru ohlásí `form:sent` s číslem poptávky,
+  při chybě `form:error`, vzor je ve `www/assets/poptavka.js`. Poptávka se počítá, teprve když ji server přijme.
+- **Blok mezi `<!-- Google Tag Manager -->` a `<!-- End Google Tag Manager -->`** píše build. Další měřicí kód, video, mapu
+  ani písmo z cizí domény do stránky nevkládejte, načetly by se i návštěvníkovi, který měření odmítl.
+- Zkontrolujte `python cms/measurement.py kontrola`.
 
 ## JSON-LD
 

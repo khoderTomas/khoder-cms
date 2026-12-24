@@ -1,0 +1,36 @@
+/* Panel ladění měření (ladeni.js). Žije ve vlastním stínovém stromu, vzhled webu na něj nesahá a on na vzhled webu taky ne. */
+:host { all: initial; }
+.box {
+  position: fixed; right: 12px; bottom: 12px; z-index: 2147483000; display: flex; flex-direction: column;
+  width: min(560px, calc(100vw - 24px)); max-height: min(60vh, 560px); overflow: hidden;
+  background: #fff; color: #1b1d21; border: 1px solid #c6cad2; border-radius: 10px; box-shadow: 0 10px 34px rgba(0, 0, 0, .22);
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px; background: #22262e; color: #fff; }
+.head strong { flex: 1 1 130px; font-size: 14px; }
+button { padding: 5px 10px; border: 1px solid #5a6170; border-radius: 6px; background: #343a46; color: #fff; font: inherit; cursor: pointer; }
+button:hover { background: #444b59; }
+button:focus-visible, summary:focus-visible { outline: 2px solid #4c8dff; outline-offset: 2px; }
+.info { display: grid; gap: 2px; margin: 0; padding: 10px 12px; background: #eef0f4; border-bottom: 1px solid #d6dae1; }
+.info div { display: flex; gap: 8px; }
+dt { flex: 0 0 74px; color: #565d6b; }
+dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.rows { margin: 0; padding: 0; overflow: auto; list-style: none; }
+.rows li { border-bottom: 1px solid #e4e7ec; }
+.is-hit { background: #f4f6fa; }
+summary { display: grid; grid-template-columns: 62px 1fr auto; gap: 8px; align-items: baseline; padding: 7px 12px; cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+time { color: #565d6b; font-variant-numeric: tabular-nums; }
+b { overflow-wrap: anywhere; }
+.is-hit b { font-weight: 500; }
+.state { color: #565d6b; text-align: right; white-space: nowrap; }
+.is-bad .state, .bad { color: #b3261e; font-weight: 600; }
+.bad { margin: 0; padding: 2px 12px 4px 82px; }
+pre { margin: 0; padding: 8px 12px 12px; overflow: auto; max-height: 260px; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.is-small .info, .is-small .rows { display: none; }
+.is-top { top: 12px; bottom: auto; max-height: min(40vh, 560px); }
+@media (max-width: 480px) {
+  .box { right: 0; bottom: 0; width: 100vw; border-radius: 10px 10px 0 0; max-height: 45vh; }
+  .is-top { top: 0; bottom: auto; border-radius: 0 0 10px 10px; max-height: 34vh; }
+  .head strong { flex-basis: 100%; }
+}

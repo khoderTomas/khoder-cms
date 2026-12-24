@@ -104,9 +104,12 @@ final class Jobs extends Queue
             return;
         }
         $months = (int) $this->site->web['keepMonths'];
+        $measured = new Measurement($this->site);
         if ($months > 0) {
             $this->db->run('DELETE FROM inquiries WHERE creationTime < ?', [self::monthsAgo($months)]);
+            $measured->expired(self::monthsAgo($months));
         }
+        $measured->tick();
         $this->db->run('DELETE FROM attempts WHERE time < ?', [time() - 86400]);
     }
 

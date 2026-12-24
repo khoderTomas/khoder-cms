@@ -38,12 +38,15 @@ final class Jobs extends Queue
     {
         (new self($shop))->run();
         (new Orders($shop))->sweep();
+        (new Measurement($shop))->tick();
     }
 
     protected function work(array $job): void
     {
         if ($job['kind'] === 'shipment') {
             $this->ship($job['orderId']);
+        } elseif (str_starts_with($job['kind'], 'measure-')) {
+            (new Measurement($this->shop))->job($this->orders, $job['kind'], $job['orderId']);
         } else {
             $this->mail($job);
         }
@@ -71,7 +74,10 @@ final class Jobs extends Queue
         if ($job['orderId'] === 0) {
             return;
         }
-        if ($job['kind'] !== 'shipment') {
+        if (str_starts_with($job['kind'], 'measure-')) {
+            $this->orders->event($job['orderId'], 'Měření se o ' . (str_contains($job['kind'], 'refund') ? 'vratce' : 'nákupu')
+                . ' nedozvědělo. ' . $e->getMessage());
+        } elseif ($job['kind'] !== 'shipment') {
             $this->orders->event($job['orderId'], self::NAMES[$job['kind']] . ' se nepodařilo odeslat. ' . $e->getMessage());
         } elseif ($e instanceof RemoteError && $e->sent && $e->status !== 400) {
             $this->unsure($job['orderId'], $e->getMessage());
@@ -213,6 +219,10 @@ final class Jobs extends Queue
             default => 'Zásilku se nepodařilo založit: ' . $parcel['error'],
         });
         $m->h('Zákazník')->p(self::customer($o));
+        $source = (new Measurement($this->shop))->source($o['code']);
+        if ($source !== '') {
+            $m->h('Odkud přišel')->p($source);
+        }
         return $this->overview($m, $o['code']);
     }
 

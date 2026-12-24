@@ -37,6 +37,8 @@ Proměnné prostředí:
   CMS_SHOP_URL    adresa PHP části prodeje (výchozí <adresa webu>/<[shop] path>), zkušební nebo vnitřní adresa
   CMS_INQUIRIES_TOKEN  přehled poptávek webu s [inquiries]: token z nastavení poptávek na serveru, bez něj přehled chybí
   CMS_INQUIRIES_URL    adresa PHP části poptávek (výchozí <adresa webu>/<[inquiries] path>)
+  CMS_MEASUREMENT_TOKEN  konverze webu s [measurement]: token z nastavení měření na serveru, bez něj panel ukáže jen nastavení
+  CMS_MEASUREMENT_URL    adresa PHP části měření (výchozí <adresa webu>/<[measurement] path>)
 
 Cesty: /prihlaseni, POST /prihlaseni a /odhlasit, /health; všechno ostatní je editor (app.py).
 """
@@ -61,6 +63,7 @@ import apply as A
 import gitsync as G
 import inquiries as IQ
 import login as L
+import measuring as MG
 import publish as P
 import shop as S
 
@@ -184,11 +187,12 @@ class Server(ThreadingHTTPServer):
 class App:
     """root = repo webu (checkout), public_url + users = služba s přihlášením, jinak lokální režim.
     sessions = cesta k SQLite se sezeními (None = paměť). shop_token a shop_url = přístup k objednávkám webu
-    s prodejem (shop.client), inquiries_token a inquiries_url k poptávkám (inquiries.client). publisher a check_drift jdou podstrčit testům."""
+    s prodejem (shop.client), inquiries_token a inquiries_url k poptávkám (inquiries.client), measurement_token
+    a measurement_url ke konverzím (measuring.client). publisher a check_drift jdou podstrčit testům."""
 
     def __init__(self, root, port=PORT, public_url=None, users=None, sessions=None, journal_dir=None,
                  work_dir=None, publisher=None, check_drift=True, shop_token=None, shop_url=None,
-                 inquiries_token=None, inquiries_url=None):
+                 inquiries_token=None, inquiries_url=None, measurement_token=None, measurement_url=None):
         if public_url and users is None:
             raise ValueError("Veřejná adresa bez přihlášení: chybí soubor uživatelů (CMS_USERS).")
         self.root = Path(root).resolve()
@@ -205,7 +209,8 @@ class App:
         self.web = W.Web(editor, publisher, Host(self), publish=bool(self.public) or cfg["local_publish"],
                          publish_url=cfg["publish_url"], static_dir=STATIC, check_drift=check_drift, offline=OFFLINE,
                          shop=S.client(editor.site, shop_token, shop_url),
-                         inquiries=IQ.client(editor.site, inquiries_token, inquiries_url))
+                         inquiries=IQ.client(editor.site, inquiries_token, inquiries_url),
+                         measure=MG.client(editor.site, measurement_token, measurement_url))
         self.title = urllib.parse.urlsplit(self.web.site).netloc or "Editor webu"
         if check_drift:
             threading.Thread(target=self.web.check_drift, daemon=True).start()
@@ -594,7 +599,8 @@ def app_from_env(env, root):
                    sessions=env.get("CMS_SESSIONS") or None, journal_dir=env.get("CMS_JOURNAL") or None,
                    work_dir=env.get("CMS_WORK") or None, shop_token=env.get("CMS_SHOP_TOKEN") or None,
                    shop_url=env.get("CMS_SHOP_URL") or None, inquiries_token=env.get("CMS_INQUIRIES_TOKEN") or None,
-                   inquiries_url=env.get("CMS_INQUIRIES_URL") or None)
+                   inquiries_url=env.get("CMS_INQUIRIES_URL") or None, measurement_token=env.get("CMS_MEASUREMENT_TOKEN") or None,
+                   measurement_url=env.get("CMS_MEASUREMENT_URL") or None)
     except ValueError as e:
         raise SystemExit(str(e)) from None
 

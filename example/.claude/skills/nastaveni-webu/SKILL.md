@@ -1,6 +1,6 @@
 ---
 name: nastaveni-webu
-description: Vlastní web z ukázkového webu Khoder CMS a jeho nastavení – požadavky (Python 3.12+), adresa webu a cms.toml, údaje firmy v content/site.json, adaptér build/cms_adapter.py (TITLE_SUFFIX, panel SEO, menu), deploy z gitu do složky, přes rsync nebo sftp, editor lokálně i jako služba na serveru, prodej kusů (Stripe, Zásilkovna, doprava) a poptávky z formuláře nebo jejich odebrání. Použij při zakládání webu z ukázky, změně domény, názvu webu nebo struktury hlavičky a při nastavení či ladění deploye, editoru, prodeje a poptávek.
+description: Vlastní web z ukázkového webu Khoder CMS a jeho nastavení – požadavky (Python 3.12+), adresa webu a cms.toml, údaje firmy v content/site.json, adaptér build/cms_adapter.py (TITLE_SUFFIX, panel SEO, menu), deploy z gitu do složky, přes rsync nebo sftp, editor lokálně i jako služba na serveru, prodej kusů (Stripe, Zásilkovna, doprava), poptávky z formuláře a měření (Google Tag Manager, Google Analytics, Google Ads, lišta souhlasu) nebo jejich odebrání. Použij při zakládání webu z ukázky, změně domény, názvu webu nebo struktury hlavičky a při nastavení či ladění deploye, editoru, prodeje, poptávek a měření.
 ---
 
 # Nastavení webu s Khoder CMS
@@ -24,11 +24,13 @@ Postup od ukázky k vlastnímu webu. Po každém kroku musí `python build/build
    proto po prvním commitu `git branch -M main` a `git push -u origin main`.
 2. Motor převezměte do složky `cms/` z vydané verze (`git subtree add` chce aspoň jeden commit):
    ```
-   git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.6.0 --squash
+   git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.7.0 --squash
    ```
    Ve webu se `cms/` neupravuje. Novou verzi stáhne `git subtree pull` podle `cms/UPGRADING.md`.
 3. `python build/build.py` a `python cms/coverage.py` musí projít ještě před první změnou. Od teď
    se každá změna dá vrátit.
+4. Obsah `content/mereni.json` nahraďte prázdným objektem `{}` a pusťte build. Identifikátory v ukázce jsou
+   smyšlené. S prázdným nastavením web neměří a lištu souhlasu neukazuje, dokud správce nevyplní vlastní (oddíl Měření).
 
 ## 2. Adresa webu
 
@@ -178,3 +180,35 @@ Formulář na stránce Kontakt ukládá poptávky na server a správce je vyřiz
 `www/poptavky/`, `www/assets/poptavka.js` a ve `www/kontakt.html` formulář i řádek s tím skriptem. Sekci s kotvou
 `#poptavka` nechte, vede na ni hlavička a další stránky. Odkaz ze stránek kusů (`ask` v `build/kusy.py`) nasměrujte
 na `/kontakt` a z Ochrany osobních údajů smažte větu o formuláři. Pak `python build/build.py`.
+
+## 9. Měření
+
+Web vypisuje datovou vrstvu, zeptá se na souhlas a události předá Google Tag Manageru. Identifikátory vyplní správce
+v panelu Měření. Jak to funguje, popisuje `cms/README.md` v oddílu Měření.
+
+1. **Typy stránek:** `PAGE_TYPES` v `build/web.py` říká, co stránka je a do které skupiny v přehledech patří, třeba
+   `"cenik": ("content", "Ceník")`. Možné typy vyjmenovává `page_type` v `cms/measurement/plan.json`. Stránka bez řádku
+   je `content` ve skupině Ostatní.
+2. **Texty.** Lišta je v `content/partials/consent.html`, oddíl Cookies a měření ve `www/ochrana-osobnich-udaju.html`.
+   Upravte je podle webu a nechte zkontrolovat. Odstavce s `data-mereni-for` přepíná build podle toho, co web opravdu
+   měří, proto atributy nechte.
+3. **Co má web navíc.** Vlastní událost popište v souboru, na který ukazuje `events` v sekci `[measurement]`, a ze skriptu
+   webu ji pošlete přes `window.mereni.event()`. Tvar popisuje hlavička `cms/measurement.py`. Cizí doménu, ze které
+   stránka načítá i bez souhlasu (písmo, obrázky), přidejte do `allowed`.
+4. **Zkouška u sebe:** `python cms/tests/shop_world.py --root .` (PHP 8.3+), web otevřete s `?mereni=ladeni` za adresou
+   a projděte ho. Panel u každé události ukáže, co na ní nesedí. Stránky proti plánu zkontroluje
+   `python cms/measurement.py kontrola`.
+5. **Server a účty Google** podle `cms/INSTALACE.md` § 8. Evidenci na serveru založte dřív, než správce vyplní
+   identifikátory: od té chvíle web ukazuje lištu a rozhodnutí návštěvníků potřebuje kam zapsat.
+
+**Web bez měření.** Nechte v `content/mereni.json` prázdný objekt `{}`, lišta, odkaz v patičce, měřicí kód i oddíl v Ochraně
+osobních údajů se neukážou. Chcete-li měření odebrat úplně, nejdřív s prázdným nastavením pusťte build, ten bloky měření ze
+stránek smaže. Potom odeberte:
+
+- z `cms.toml` sekci `[measurement]` a cesty `mereni/` v `[deploy] php`, dál `content/mereni.json` a složku `www/mereni/`;
+- lištu: `content/partials/consent.html`, `consent` v `PARTIALS` v `build/web.py`, značky `PARTIAL:consent` ve stránkách
+  a v `build/kusy.py`;
+- tlačítko Nastavení cookies v `content/partials/footer.html` a oddíl Cookies a měření ve `www/ochrana-osobnich-udaju.html`.
+
+Atribut `data-mereni-form` na formuláři a kód v `build/` nechte, bez `[measurement]` nic nedělají. Pak
+`python build/build.py`.

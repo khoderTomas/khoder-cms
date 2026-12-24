@@ -260,8 +260,8 @@ class EditorTest(unittest.TestCase):
         self.assertEqual(snapshot(self.tmp), self.before)
 
     def test_owner_page_needs_unlock(self):
-        src, b = self.block("ochrana-osobnich-udaju", lambda t, b: t.startswith("Web nepoužívá cookies"))
-        fn = lambda s: s.replace("cookies", "sušenky")
+        src, b = self.block("ochrana-osobnich-udaju", lambda t, b: t.startswith("Měření se zapne"))
+        fn = lambda s: s.replace("liště", "okně")
         with self.assertRaises(A.Fail) as cm:
             self.save("ochrana-osobnich-udaju", src, b, fn)
         self.assertEqual(cm.exception.code, "locked")

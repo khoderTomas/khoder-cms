@@ -9,8 +9,8 @@ site = "https://www.example.com"
 pages = "content/pages.json"         # manifest: každé HTML ve www/ v něm, každá položka ve www/
 pages_field = "output"
 media = ["foto/kusy/*.webp", "foto/kusy/*.jpg"]   # editor smí nasadit i nové fotky kolekce (jen nové soubory)
-# jediné skripty, které smí na web: prodej ([shop] níž) a poptávky ([inquiries] níž)
-php = ["prodej/*.php", "prodej/lib/*.php", "poptavky/*.php", "poptavky/lib/*.php"]
+# jediné skripty, které smí na web: prodej, poptávky a měření ([shop], [inquiries] a [measurement] níž)
+php = ["prodej/*.php", "prodej/lib/*.php", "poptavky/*.php", "poptavky/lib/*.php", "mereni/*.php", "mereni/lib/*.php"]
 
 [deploy.target]
 kind = "local"                       # local: path · rsync: dest, ssh · sftp: host, path, args
@@ -86,6 +86,10 @@ fields = [
   { key = "telefon", label = "Telefon", type = "phone" },
   { key = "zprava", label = "Zpráva", type = "message", max = 5000 },
 ]
+
+# Měření: identifikátory a souhlas mění správce v panelu Měření, bloky do stránek píše build (motor measurement.py).
+[measurement]
+settings = "content/mereni.json"
 
 [publish]
 build = ["build/build.py"]

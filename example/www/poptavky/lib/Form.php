@@ -28,6 +28,9 @@ final class Form
         'throwaway.email', 'getnada.com', 'temp-mail.org', 'trashmail.com', 'maildrop.cc', 'sharklasers.com', 'grr.la',
         'fakeinbox.com'];
 
+    /** @var ?array<string, mixed> přijatá poptávka, null = žádná. Bez id = neuložila se, odešla jen e-mailem */
+    public ?array $row = null;
+
     public function __construct(private readonly Site $site)
     {
     }
@@ -63,6 +66,7 @@ final class Form
             // plný disk, práva, nastavení: poptávka se nesmí ztratit, pošle se rovnou
             error_log(Site::LOG . ' ' . Http::id() . ': poptávka se neuložila, posílá se e-mailem. ' . $e->getMessage());
             $this->direct($row);
+            $this->row = $row;
             return 'emailed';
         }
     }
@@ -189,12 +193,13 @@ final class Form
     {
         $db = $this->site->store();
         $client = Http::client((string) ($this->site->config['token'] ?? ''));
-        return $db->tx(static function () use ($db, $row, $client): bool {
+        return $db->tx(function () use ($db, $row, $client): bool {
             $now = time();
             $same = ['fullName', 'email', 'phone', 'message', 'fields'];
-            if ($db->one('SELECT 1 FROM inquiries WHERE creationTime > ? AND ' . implode(' AND ', array_map(
+            $this->row = $db->one('SELECT * FROM inquiries WHERE creationTime > ? AND ' . implode(' AND ', array_map(
                 static fn (string $c): string => "$c = ?", $same)), [$now - self::REPEATED, ...array_map(
-                    static fn (string $c): string => $row[$c], $same)]) !== null) {
+                    static fn (string $c): string => $row[$c], $same)]);
+            if ($this->row !== null) {
                 return false;
             }
             if ($db->value("SELECT COUNT(*) FROM attempts WHERE kind = 'inquiry' AND client = ? AND time > ?",
@@ -206,6 +211,7 @@ final class Form
             $db->insert('attempts', ['client' => $client, 'kind' => 'inquiry', 'time' => $now]);
             $db->event($id, 'Poptávka přišla z webu.');
             Jobs::add($db, $id);
+            $this->row = $row + ['id' => $id, 'creationTime' => $now];
             return true;
         });
     }

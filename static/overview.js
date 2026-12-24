@@ -56,6 +56,11 @@ window.KO = function (conf) {
   function dl(rows) {
     return '<dl class="k-dl o-dl">' + rows.filter(Boolean).map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl>';
   }
+  // odkaz jen na web nebo na stránku editoru, jiné schéma (javascript:) zůstane textem
+  function link(text, url) {
+    return /^(https?:\/\/|\/(?!\/))/i.test(url || '') ? '<a class="k-link" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(text) + '</a>' : esc(text);
+  }
+  function rows(list) { return (list || []).map(function (r) { return [esc(r[0]), link(r[1], r[2])]; }); }      // [popisek, text, odkaz] ze serveru do dl()
   function acts(buttons) { return buttons.length ? '<div class="o-acts">' + buttons.join('') + '</div>' : ''; }
   // rámeček nahoře v detailu: co je teď na řadě
   function now(tone, title, text, buttons) {
@@ -233,7 +238,7 @@ window.KO = function (conf) {
   });
 
   return {KE: KE, esc: esc, ic: ic, NB: NB, $: $, view: view, time: time, date: date, clock: clock, when: when, full: full, phone: phone, tel: tel, mailto: mailto,
-    lines: lines, short: short, button: button, thumb: thumb, sub: sub, sec: sec, dl: dl, acts: acts, now: now, remark: remark, log: log, todo: todo, waiting: waiting,
+    lines: lines, short: short, button: button, thumb: thumb, sub: sub, sec: sec, dl: dl, link: link, rows: rows, acts: acts, now: now, remark: remark, log: log, todo: todo, waiting: waiting,
     lists: lists, table: table, pager: pager, later: later, open: open, refresh: refresh, show: show, poll: poll, send: send, direct: direct, dialog: dialog, val: val,
     start: function () {
       load();

@@ -9,7 +9,7 @@ Příkazy se pouštějí z kořene repa webu s čistým pracovním stromem. Tag 
 ## První převzetí
 
 ```
-git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.6.0 --squash
+git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.7.0 --squash
 ```
 
 Web podle ukázky pak nastaví skill `nastaveni-webu` (`example/.claude/skills/`).
@@ -20,7 +20,7 @@ Web podle ukázky pak nastaví skill `nastaveni-webu` (`example/.claude/skills/`
    v tomhle souboru jejich oddíly.
 2. Stáhněte novou verzi:
    ```
-   git subtree pull --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.6.0 --squash
+   git subtree pull --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.7.0 --squash
    ```
 3. Upravte adaptér podle oddílů verzí. Pak musí projít `python build/build.py` (končí `BUILD OK`)
    a `python cms/coverage.py`.
@@ -41,6 +41,39 @@ Editor a `coverage.py` ho při startu porovnají s číslem motoru (`CONTRACT` v
 Když nesedí, skončí chybou „Adaptér … je napsaný pro rozhraní …“. Upravte adaptér podle oddílů
 verzí níž a teprve potom číslo zvyšte. Číslo bez úpravy adaptéru nepřepisujte, kontrola by pak nic
 nechránila.
+
+## 0.7.0
+
+Rozhraní 1 beze změny. Web, který neměří, se neupravuje: stačí `git subtree pull` na `v0.7.0`. Kdo hostí editor ve
+vlastním serveru (`app.Web`), nemusí nic, nový parametr `measure` je nepovinný.
+
+**Web s prodejem nebo poptávkami** musí po aktualizaci pustit `python build/build.py`, commit a plný deploy: společné
+třídy v `php/` přibyly a build je zkopíruje do `prodej/lib/` a `poptavky/lib/`. Nastavení na serveru, adresy ani evidence
+se nemění.
+
+Měření na stávajícím webu, vzor je ukázka v `cms/example/`:
+
+1. **Motor a server.** Nejdřív dostaňte na server novou verzi motoru, ještě bez měření, a projděte `INSTALACE.md` § 8,
+   kroky 1 až 3.
+2. **`cms.toml`:** `mereni/*.php` a `mereni/lib/*.php` do `[deploy] php` a sekce `[measurement]` se souborem nastavení
+   (klíče popisuje hlavička `cms/measurement.py`). Soubor založte s obsahem `{}`, identifikátory vyplní správce v panelu.
+3. **Build.** `Measurement.sync()` kopíruje skripty do složky webu, `Measurement.stale()` hlásí starou kopii,
+   `Measurement.inject()` píše blok do hlavičky podle typu stránky a `Measurement.for_purposes()` nechá v liště jen účely,
+   které web používá (`PAGE_TYPES`, `render_measurement` a `render_partials` v `example/build/web.py`).
+4. **Kolekce.** Karta ve výpisu nese položku (`Measurement.card()`), stránka položky událost `view_item`
+   (`Measurement.event_block()`), obojí v `example/build/kusy.py`.
+5. **Lišta souhlasu** je sdílená část `consent` na začátku `<body>` každé stránky (`example/content/partials/consent.html`)
+   a v patičce stojí odkaz `data-mereni="consent-open"`. Styl a texty má web, tlačítka Povolit a Odmítnout musí být
+   stejně výrazná.
+6. **Zásady ochrany osobních údajů** popisují cookies, příjemce a lhůty. Odstavce s `data-mereni-for` zapíná build podle
+   toho, co web opravdu měří. Věty o tom, že web cookies nepoužívá, smažte.
+7. **Formulář** nese `data-mereni-form="<název>"` a skript webu po odpovědi serveru pošle událost `form:sent`, při chybě
+   `form:error` (`example/www/assets/poptavka.js`). Číslo poptávky bere z `lead_id` v odpovědi.
+8. **Adaptér.** `overlay` přijme soubor nastavení měření (`example/build/cms_adapter.py`).
+9. **Vlastní Tag Manager, `gtag.js` a jiné měřicí kódy** ze stránek odeberte, build druhé vložení odmítne. Když web už
+   měří, publikujte nový kontejner a nový web krátce po sobě a starší značky, které měří totéž, v kontejneru smažte.
+10. **Plný deploy**, identifikátory, kontejner a zkouška (`INSTALACE.md` § 8, kroky 6 až 8). Publikovat z editoru skripty
+    ani PHP nenasadí.
 
 ## 0.6.0
 

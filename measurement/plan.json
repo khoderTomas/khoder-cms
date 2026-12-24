@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "events": {
+    "view_item_list": {
+      "when": "Z karty ve výpisu je vidět aspoň polovina, každá karta jednou za zobrazení stránky.",
+      "why": "Které položky lidé vůbec vidí a kolik z nich jich otevřou.",
+      "source": "page", "needs": "items",
+      "ecommerce": {"required": ["item_list_id", "item_list_name", "items"]}
+    },
+    "select_item": {
+      "when": "Klik na položku ve výpisu.",
+      "why": "Co z výpisu přitáhne pozornost, podle pořadí i fotky.",
+      "source": "script", "needs": "items",
+      "ecommerce": {"required": ["item_list_id", "item_list_name", "items"]}
+    },
+    "view_item": {
+      "when": "Otevřená stránka položky, i prodané nebo na poptávku.",
+      "why": "Základ trychtýře, u prodaných kusů je vidět zájem.",
+      "source": "page", "needs": "items",
+      "ecommerce": {"required": ["items"], "optional": ["currency", "value"]}
+    },
+    "begin_checkout": {
+      "when": "Zobrazený formulář objednávky s volnou položkou.",
+      "why": "Kolik lidí po kliknutí na Koupit opravdu začne objednávat.",
+      "source": "script", "needs": "shop",
+      "ecommerce": {"required": ["currency", "value", "items"]}
+    },
+    "add_shipping_info": {
+      "when": "Zákazník vybral dopravu. Předvybraná doprava se počítá až s odeslanou objednávkou.",
+      "why": "Jestli lidi neodrazuje cena nebo nabídka dopravy.",
+      "source": "script", "needs": "shop",
+      "ecommerce": {"required": ["currency", "value", "items", "shipping_tier"]}
+    },
+    "add_payment_info": {
+      "when": "Server objednávku přijal a zákazník odchází do platební brány.",
+      "why": "Kolik lidí odpadne až u placení.",
+      "source": "script", "needs": "shop",
+      "ecommerce": {"required": ["currency", "value", "items", "payment_type"]}
+    },
+    "purchase": {
+      "when": "Platební brána potvrdila zaplacení. Do GA4 ho s klíčem hlásí server, bez klíče prohlížeč na stránce po platbě.",
+      "why": "Tržba, návratnost reklam a atribuce.",
+      "source": "server", "needs": "shop", "key_event": true,
+      "ecommerce": {"required": ["transaction_id", "currency", "value", "items"], "optional": ["tax", "shipping", "shipping_tier", "payment_type"]}
+    },
+    "refund": {
+      "when": "Brána potvrdila vrácení peněz, celé i částečné.",
+      "why": "Tržba v GA4 bez vrácených objednávek.",
+      "source": "server", "needs": "shop",
+      "ecommerce": {"required": ["transaction_id", "currency", "value"], "optional": ["items"]}
+    },
+    "generate_lead": {
+      "when": "Server přijal odeslaný formulář. Kliknutí na tlačítko nestačí.",
+      "why": "Počet poptávek podle kampaně a stránky.",
+      "source": "script", "needs": "form", "key_event": true,
+      "params": {"required": ["form_name"], "optional": ["lead_type", "lead_item", "value", "currency"]}
+    },
+    "form_start": {
+      "when": "První vyplněné pole formuláře.",
+      "why": "Kolik lidí formulář začne a nedokončí.",
+      "source": "script", "needs": "form",
+      "params": {"required": ["form_name"]}
+    },
+    "form_error": {
+      "when": "Formulář se neodeslal: chybné pole nebo chyba serveru.",
+      "why": "Poptávky, o které web přichází kvůli chybě.",
+      "source": "script", "needs": "form",
+      "params": {"required": ["form_name", "error"]}
+    },
+    "checkout_error": {
+      "when": "Objednávka neprošla: prodaný kus, změněná cena, chyba spojení.",
+      "why": "Objednávky, o které web přichází kvůli chybě.",
+      "source": "script", "needs": "shop",
+      "params": {"required": ["error"]}
+    },
+    "contact_click": {
+      "when": "Klik na telefon, e-mail, WhatsApp nebo jiný označený kontakt.",
+      "why": "Zájem lidí, kteří formulář nepoužijí.",
+      "source": "script",
+      "params": {"required": ["contact_method"], "optional": ["placement"]}
+    },
+    "select_content": {
+      "when": "Klik na označenou výzvu.",
+      "why": "Které výzvy vedou k poptávce.",
+      "source": "script",
+      "params": {"required": ["content_type", "content_id"], "optional": ["placement"]}
+    }
+  },
+  "page": {
+    "page_type": {"required": true, "label": "Typ stránky", "dimension": true,
+      "values": ["home", "content", "service", "list", "product", "contact", "checkout", "order", "legal", "error"]},
+    "content_group": {"label": "Skupina obsahu"},
+    "page_language": {"label": "Jazyk stránky"},
+    "page_location": {"label": "Adresa bez osobních údajů"},
+    "page_referrer": {"label": "Předchozí stránka, bez osobních údajů v adrese"}
+  },
+  "params": {
+    "form_name": {"type": "string", "label": "Formulář", "dimension": true},
+    "lead_type": {"type": "string", "label": "Druh poptávky", "dimension": true},
+    "lead_item": {"type": "string", "label": "Poptávaná položka", "dimension": true},
+    "error": {"type": "string", "label": "Chyba", "dimension": true},
+    "contact_method": {"type": "string", "label": "Způsob kontaktu", "dimension": true},
+    "placement": {"type": "string", "label": "Místo na stránce", "dimension": true},
+    "content_type": {"type": "string", "label": "Druh obsahu"},
+    "content_id": {"type": "string", "label": "Výzva"},
+    "value": {"type": "number", "label": "Hodnota"},
+    "currency": {"type": "currency", "label": "Měna"},
+    "transaction_id": {"type": "string", "label": "Číslo objednávky"},
+    "tax": {"type": "number", "label": "DPH"},
+    "shipping": {"type": "number", "label": "Doprava"},
+    "shipping_tier": {"type": "string", "label": "Způsob dopravy"},
+    "payment_type": {"type": "string", "label": "Způsob platby", "dimension": true},
+    "item_list_id": {"type": "string", "label": "Výpis"},
+    "item_list_name": {"type": "string", "label": "Název výpisu"},
+    "items": {"type": "items", "label": "Položky"}
+  },
+  "item": {
+    "item_id": {"type": "string", "required": true, "label": "Kód položky"},
+    "item_name": {"type": "string", "required": true, "label": "Název"},
+    "item_brand": {"type": "string", "label": "Značka"},
+    "item_category": {"type": "string", "label": "Kategorie"},
+    "item_category2": {"type": "string", "label": "Podkategorie"},
+    "item_category3": {"type": "string", "label": "Podkategorie"},
+    "item_variant": {"type": "string", "label": "Varianta"},
+    "item_availability": {"type": "string", "label": "Dostupnost", "dimension": true, "values": ["in_stock", "sold", "on_request"]},
+    "price": {"type": "number", "label": "Cena"},
+    "quantity": {"type": "number", "label": "Kusů"},
+    "index": {"type": "number", "label": "Pořadí ve výpisu"},
+    "item_list_id": {"type": "string", "label": "Výpis, ze kterého přišla"},
+    "item_list_name": {"type": "string", "label": "Název výpisu"}
+  }
+}

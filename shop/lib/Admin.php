@@ -245,6 +245,7 @@ final class Admin
             'emails' => array_map(static fn (array $j): array => ['kind' => $j['kind'], 'name' => Jobs::NAMES[$j['kind']],
                 'status' => $j['status'], 'error' => $j['error']],
                 $this->db->all("SELECT * FROM jobs WHERE orderId = ? AND kind LIKE 'mail-%' ORDER BY id", [$o['id']])),
+            'visit' => (new Measurement($this->shop))->visit($o['code']),
             'productUrl' => $item['url'],
             'productClaimed' => $this->db->one('SELECT 1 FROM claims WHERE code = ?', [$item['code']]) !== null,
         ] + $this->extra($o, $d);
@@ -417,6 +418,7 @@ final class Admin
             // kvůli problému zákazník nedostal potvrzení: objednávka platí dál, tak mu patří
             if ($o['statusId'] === Orders::PROCESSING && $this->db->one('SELECT 1 FROM claims WHERE orderId = ?', [$o['id']]) !== null) {
                 Jobs::add($this->db, 'mail-confirmation', $o['id']);
+                $this->orders->measure('measure-purchase', $o['id']);
             }
         });
     }

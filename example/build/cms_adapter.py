@@ -112,6 +112,9 @@ class Site(CA.Site):
         shop = W.Data(self.root).shop()
         if shop:
             allowed.add(shop.delivery.file)
+        measurement = W.Data(self.root).measurement()
+        if measurement:
+            allowed.add(measurement.file)
         bad = sorted(set(files or {}) - allowed)
         if bad:
             raise ValueError("overlay: %s není šablona ani %s" % (", ".join(bad), W.SITE_FILE))

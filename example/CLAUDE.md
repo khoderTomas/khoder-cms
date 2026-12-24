@@ -8,9 +8,9 @@ postavený z ukázky.
 Ukázkový web smyšleného truhlářství: úvod, Co vyrábíme (s FAQ), O dílně, Kontakt, Ochrana osobních
 údajů, 404 a Hotové kusy (výpis a stránka každého kusu z kolekce v `content/kusy.json`). Kus s cenou jde
 koupit a zaplatit kartou: Objednávka, Objednávka přijata, Obchodní podmínky a Odstoupení od smlouvy. Na ostatní
-slouží formulář poptávky na stránce Kontakt.
+slouží formulář poptávky na stránce Kontakt. Návštěvnost měří Google Analytics a Google Ads, až když to návštěvník povolí.
 Ruční HTML česky, údaje firmy v `content/site.json`. Tady popište svůj web: komu je určený, jakým tónem
-píše a co se na něm mění nejčastěji. Prodej nebo poptávky, které web nechce, odebere skill `nastaveni-webu`.
+píše a co se na něm mění nejčastěji. Prodej, poptávky nebo měření, které web nechce, odebere skill `nastaveni-webu`.
 
 ## Jak web funguje
 
@@ -24,11 +24,13 @@ cms.toml               nastavení: složka stránek, manifest, adresa webu, adap
 www/                   stránky (zdroj i výstup buildu), obrázky, styly; nasazuje se celá složka
 content/pages.json     manifest stránek: každé HTML ve www/ v něm musí být
 content/site.json      údaje firmy (business) a jejich přepisy po stránkách (pages)
-content/partials/      hlavička a patička, společné pro všechny stránky
+content/partials/      hlavička, patička a lišta souhlasu, společné pro všechny stránky
 content/kusy.json      kolekce Hotové kusy: kusy s poli, fotkami a stavem (spravuje je panel editoru)
 content/doprava.json   způsoby dopravy: název, cena, nejvyšší hmotnost (mění je správce v Objednávkách)
+content/mereni.json    identifikátory měření a režim souhlasu (mění je správce v panelu Měření)
 www/prodej/            PHP část prodeje a prodej.js, kopie z motoru (needitovat, píše ji build)
 www/poptavky/          PHP část poptávek, kopie z motoru (needitovat, píše ji build)
+www/mereni/            skripty a PHP část měření, kopie z motoru (needitovat, píše ji build)
 build/web.py           kroky buildu a kontroly (jediné místo, editor je pouští při každém uložení)
 build/build.py         build a kontrola celého webu
 build/sitemap.py       www/sitemap.xml ze stránek bez noindex
@@ -69,8 +71,8 @@ python cms/deploy.py deploy --dry-run    co by se nasadilo (z commitu na origin/
 - **Údaj z dat se nepíše ručně.** Telefon, e-mail, adresu a další údaje firmy nese prvek
   `<a>`, `<span>` nebo `<p>` s atributem `data-site`, třeba `<a data-site="telephone" href="tel:">`.
   Build doplní text i `href` z `content/site.json`, v editoru je to počítaný text.
-- **Hlavička a patička jen v `content/partials/`.** Stránka má značky `<!-- PARTIAL:header -->`
-  a `<!-- /PARTIAL:header -->` (stejně `footer`) na vlastních řádcích bez odsazení a build mezi ně
+- **Hlavička, patička a lišta souhlasu jen v `content/partials/`.** Stránka má značky `<!-- PARTIAL:header -->`
+  a `<!-- /PARTIAL:header -->` (stejně `consent` a `footer`) na vlastních řádcích bez odsazení a build mezi ně
   vloží šablonu. Obsah mezi značkami ve stránce neměňte, build ho přepíše.
 - **Meta v pevném tvaru:** nejdřív `name` nebo `property`, pak `content`, uvozovky dvojité, třeba
   `<meta name="description" content="…">` nebo `<meta property="og:title" content="…">`. V jiném
@@ -81,8 +83,8 @@ python cms/deploy.py deploy --dry-run    co by se nasadilo (z commitu na origin/
 - **FAQ** jako `<details class="faq-item">` se `<summary>` (otázka) a `<div class="faq-body">`
   (odpověď) a na téže stránce blok `FAQPage` v JSON-LD se stejnými otázkami ve stejném pořadí.
 - **Obrázek** vždy s `alt`, `width` a `height`.
-- **Nová stránka** = soubor ve `www/` a položka v `content/pages.json`, se značkami hlavičky a patičky
-  a s vlastním title a description.
+- **Nová stránka** = soubor ve `www/` a položka v `content/pages.json`, se značkami lišty, hlavičky a patičky
+  a s vlastním title a description. Její typ pro měření patří do `PAGE_TYPES` v `build/web.py`.
 - Stránky a šablony v UTF-8 s konci řádků LF, kontrola CRLF odmítne.
 - Pevná mezera po jednopísmenné předložce nebo spojce a mezi číslem a jednotkou (`v&nbsp;Praze`,
   `80&nbsp;km`) jako ve stávajících stránkách. Editor ji při úpravě doplní sám, build ne.
@@ -114,6 +116,21 @@ python cms/deploy.py deploy --dry-run    co by se nasadilo (z commitu na origin/
 - Zkouška u sebe je společná s prodejem (`shop_world.py` výš), heslo k poště patří jen na server
   (`cms/INSTALACE.md` § 7).
 
+## Měření
+
+- **Blok mezi `<!-- Google Tag Manager -->` a `<!-- End Google Tag Manager -->` píše build**, ručně ho neměňte. Identifikátory
+  jsou v `content/mereni.json` a mění je správce v panelu Měření.
+- **Nic dalšího od Googlu ani jiných měřicích služeb do stránek nevkládejte**, ani `gtag.js` nebo Meta Pixel. Build to
+  odmítne, stejně jako písmo, mapu nebo video, které by se z cizí domény načetly bez souhlasu.
+- **Texty lišty a zásad** jsou v HTML (`content/partials/consent.html`, `www/ochrana-osobnich-udaju.html`) a měnit je jde
+  v editoru. Atributy `data-mereni`, `data-mereni-choice`, `data-mereni-purpose` a `data-mereni-for` nechte. Odstavec
+  s `data-mereni-for` ukáže build jen webu, který opravdu měří to, o čem odstavec mluví. Tlačítka Povolit a Odmítnout jsou
+  stejně výrazná, nechte je tak.
+- **Změnil se smysl souhlasu** (další příjemce, jiný účel)? V panelu Měření zvolte Zeptat se znovu.
+- **Měřicí atributy:** `data-mereni-cta="<název>"` na důležité výzvě, `data-mereni-form="<název>"` na formuláři.
+  Kliknutí na telefon a e-mail se počítá samo.
+- **Zkouška:** `?mereni=ladeni` za adresou stránky ukáže každou událost i to, co na ní nesedí, `?mereni=konec` panel zavře.
+
 ## Kam sahat opatrně
 
 - `build/cms_adapter.py` zná třídy menu (`.nav-toggle`, `.site-nav`, `is-open`, šířka 760 px) a rámy
@@ -132,7 +149,7 @@ python cms/deploy.py deploy --dry-run    co by se nasadilo (z commitu na origin/
 ## Podrobné postupy
 
 - Skill `stranky-webu`: nová stránka, sekce, FAQ, obrázek, údaj z dat, JSON-LD, čtení reportu pokrytí.
-- Skill `nastaveni-webu`: vlastní web z ukázky, `cms.toml`, údaje firmy, adaptér, deploy a prodej.
+- Skill `nastaveni-webu`: vlastní web z ukázky, `cms.toml`, údaje firmy, adaptér, deploy, prodej, poptávky a měření.
 
 V repu motoru Khoder CMS je tenhle web ukázkou ve složce `example/` a motor leží o složku výš: místo
 `cms/…` tam platí `../…` a pokrytí se pouští jako `python ../coverage.py --root .`.

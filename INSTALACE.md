@@ -13,9 +13,10 @@ cms/install/cms-editor.service   systemd služba editoru
 cms/install/editor.env           proměnné služby
 cms/install/Caddyfile            web a editor za HTTPS
 cms/install/github-deploy.yml    deploy po pushi do main (GitHub Actions)
-cms/install/php-prodej.conf      PHP pro prodej a poptávky (jen web s [shop] nebo [inquiries])
+cms/install/php-prodej.conf      PHP pro prodej, poptávky a měření (jen web s [shop], [inquiries] nebo [measurement])
 cms/install/prodej.php           nastavení prodeje na serveru: klíče, pošta, evidence
 cms/install/poptavky.php         nastavení poptávek na serveru: pošta, evidence
+cms/install/mereni.php           nastavení měření na serveru: evidence
 ```
 
 ## Jak to do sebe zapadá
@@ -346,6 +347,62 @@ Na webu, který už formulář má, udělejte kroky 1 až 4 dřív, než nový f
    vrátí `404`. Pak pošlete poptávku z webu: stránka poděkuje, přijde e-mail a v editoru je u Poptávek číslo.
    Zkušební poptávku v detailu smažte.
 
+## 8. Měření (jen web s `[measurement]`)
+
+Lištu souhlasu a datovou vrstvu obstará prohlížeč. PHP část, kterou build zkopíroval do složky webu `mereni/`, k tomu
+drží doklady o souhlasu, zapisuje zdroj objednávek a poptávek a posílá nákup do Google Analytics (README § Měření).
+Uživatel, PHP i složka `/var/lib/prodej` jsou společné s prodejem a poptávkami a jmenují se tak i na webu, který neprodává.
+
+Kroky 1 až 4 udělejte dřív, než návštěvníci uvidí lištu. Souhlas, který se nemá kam zapsat, pak nedoložíte.
+
+1. **PHP.** Stejné jako v § 6, krok 1. Má-li web prodej nebo poptávky, je hotové.
+2. **Web server.** V `/etc/caddy/Caddyfile` odkomentujte čtyři řádky měření (starší soubor je nemá, vezměte
+   je z `cms/install/Caddyfile`) a pusťte `sudo systemctl reload caddy`. V nginx patří do vhostu webu,
+   před obecné `location ~ \.php$`:
+   ```nginx
+   location ~ ^/mereni/(api|sprava)\.php$ {
+       include fastcgi_params;
+       fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+       fastcgi_pass unix:/run/php/prodej.sock;
+   }
+   location ~ ^/mereni/(lib/|web\.php) { return 404; }
+   ```
+   Stojí-li před webem CDN nebo Varnish, cestu `/mereni/` ať neukládá. Odpověď nese cookies jednoho návštěvníka.
+3. **Nastavení.** Soubor se jmenuje jako složka webu a leží vedle ní.
+   ```
+   sudo install -o root -g prodej -m 640 /home/cms/web/cms/install/mereni.php /var/www/mojedilna.mereni.php
+   openssl rand -hex 32
+   sudo nano /var/www/mojedilna.mereni.php
+   ```
+   Výstup `openssl` je `token`, nejméně 32 znaků. Stejný dostane editor: v `/home/cms/editor.env` nastavte
+   `CMS_MEASUREMENT_TOKEN=<token>` a pusťte `sudo systemctl restart cms-editor`.
+4. **Zásady ochrany osobních údajů** musí měření popisovat dřív, než začne: co web ukládá, na jak dlouho, komu údaje
+   předává a jak volbu změnit. Vzor je `cms/example/www/ochrana-osobnich-udaju.html`. Build měření nepustí, když
+   zásady dál říkají, že web cookies nepoužívá.
+5. **Účty Google** zakládá majitel webu a správci dá přístup: kontejner v Google Tag Manageru (cílová platforma Web),
+   službu Google Analytics 4 s datovým streamem webu a nepovinně účet Google Ads s konverzními akcemi.
+6. **Identifikátory a kontejner.** Plný deploy (`sudo -iu web /home/web/bin/cms-deploy deploy`) přinese na web skripty
+   i PHP. V editoru otevřete Měření, na záložce Nastavení vyplňte identifikátory, uložte a publikujte. Tamtéž stáhněte
+   kontejner, v Tag Manageru ho nahrajte (Správce › Importovat kontejner, Sloučit a Přepsat konfliktní značky) a verzi
+   publikujte. Starší značky, které měří totéž, před publikací smažte, jinak se data započítají dvakrát.
+7. **Nastavení účtů.** Co zapnout v Google Analytics a v Google Ads, vypisuje panel. Co jde ověřit zvenku, k tomu ukáže
+   Nastavené, nebo Zbývá nastavit. Prodává-li web, vložte v panelu i klíč Measurement Protocolu, nákup pak hlásí server.
+8. **Zkouška.** `curl -s -o /dev/null -w '%{http_code}\n' https://www.mojedilna.cz/mereni/lib/Site.php` vrátí `404`.
+   Otevřete `https://www.mojedilna.cz/?mereni=ladeni`, měření povolte a projděte web: panel u každé události ukáže, co
+   nesedí s plánem a co kvůli ní odešlo. `?mereni=konec` ho zavře. V každém vlastním prohlížeči pak jednou otevřete
+   `https://www.mojedilna.cz/?mereni=interni`, vaše návštěvy se do přehledů nezapočítají.
+
+Měření nemá vlastní cron. Co neodešlo, posílá znovu při dalším požadavku a s úklidem prodeje a poptávek.
+
+Posílá-li web hlavičku `Content-Security-Policy`, povolte v ní vedle `'self'` i Google. Ve stránce jsou jen data a soubor
+`mereni.js`, takže `'unsafe-inline'` ani otisky měření nepotřebuje:
+
+| Direktiva | Google Analytics | navíc s Google Ads |
+|---|---|---|
+| `script-src` | `https://www.googletagmanager.com` | `https://www.googleadservices.com https://googleads.g.doubleclick.net https://www.google.com` |
+| `connect-src`, `img-src` | `https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://www.google.com` | `https://www.google.cz https://googleads.g.doubleclick.net https://ad.doubleclick.net https://pagead2.googlesyndication.com https://www.googleadservices.com` |
+| `frame-src` | | `https://www.googletagmanager.com` |
+
 ## Web na jiném serveru
 
 Když web běží na hostingu, nasazuje ho `cms-deploy` ze serveru editoru přes `rsync` nebo `sftp`. Cíle
@@ -368,6 +425,10 @@ hosting každých 5 minut otevře `https://www.mojedilna.cz/prodej/uklid.php`. Z
 
 **Poptávky na hostingu** potřebují PHP 8.3+ s rozšířeními pdo_sqlite, mbstring a openssl. Nastavení je
 `<složka webu>.poptavky.php`, jinou cestu zadá `CMS_INQUIRIES_CONFIG`, a místo cronu se otevírá `/poptavky/uklid.php`.
+
+**Měření na hostingu** potřebuje PHP 8.3+ s rozšířeními pdo_sqlite, curl a mbstring. Nastavení je
+`<složka webu>.mereni.php`, jinou cestu zadá `CMS_MEASUREMENT_CONFIG`. Bez PHP web měří taky, jen z prohlížeče: chybí
+doklad o souhlasu, zdroj u objednávek a poptávek a nákup ze serveru.
 
 ## Deploy po pushi
 
@@ -417,8 +478,9 @@ Publikovat sloučí úpravy s `main`, udělá build, commit a push s vaším git
 - **Aktualizace balíčku.** Novou verzi `cms/` přinese do repa webu `git subtree pull` tagu
   (`cms/UPGRADING.md`), server ji dostane pushem do `main`. Editor do `CMS_SYNC_S`
   sekund (výchozí 120) posune checkout a po změně mimo složku stránek se sám restartuje. Novou verzi
-  `cms/bin/cms-deploy` zkopírujte do `/home/web/bin/` ručně (§ 2, krok 3). Web s prodejem nebo poptávkami má
-  ve složce stránek kopii PHP části: po aktualizaci pusťte `python build/build.py`, commit a plný deploy.
+  `cms/bin/cms-deploy` zkopírujte do `/home/web/bin/` ručně (§ 2, krok 3). Web s prodejem, poptávkami nebo
+  měřením má ve složce stránek kopii PHP části: po aktualizaci pusťte `python build/build.py`, commit a plný deploy.
+  Změnila-li nová verze i kontejner, ukáže to panel Měření, stáhněte ho a publikujte znovu.
 - **Neodeslané úpravy a změny v main.** Sync posouvá checkout jen dopředu a soubor s neodeslanou úpravou
   nepřepíše. Editor to ukáže v hlášce a checkout posune až publikace.
 - **Odhlásit všechny:** `sudo systemctl stop cms-editor`, smazat `/home/cms/data/sessions.sqlite`,
@@ -428,10 +490,14 @@ Publikovat sloučí úpravy s `main`, udělá build, commit a push s vaším git
 - **Záloha:** `/home/cms/data` (neodeslané úpravy, audit, uživatelé). Web sám je v gitu. S prodejem i
   `/var/www/mojedilna.prodej.php` a evidence objednávek. Za běhu ji zkopíruje (balíček `sqlite3`)
   `sudo -u prodej sqlite3 /var/lib/prodej/objednavky.sqlite ".backup /var/lib/prodej/zaloha.sqlite"`.
-  S poptávkami stejně `/var/www/mojedilna.poptavky.php` a `/var/lib/prodej/poptavky.sqlite`.
-- **Chyby prodeje a poptávek** jsou v `/var/lib/prodej/php.log`. Číslo požadavku z odpovědi (`requestId`) tam má
+  S poptávkami stejně `/var/www/mojedilna.poptavky.php` a `/var/lib/prodej/poptavky.sqlite`, s měřením
+  `/var/www/mojedilna.mereni.php` a `/var/lib/prodej/mereni.sqlite`. Objednávky vracejte po havárii vždy ze zálohy:
+  s prázdnou evidencí začne číslování znovu a v Google Analytics by měly dvě objednávky stejné číslo.
+- **Chyby prodeje, poptávek a měření** jsou v `/var/lib/prodej/php.log`. Číslo požadavku z odpovědi (`requestId`) tam má
   svůj řádek. Co musí vyřešit prodejce, ukáže přehled objednávek, nedoručené upozornění přehled poptávek.
 - **Osobní údaje zákazníků:** nezaplacená objednávka se smaže po 30 dnech, zaplacená po 4 letech
-  (`keepYears` v nastavení), poptávka po `keep_months` měsících (`cms.toml`). Stejně dlouho držte i zálohy.
+  (`keepYears` v nastavení), poptávka po `keep_months` měsících (`cms.toml`). Konverze v evidenci měření se smaže
+  po 14 měsících a doklad o souhlasu po 4 letech, číslo prohlížeče u konverze už po 90 dnech. Stejně dlouho držte
+  i zálohy.
 - **Rollback:** `sudo -iu web /home/web/bin/cms-deploy rollback <sha>` nasadí starší commit z `main`. Soubory
   přidané později zůstanou, deploy nemaže. Oprava pak jde revertem v gitu a běžným deployem.

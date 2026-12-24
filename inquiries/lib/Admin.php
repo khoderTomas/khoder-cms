@@ -126,7 +126,7 @@ final class Admin
             'fields' => array_map(static fn (array $f): array => ['key' => $f['key'], 'label' => $f['label'], 'value' => $f['value']],
                 array_values($fields)),
             'notes' => ['eshopRemark' => $x['eshopRemark']],
-            'now' => null, 'extra' => [],
+            'now' => null, 'extra' => [], 'visit' => (new Measurement($this->site))->visit($x),
             'emails' => array_map(static fn (array $j): array => ['kind' => $j['kind'], 'name' => 'Upozornění na poptávku',
                 'status' => $j['status'], 'error' => $j['error']],
                 $this->db->all('SELECT * FROM jobs WHERE inquiryId = ? ORDER BY id', [$id])),
@@ -166,8 +166,9 @@ final class Admin
     /** Smaže poptávku i s historií a s e-mailem, který ještě neodešel. */
     public function delete(int $id): void
     {
-        $this->inquiry($id);
+        $x = $this->inquiry($id);
         $this->db->run('DELETE FROM inquiries WHERE id = ?', [$id]);
+        (new Measurement($this->site))->deleted($x);
     }
 
     /**

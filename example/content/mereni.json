@@ -1,0 +1,15 @@
+{
+  "container": "GTM-EXAMPLE",
+  "ga4": "G-EXAMPLE123",
+  "google_ads": {
+    "id": "AW-123456789",
+    "labels": {
+      "purchase": "ukazkaNakup1",
+      "generate_lead": "ukazkaPoptavka1"
+    }
+  },
+  "consent": {
+    "mode": "basic",
+    "revision": 1
+  }
+}

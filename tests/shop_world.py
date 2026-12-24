@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Zkušební svět prodeje a poptávek: kopie webu na php -S, falešný Stripe, Zásilkovna a poštovní server.
+"""Zkušební svět prodeje, poptávek a měření: kopie webu na php -S, falešný Stripe, Zásilkovna, GA4 a poštovní server.
 
-Zkouší se skutečná PHP část (shop/, inquiries/), jen protistrany jsou falešné. Falešný Stripe umí i stránku platby,
-takže jde v prohlížeči projít nákup až po přehled objednávek v editoru a poptávka od formuláře po její vyřízení:
+Zkouší se skutečná PHP část (shop/, inquiries/, measurement/), jen protistrany jsou falešné. Falešný Stripe umí i stránku
+platby, takže jde v prohlížeči projít nákup až po přehled objednávek v editoru a poptávka od formuláře po její vyřízení:
 
   python tests/shop_world.py [--port 8080]          ukázkový web s editorem, vypíše adresy, konec Ctrl+C
   python cms/tests/shop_world.py --root .           totéž nad webem v aktuální složce (jeho kopií)
@@ -40,16 +40,31 @@ EXAMPLE = CMS / "example"
 SECRET = "zkusebni-podpis"
 KEY, LIVE = "klic_test_zkouska", "klic_ostry_zkouska"      # _test_ v klíči = zkušební režim
 TOKEN = "zkusebni-token-prodeje-0123456789abcdef"
-MODULES = {"shop": ("prodej", "Prodej"), "inquiries": ("poptavky", "Poptavky")}      # soubor nastavení a jméno v hlavičkách
+MODULES = {"shop": ("prodej", "Prodej"), "inquiries": ("poptavky", "Poptavky"),
+           "measurement": ("mereni", "Mereni")}                # soubor nastavení a jméno v hlavičkách
 TIMES = {"orders": "creationTime changeTime paidTime", "payments": "until checked creationTime changeTime",
          "shipments": "creationTime changeTime", "history": "creationTime", "claims": "until",
          "withdrawals": "creationTime closedTime", "jobs": "next", "notifications": "creationTime", "attempts": "time",
          "timers": "time", "terms": "creationTime",
          "inquiries": "creationTime changeTime closedTime"}     # časy v evidenci (shop/lib/Store.php, inquiries/lib/Store.php)
+MTIMES = {"consents": "time saved", "texts": "time", "conversions": "time counted seen revoked", "jobs": "time next sent",
+          "timers": "time"}                                     # časy v evidenci měření (measurement/lib/Store.php)
 BRANCH_EXTERNAL = {"branchId": "B-1234", "name": "Balíkovna Praha 2", "place": "Balíkovna", "street": "Dlouhá 1", "city": "Praha",
                    "zipCode": "12000", "countryCode": "CZ", "carrierId": 106}     # místo cizího dopravce
 PDF = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
        b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 298 420]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n")
+
+
+def editor_call(url, path, data=None):
+    """Požadavek na server editoru jako z jeho stránky: (status, JSON, PDF jako bajty, jinak text)."""
+    req = urllib.request.Request(url + path, headers={"X-KE": "1", "Origin": url}, data=None if data is None else json.dumps(data).encode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            raw, st, ct = r.read(), r.status, r.headers.get_content_type()
+    except urllib.error.HTTPError as e:
+        with e:
+            raw, st, ct = e.read(), e.code, e.headers.get_content_type()
+    return st, json.loads(raw) if ct == "application/json" else raw if ct == "application/pdf" else raw.decode("utf-8")
 
 
 def php():
@@ -251,6 +266,28 @@ class FakePacketa(Fake):
         return 200, "text/xml", ('<?xml version="1.0" encoding="utf-8"?><response>%s</response>' % inner).encode("utf-8")
 
 
+class FakeGa4(Fake):
+    """Measurement Protocol: jako Google odpoví 204 na všechno, co přijme. down = výpadek, "hang" = spojení spadne."""
+
+    def __init__(self):
+        self.reset()
+        super().__init__()
+
+    def reset(self):
+        self.hits, self.down = [], False
+
+    def handle(self, method, path, query, headers, body):
+        if self.down == "hang":
+            return None
+        if self.down:
+            return 503, "text/plain", b""
+        self.hits.append(dict(json.loads(body), _query=query))
+        return 204, "text/plain", b""
+
+    def events(self, name=None):
+        return [e for h in self.hits for e in h["events"] if name in (None, e["name"])]
+
+
 class FakeSmtp:
     """Poštovní server: zprávy sbírá v messages, příkazy v lines. refuse = {adresa: odpověď na RCPT, prázdná =
     zavěsí}, auth = nabízené přihlášení. S context (ssl.SSLContext) šifruje: od začátku (first), nebo po STARTTLS."""
@@ -360,9 +397,10 @@ class Answer:
 class World:
     """module = shop nebo inquiries, čeho se týká evidence, nastavení a volání správy; na webu běží všechny, které má
     v cms.toml. live = ostrý režim (klíč bez _test_, zásilky se zakládají), pieces = další kusy na prodej do
-    content/kusy.json, root = složka webu, config = přepsané klíče nastavení na serveru."""
+    content/kusy.json, root = složka webu, measured = má web na serveru evidenci měření, config = přepsané klíče
+    nastavení na serveru."""
 
-    def __init__(self, port=None, live=False, pieces=(), root=EXAMPLE, module="shop", **config):
+    def __init__(self, port=None, live=False, pieces=(), root=EXAMPLE, module="shop", measured=True, **config):
         self.dir = Path(tempfile.mkdtemp(prefix="cms-prodej-"))
         self.web = self.dir / "web"                 # repo webu, pracuje v něm editor
         skip = {"__pycache__", ".cms", ".git", "node_modules"}
@@ -372,20 +410,21 @@ class World:
         self.paths = {m: "/" + toml[m].get("path", file) for m, (file, _) in MODULES.items() if m in toml}
         self.module, self.path = module, self.paths.get(module)
         self.www = self.dir / "server"              # nasazený web, z něj čte PHP
-        self.stripe, self.packeta, self.smtp = FakeStripe(), FakePacketa(), FakeSmtp()
+        self.stripe, self.packeta, self.smtp, self.ga4 = FakeStripe(), FakePacketa(), FakeSmtp(), FakeGa4()
         self.port = port or free_port()
         self.url = "http://127.0.0.1:%d" % self.port
         self.stripe.webhook = "%s%s/oznameni.php?gateway=stripe" % (self.url, self.paths.get("shop"))
         self.db_path = self.dir / "evidence" / (MODULES[module][0] + ".sqlite")
+        self.mdb_path = self.db_path.parent / "mereni.sqlite"
         self.db_path.parent.mkdir(exist_ok=True)
         self.stripe.key = LIVE if live else KEY
         if pieces:
             self.add(pieces)
         self.deploy()
+        self.measured = measured and "measurement" in self.paths
         for m in self.paths:
-            self.module, self.config = m, self.settings(m)
-            self.write_config()
-        self.module = module
+            if m != "measurement" or self.measured:
+                self.write(self.settings_path(m), self.settings(m))
         self.config = dict(self.settings(module), **config)
         self.write_config()
         self.log, self.seen = open(self.dir / "php.log", "wb"), 0
@@ -398,6 +437,8 @@ class World:
         if module == "inquiries":
             return dict(common, to=["dilna@example.com"], mail=dict(mail, fromName="Truhlářství Habr"),
                         overviewUrl="https://editor.example.com/_poptavky")
+        if module == "measurement":
+            return dict(common, endpoint=self.ga4.url)
         return dict(common, mail=dict(mail, to="dilna@example.com"), overviewUrl="https://editor.example.com/_objednavky", gateway="stripe",
                     stripe={"secretKey": self.stripe.key, "webhookSecret": SECRET, "api": self.stripe.url},
                     zasilkovna={"apiKey": "0123456789abcdef", "apiPassword": "heslo-zasilkovny", "eshop": "habr",
@@ -431,9 +472,12 @@ class World:
     def deploy(self):
         """Nasadí web a nastaví mu zdejší adresu do e-mailů a návratu z platby, jinak je to [deploy] site."""
         shutil.copytree(self.pages, self.www, dirs_exist_ok=True)
-        for path in self.paths.values():
+        for m, path in self.paths.items():
             w = self.www / path[1:] / "web.php"
             w.write_text(w.read_text(encoding="utf-8").replace(self.site, self.url), encoding="utf-8", newline="")
+        host = re.sub(r"^https?://(www\.)?", "", self.site)
+        for f in self.www.rglob("*.html"):          # měření odesílá jen z adresy webu
+            f.write_text(f.read_text(encoding="utf-8").replace('"host":"%s"' % host, '"host":"127.0.0.1"'), encoding="utf-8", newline="")
 
     def add(self, pieces):
         """Kusy na prodej navíc: {id, nazev, cena, hmotnost, foto (jméno z assets/img)}, stejné id kus přepíše."""
@@ -468,14 +512,24 @@ class World:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         return "http://127.0.0.1:%d" % self.app.port
 
+    def settings_path(self, module):
+        return self.dir / ("server.%s.php" % MODULES[module][0])           # vedle složky webu, tam ho PHP hledá samo
+
     @property
     def config_path(self):
-        return self.dir / ("server.%s.php" % MODULES[self.module][0])      # vedle složky webu, tam ho PHP hledá samo
+        return self.settings_path(self.module)
 
     def write_config(self, **change):
         """Zapíše nastavení na server, change = klíče jen pro tuhle zkoušku (None = klíč chybí)."""
-        c = {k: v for k, v in dict(self.config, **change).items() if v is not None}
-        self.config_path.write_text("<?php\nreturn json_decode(%s, true);\n" % php_str(json.dumps(c)), encoding="utf-8")
+        self.write(self.config_path, dict(self.config, **change))
+
+    def write_measurement(self, **change):
+        """Totéž pro měření, když svět zkouší prodej nebo poptávky."""
+        self.write(self.settings_path("measurement"), dict(self.settings("measurement"), **change))
+
+    def write(self, path, config):
+        c = {k: v for k, v in config.items() if v is not None}
+        path.write_text("<?php\nreturn json_decode(%s, true);\n" % php_str(json.dumps(c)), encoding="utf-8")
 
     server = None
 
@@ -487,14 +541,14 @@ class World:
         self.proc.kill()
         self.proc.wait()
         self.log.close()
-        for f in (self.stripe, self.packeta, self.smtp):
+        for f in (self.stripe, self.packeta, self.smtp, self.ga4):
             f.close()
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def errors(self):
         """Řádky logu PHP od posledního reset(), které stojí za pozornost: chyby modulů a varování PHP."""
         raw = (self.dir / "php.log").read_bytes()[self.seen:].decode("utf-8", "replace")
-        return [x for x in raw.splitlines() if re.search("(Prodej|Poptavky) [0-9a-f]{16}: |PHP (?!.*Development Server)", x)]
+        return [x for x in raw.splitlines() if re.search("(Prodej|Poptavky|Mereni) [0-9a-f]{16}[:,] |PHP (?!.*Development Server)", x)]
 
     # ── čas a nový začátek ──
     def tick(self):
@@ -506,26 +560,34 @@ class World:
     def later(self, seconds):
         """Posune evidenci i platby u brány do minulosti, jako by mezitím uplynul čas."""
         self.tick()
-        have = {r["name"] for r in self.db("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        for table, columns in TIMES.items():
-            if table not in have:
-                continue
-            self.db("UPDATE %s SET %s" % (table, ", ".join("%s = %s - %d" % (c, c, seconds) for c in columns.split())))
+        self.shift(self.db, TIMES, seconds)
+        if self.mdb_path.is_file():
+            self.shift(self.mdb, MTIMES, seconds)
+            self.mdb("UPDATE conversions SET record = (CAST(record AS INTEGER) - ?) || substr(record, instr(record, '-'))"
+                     " WHERE record IS NOT NULL", seconds)         # poptávka je v něm pod časem, kdy přišla
         for s in self.stripe.sessions.values():
             s["expires_at"] -= seconds
             if s["status"] == "open" and s["expires_at"] < time.time():
                 s["status"] = "expired"             # bez oznámení, to si zkouška pošle sama
         self.tick()
 
+    @staticmethod
+    def shift(db, times, seconds):
+        """Posune časy v evidenci. Tabulky druhých modulů v ní nejsou."""
+        have = {r["name"] for r in db("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        for table in have & set(times):
+            db("UPDATE %s SET %s" % (table, ", ".join("%s = %s - %d" % (c, c, seconds) for c in times[table].split())))
+
     def reset(self):
         """Prázdná evidence, protistrany a nastavení jako na začátku (rychlejší než nový svět)."""
         self.tick()
         for f in (*self.db_path.parent.iterdir(), *self.dir.glob("cms-*.json")):
             f.unlink()
-        self.stripe.reset()
-        self.packeta.reset()
-        self.smtp.reset()
+        for f in (self.stripe, self.packeta, self.smtp, self.ga4):
+            f.reset()
         self.write_config()
+        if self.measured:
+            self.write_measurement()
         self.seen = (self.dir / "php.log").stat().st_size
 
     # ── volání ──
@@ -560,9 +622,34 @@ class World:
                                 {"X-%s-Token" % name: token, "X-%s-Kdo" % name: urllib.parse.quote(who)})
         return Answer(st, raw) if ct == "application/json" else raw
 
-    def db(self, sql, *params):
+    def measure(self, action, data=None, cookies=None, headers=None):
+        """api.php měření jako mereni.js. Vrací (odpověď, {cookie: hlavička Set-Cookie})."""
+        h = {"Content-Type": "application/json", "Sec-Fetch-Site": "same-origin", "Cookie": cookies or "", **(headers or {})}
+        req = urllib.request.Request("%s%s/api.php?a=%s" % (self.url, self.paths["measurement"], action), method="POST", headers=h,
+                                     data=json.dumps({"data": data or {}}).encode("utf-8"))
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                raw, status, heads = r.read(), r.status, r.headers
+        except urllib.error.HTTPError as e:
+            with e:
+                raw, status, heads = e.read(), e.code, e.headers
+        return Answer(status, raw), heads.get_all("Set-Cookie") or []
+
+    def measurement(self, action, data=None, token=TOKEN, who="Karel Habr", **params):
+        """sprava.php měření jako server editoru."""
+        q = urllib.parse.urlencode(dict(params, a=action))
+        st, _, raw = self.http("GET" if data is None else "POST", "%s/sprava.php?%s" % (self.paths["measurement"], q),
+                               None if data is None else json.dumps({"data": data}).encode("utf-8"),
+                               {"X-Mereni-Token": token, "X-Mereni-Kdo": urllib.parse.quote(who), "Content-Type": "application/json"})
+        return Answer(st, raw)
+
+    def mdb(self, sql, *params):
+        """Dotaz do evidence měření."""
+        return self.db(sql, *params, path=self.mdb_path)
+
+    def db(self, sql, *params, path=None):
         """Dotaz do evidence; zápis simuluje uplynutý čas."""
-        c = sqlite3.connect(self.db_path, timeout=10)
+        c = sqlite3.connect(path or self.db_path, timeout=10)
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA foreign_keys = ON")
         try:
@@ -580,12 +667,12 @@ class World:
              "billingAddress": ADDRESS, "addressesEqual": True, "shippingDetails": BRANCH, "notes": {"customerRemark": ""},
              "price": {"toPay": "2479.00"}, "termsAgreed": True, "replaces": ""}
 
-    def order(self, code="orechova-policka", to_pay=None, **change):
+    def order(self, code="orechova-policka", to_pay=None, cookies=None, **change):
         """Objednávka z formuláře. to_pay = částka, kterou zákazník viděl („2479.00“)."""
         data = dict(self.ORDER, items=[{"itemType": "product", "code": code, "amount": "1.000"}], **change)
         if to_pay:
             data["price"] = {"toPay": to_pay}
-        return self.api("orders", data)
+        return self.api("orders", data, {"Cookie": cookies} if cookies else None)
 
     def paid_order(self, *args, **change):
         """Zaplacená objednávka, vrací její kód."""
@@ -599,13 +686,13 @@ class World:
             "zprava": "Dobrý den, chtěla bych knihovnu do obýváku.", "pole_x": "", "page_path": "/kontakt",
             "page_title": "Kontakt a poptávka", "vyplneni": "42"}
 
-    def inquiry(self, script=True, headers=None, **fields):
+    def inquiry(self, script=True, headers=None, cookies=None, **fields):
         """Odešle formulář: skriptem stránky vrací (stav, odpověď), bez něj (stav, kam prohlížeč pošle). None = pole chybí."""
         body = {k: v for k, v in dict(self.FORM, **fields).items() if v is not None}
         h = {"Content-Type": "application/x-www-form-urlencoded", "Origin": self.url}
         if script:
             h.update({"Accept": "application/json", "X-Requested-With": "fetch"})
-        h.update(headers or {})
+        h.update(headers or {}, Cookie=cookies)
         st, ct, raw = self.http("POST", self.paths["inquiries"] + "/api.php", urllib.parse.urlencode(body).encode("ascii"),
                                 {k: v for k, v in h.items() if v is not None})
         return st, json.loads(raw) if ct == "application/json" else raw.decode("utf-8")
@@ -616,8 +703,9 @@ def php_str(s):
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="Web s prodejem a poptávkami, falešným Stripem, Zásilkovnou a poštou. Nic neodchází ven.")
-    ap.add_argument("--root", type=Path, default=EXAMPLE, help="složka webu s [shop] nebo [inquiries] v cms.toml, výchozí je ukázka")
+    ap = argparse.ArgumentParser(description="Web s prodejem, poptávkami a měřením, falešným Stripem, Zásilkovnou, GA4 a poštou."
+                                             " Nic neodchází ven.")
+    ap.add_argument("--root", type=Path, default=EXAMPLE, help="složka webu s [shop], [inquiries] nebo [measurement] v cms.toml, výchozí je ukázka")
     ap.add_argument("--port", type=int, help="port webu, výchozí je volný")
     args = ap.parse_args()
     if php() is None:

@@ -1,18 +1,18 @@
 # Khoder CMS
 
-Obecný balíček pro statický web v gitu: editor textů, deploy, sloučení s `main`, nepovinný prodej a poptávky. Nic v něm
-není o konkrétním webu: nastavení webu je v `cms.toml` v kořeni repa a vše ostatní dodá adaptér
+Obecný balíček pro statický web v gitu: editor textů, deploy, sloučení s `main`, nepovinný prodej, poptávky a měření. Nic
+v něm není o konkrétním webu: nastavení webu je v `cms.toml` v kořeni repa a vše ostatní dodá adaptér
 webu (§ Adaptér webu). Do repa webu patří jako složka `cms/`, příkazy v tomhle README se pouštějí
 z kořene repa webu. Šev hlídá `tests/test_seam.py`: moduly importují jen standardní knihovnu a sebe
 navzájem, kód nemá cesty webu a v balíčku není jméno konkrétního webu.
 
 ## Stav
 
-Verze 0.6.0 (`CHANGELOG.md`), rozhraní adaptéru 1. Do repa webu se motor převezme a aktualizuje jako
+Verze 0.7.0 (`CHANGELOG.md`), rozhraní adaptéru 1. Do repa webu se motor převezme a aktualizuje jako
 `git subtree` z tagu, postup a co při nové verzi upravit v adaptéru je v `UPGRADING.md`:
 
 ```
-git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.6.0 --squash
+git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.7.0 --squash
 ```
 
 Ukázkový web je v `example/`: šablona
@@ -25,7 +25,8 @@ jako služba na vlastním serveru s přihlášením (§ Editor jako server, náv
 Testy v tomhle repu: `python -m unittest discover -s tests -t tests` (Python 3.12+, jen standardní
 knihovna; samotný `deploy.py` stačí s 3.11). Část testů běží jen na Linuxu (práva souborů, rsync, procesy jiného uživatele).
 `tests/test_example.py` pouští nad kopií ukázkového webu build, kontroly, deploy, pokrytí a úpravy v editoru.
-Zkoušky prodeje a poptávek (`tests/test_shop.py`, `tests/test_inquiries.py`) potřebují PHP 8.3+ (§ Prodej), bez něj se přeskočí.
+Zkoušky prodeje, poptávek a měření (`tests/test_shop.py`, `tests/test_inquiries.py`, `tests/test_measurement.py`)
+potřebují PHP 8.3+ (§ Prodej), bez něj se přeskočí.
 
 Licence MIT, viz `LICENSE`.
 
@@ -171,7 +172,7 @@ webu: přijme objednávku a oznámení o platbě.
 | `shop/sprava.php` | objednávky pro editor, jen s tokenem |
 | `shop/uklid.php` | opakuje, co se napoprvé nepovedlo, uvolní propadlé rezervace a maže staré údaje (cron) |
 | `static/orders.js` | přehled Objednávky v editoru, `/_objednavky`, nad společným základem `static/overview.js` |
-| `php/` | společné třídy PHP pro prodej i poptávky: evidence, fronta, pošta, odpovědi |
+| `php/` | společné třídy PHP pro prodej, poptávky i měření: evidence, fronta, pošta, odpovědi |
 
 ```toml
 [deploy]
@@ -251,7 +252,8 @@ je třída s rozhraním `shop/lib/Carrier.php`, řádek v `Shop::carrier()`, kó
 výdejního místa v `shop/prodej.js`. Rozhraní počítají i s dobírkou (`billingMethod.id` 1), hotová zatím není.
 
 **Měření.** Zaplacenou objednávku stránka jednou ohlásí událostí `prodej:paid` na `document`, objednávka je
-v `detail.order` a `detail.test` říká, že šlo o zkušební platbu.
+v `detail.order` a `detail.test` říká, že šlo o zkušební platbu. Cestu k ní hlásí `prodej:checkout`,
+`prodej:shipping`, `prodej:payment` a `prodej:error`. Modul měření (§ Měření) je poslouchá sám.
 
 **Zkouška u sebe.** `python cms/tests/shop_world.py --root .` spustí kopii webu s falešným Stripem,
 Zásilkovnou a poštou a k ní editor. Nákup jde projít v prohlížeči až po přehled objednávek a nic neodejde
@@ -319,6 +321,102 @@ popisuje hlavička `inquiries.py`.
 
 **Zkouška u sebe.** `python cms/tests/shop_world.py --root .` spustí kopii webu s falešnou poštou a k ní editor.
 Poptávka jde projít od formuláře po přehled a nic neodejde ven.
+
+## Měření
+
+Web vypisuje datovou vrstvu v názvech Google Analytics 4, zeptá se návštěvníka na souhlas a data předá Google Tag
+Manageru. Správce vyplní v editoru jen identifikátory. Modul zapíná sekce `[measurement]` v `cms.toml`, na prodeji ani
+na poptávkách nezávisí. Web bez ní se nemění.
+
+```
+návštěvník ── lišta souhlasu ──> mereni.js ──> Google Tag Manager ──> Google Analytics, Google Ads
+                                    │                 ^                       ^
+                                    v                 │                       │ nákup a vratka
+                          PHP část mereni/ ───────────┼───────────────────────┘ (Measurement Protocol)
+                              ^    └──> evidence      │
+                              │ token   (SQLite       │ kontejner k importu
+editor ── panel Měření ───────┴──────── mimo web) ────┘
+   └── identifikátory, režim souhlasu ──> build ──> datová vrstva v HTML
+```
+
+| Soubor | Co dělá |
+|---|---|
+| `measurement.py` | čte `[measurement]` a nastavení webu, píše datovou vrstvu do stránek a kontroluje ji proti plánu |
+| `measurement/plan.json` | plán měření: co web hlásí, kdy, proč a s jakými parametry |
+| `measurement/mereni.js` | v prohlížeči: souhlas, události a načtení Tag Manageru |
+| `measurement/ladeni.js` | panel s událostmi a požadavky, které opravdu odešly, jen na adrese s `?mereni=ladeni` |
+| `measurement/api.php` | doklad o souhlasu a cookies, které by Safari po týdnu smazalo |
+| `measurement/sprava.php` | konverze a rozhodnutí návštěvníků pro editor, jen s tokenem |
+| `tagmanager.py` | kontejner k importu do Tag Manageru a kontrola toho, co je v něm publikované |
+| `measuring.py`, `static/measurement.js` | panel Měření v editoru, `/_mereni` |
+
+```toml
+[deploy]
+php = ["mereni/*.php", "mereni/lib/*.php"]
+
+[measurement]
+settings = "content/mereni.json"   # identifikátory a režim souhlasu, mění je panel Měření
+events = "content/udalosti.json"   # nepovinné: události, které má web navíc
+allowed = ["cdn.example.com"]      # nepovinné: cizí domény, ze kterých stránka načítá i bez souhlasu
+```
+
+Klíče a tvar nastavení popisuje hlavička `measurement.py`, atributy `data-mereni` ve stránkách hlavička
+`measurement/mereni.js`. Texty lišty i zásad má web, vzor je `example/`. Server a účty Google popisuje `INSTALACE.md` § 8.
+
+**Data stojí ve stránce.** Co stránka je a co ukazuje, ví build a zapíše to do hlavičky jako data. Kontejner nic nehledá
+v textu ani ve vzhledu stránky, takže úprava textu měření nerozbije.
+
+| Událost | Kdy odejde |
+|---|---|
+| `page_view` | stránka se zobrazila, nese její typ a skupinu obsahu |
+| `view_item_list`, `select_item`, `view_item` | karta ve výpisu kolekce je vidět, klik na ni, stránka položky |
+| `begin_checkout`, `add_shipping_info`, `add_payment_info` | formulář objednávky, vybraná doprava, odchod k platbě |
+| `purchase`, `refund` | brána potvrdila zaplacení, vrácení peněz |
+| `generate_lead` | server poptávku přijal, kliknutí na tlačítko nestačí |
+| `form_start`, `form_error`, `checkout_error` | první vyplněné pole, neodeslaný formulář, objednávka, která neprošla |
+| `contact_click`, `select_content` | telefon, e-mail, WhatsApp, označená výzva |
+
+Kterou událost web opravdu má a na kolika stránkách, ukazuje panel. Vlastní událost web popíše v souboru `events` a skript
+ji pošle přes `window.mereni.event('<název>', {…})`, kontejner, panel i kontrola s ní pak počítají jako s ostatními.
+
+**Souhlas.** V režimu `basic` se do rozhodnutí nenačte nic od Googlu, nic neodejde ani se neuloží. Události čekají v paměti
+stránky a odejdou, když je návštěvník povolí. V režimu `advanced` dostane Google hned zprávu bez cookies. Povolení platí
+12 měsíců, po odmítnutí se web půl roku neptá a prohlížeče se signálem Global Privacy Control se neptá vůbec. Doklad
+o souhlasu i se zněním lišty drží server 4 roky. Když návštěvník souhlas odvolá, web smaže měřicí cookies a panel ukáže
+číslo, podle kterého ho správce smaže i v Google Analytics.
+
+**Build skončí chybou**, když je na stránce druhý Tag Manager, chybí lišta nebo odkaz na změnu volby, stránka načítá
+z cizí domény mimo `allowed` nebo zásady ochrany údajů tvrdí opak toho, co web dělá.
+
+**Nákup hlásí server**, když má evidenci a klíč Measurement Protocolu. Počítá se tak i zákazník, který po zaplacení zavřel
+okno, a vrácené peníze se odečtou. Bez klíče hlásí nákup prohlížeč na stránce po platbě. Poptávku a konverze Google Ads
+hlásí vždy prohlížeč. Co neodešlo, zkouší server ještě pětkrát během 15 hodin a potom to ukáže panel.
+
+**Odkud zákazník přišel**, se s povoleným měřením zapíše k objednávce i poptávce: zdroj, kampaň a vstupní stránka. Ukazuje
+to detail v editoru i upozornění e-mailem.
+
+**Kontejner** vyrobí panel z plánu a správce ho nahraje do Tag Manageru. Vlastní HTML v něm web zakazuje, povolit ho jde
+klíčem `custom_html`. Z veřejné adresy kontejneru panel pozná, že publikovaná verze nesedí s webem nebo že v ní jsou
+značky, které z tohoto webu nejsou.
+
+**Formulář, který má web vlastní**, zavolá po přijetí `\Cms\Measurement\lead()` (hlavička `measurement/lib/boot.php`)
+a číslo vrátí prohlížeči. Ten poptávku ohlásí událostí `form:sent`.
+
+```
+python cms/measurement.py kontrola                    # stránky proti plánu měření, nález = exit 1
+python cms/measurement.py kontejner --out gtm.json    # kontejner k importu do Tag Manageru
+python cms/measurement.py ga4                         # co nastavit v Google Analytics
+```
+
+**Zkouška.** `python cms/tests/shop_world.py --root .` spustí kopii webu a k ní editor, konverze v něm mají označení
+zkušební. Mimo ostrou adresu webu server do Googlu nic neposílá a Tag Manager se načte jen v ladění. `?mereni=ladeni`
+v adrese ukáže každou událost i požadavek, který kvůli ní odešel, `?mereni=konec` panel zavře. `?mereni=interni` označí
+prohlížeč jako interní provoz, `?mereni=verejne` označení zruší.
+
+**Meze.** Modul umí Google Analytics 4 a Google Ads. Vložené video, mapa a reCAPTCHA potřebují souhlas zvlášť, lišta za ně
+neručí. Hodnota nákupu je bez DPH a bez dopravy. Kdo povolí měření až na druhé stránce a nepřišel z kampaně, má u konverze
+neznámý zdroj. Bez klíče Measurement Protocolu ohlásí nákup každý prohlížeč s povoleným měřením, ve kterém se stránka po
+platbě otevře.
 
 ## Editor jako server
 

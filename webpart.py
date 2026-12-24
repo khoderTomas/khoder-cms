@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Základ modulů, které mají na webu PHP část: prodej (shop.py) a poptávky (inquiries.py).
+"""Základ modulů, které mají na webu PHP část: prodej (shop.py), poptávky (inquiries.py) a měření (measurement.py).
 
 Part    PHP část ve složce webu: soubory modulu, společné třídy z php/ a web.php s nastavením z cms.toml. Kopíruje
         je build webu, na web je pouští [deploy] php
@@ -35,11 +35,18 @@ def php(v, indent=""):
     return "'%s'" % str(v).replace("\\", "\\\\").replace("'", "\\'")
 
 
+def measured(config):
+    """Kde má web měření ([measurement]), do web.php modulu, který mu předává objednávky nebo poptávky (php/Measured.php)."""
+    m = config.get("measurement")
+    return {"measurement": str(m.get("path") or "mereni").strip("/")} if m else {}
+
+
 class Part:
     """Modul s PHP částí. Má root (kořen repa webu), source (složka stránek) a path (složka PHP části pod ní)."""
 
     SRC = ""                                         # složka modulu v motoru
     WHAT = ""                                        # „prodej“, do hlavičky web.php
+    SUFFIXES = (".php", ".js")                       # co z ní patří na web
 
     def web_config(self):
         """Nastavení webu z cms.toml, které PHP část potřebuje. Tajné údaje sem nepatří."""
@@ -55,7 +62,7 @@ class Part:
         """{cesta v repu: text} PHP části a skriptů do stránek, jak mají ležet ve složce webu."""
         base, src = "%s/%s/" % (self.source, self.path), ENGINE / self.SRC
         out = {base + f.relative_to(src).as_posix(): f.read_text(encoding="utf-8")
-               for f in sorted(src.rglob("*")) if f.is_file() and f.suffix in (".php", ".js")}
+               for f in sorted(src.rglob("*")) if f.is_file() and f.suffix in self.SUFFIXES}
         out.update({base + "lib/" + f.name: f.read_text(encoding="utf-8") for f in sorted(SHARED.glob("*.php"))})
         out[base + WEB_FILE] = self.web_file()
         return out
@@ -70,7 +77,7 @@ class Part:
                 out.append(rel)
         base = self.root / self.source / self.path
         have = {p.relative_to(self.root).as_posix() for p in base.rglob("*")
-                if p.is_file() and p.suffix in (".php", ".js")} if base.is_dir() else set()
+                if p.is_file() and p.suffix in self.SUFFIXES} if base.is_dir() else set()
         return out + sorted(have - set(want))
 
     def sync(self):

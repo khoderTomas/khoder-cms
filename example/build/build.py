@@ -25,7 +25,7 @@ def lock():
 
 
 def build(data):
-    changed = sum(len(p.sync()) for p in data.parts())       # PHP části z motoru: www/prodej/ a www/poptavky/
+    changed = sum(len(p.sync()) for p in data.parts())       # PHP části z motoru: www/prodej/, www/poptavky/ a www/mereni/
     manifest = data.manifest()
     generated = K.pages(data)
     for slug in sorted(manifest):

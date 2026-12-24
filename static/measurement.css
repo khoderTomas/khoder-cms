@@ -1,0 +1,166 @@
+/*
+ * measurement.css: panel Měření (static/measurement.js) nad tokens.css a components.css, třídy m-.
+ * Stránka si ho načítá sama, platí proto u každého hostitele editoru. Barvy jen z tokenů.
+ */
+.m-tabs { margin-bottom: 16px; padding: 0 4px; }
+.m-sub { display: block; color: var(--muted); font-size: var(--text-12-5); line-height: 1.45; overflow-wrap: anywhere; }
+.m-notices { display: flex; flex-direction: column; gap: 8px; }
+.m-notices:empty { display: none; }
+.m-notices:not(:empty) { margin-bottom: 16px; }
+.m-load { padding: 20px; }
+.m-load > .k-skel { display: block; }
+
+/* ── stav: ikona a věta, barvu nese jen ikona ── */
+.m-st { display: inline-flex; align-items: flex-start; gap: 6px; line-height: 1.4; }
+.m-st > .k-ic { flex: none; margin-top: 1px; color: var(--muted); }
+.m-st--ok > .k-ic { color: var(--ok); }
+.m-st--warn > .k-ic { color: var(--tone-warn-icon); }
+.m-st--err > .k-ic { color: var(--err); }
+
+/* ── cesta dat: web, souhlas, Tag Manager a za ním vedle sebe cíle ── */
+.m-path { display: grid; grid-template-columns: 1fr 1fr 1fr 1.15fr; align-items: center; gap: 0 44px; margin: 0; padding: 20px; list-style: none; }
+.m-step { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 14px 16px 16px; border-radius: var(--radius-shape-10); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.m-step--warn { background: color-mix(in oklab, var(--tone-warn-icon) 9%, var(--surface)); box-shadow: none; }
+.m-step--err { background: color-mix(in oklab, var(--err) 8%, var(--surface)); box-shadow: none; }
+.m-step::after, .m-ends::before {                       /* spojnice s hrotem mezi kroky */
+  content: ""; position: absolute; top: 50%; height: 0; border-top: 2px solid var(--line-3);
+}
+.m-step::after { left: 100%; width: 22px; }
+.m-ends::before { right: 100%; width: 22px; }
+.m-step > h3, .m-end > h3 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink-2); font-size: var(--text-12-5); font-weight: 500; }
+.m-step > h3 > .k-ic, .m-end > h3 > .k-ic { color: var(--ink-2); }
+.m-step > b, .m-end > b { margin-top: 8px; color: var(--ink); font-size: var(--text-15); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.m-step > .m-st, .m-end > .m-st { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: var(--text-12-5); }
+.m-step > .m-sub, .m-end > .m-sub { margin-top: 2px; }
+.m-end > .k-link { align-self: flex-start; margin-top: 6px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--text-12-5); font-weight: 500; text-align: left; cursor: pointer; }
+.m-ends { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 0; list-style: none; }
+.m-ends::after {                                        /* rozdělení k cílům */
+  content: ""; position: absolute; top: 25%; bottom: 25%; left: -22px; width: 20px;
+  border: 2px solid var(--line-3); border-right: 0; border-radius: 8px 0 0 8px;
+}
+.m-ends--1::after { display: none; }
+.m-ends--1::before { width: 44px; }
+.m-ends:not(.m-ends--1)::before { display: none; }
+.m-path > .m-step:nth-child(1)::after, .m-path > .m-step:nth-child(2)::after { width: 44px; }
+.m-end { display: flex; flex: 1; flex-direction: column; min-width: 0; padding: 12px 16px 14px; border-radius: var(--radius-shape-10); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+
+/* ── pokrytí: kolik konverzí GA4 zná a kde skončil zbytek ── */
+.m-cover { padding: 18px 20px 20px; border-bottom: 1px solid var(--line-2); }
+.m-cover > p { margin: 0; color: var(--ink); font-size: var(--text-20); font-weight: 600; letter-spacing: -.01em; line-height: 1.3; }
+/* den = sloupec od společné základny, díly odděluje mezera plochy, zaoblený je jen horní konec */
+.m-days { --h: 72px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; margin-top: 16px; padding-bottom: 20px; }
+.m-day { position: relative; display: flex; flex-direction: column-reverse; gap: 2px; height: var(--h); border-bottom: 1px solid var(--line-3); outline: none; }
+.m-day > i { display: block; height: calc((var(--h) - 6px) * var(--n) / var(--max)); background: var(--c); }
+.m-day > i:nth-last-of-type(1) { border-radius: 4px 4px 0 0; }
+.m-day > small { position: absolute; top: calc(100% + 5px); right: 0; color: var(--muted); font-size: var(--text-11-5); white-space: nowrap; }
+.m-day:is(:hover, :focus-visible) { background: var(--surface-3); }
+.m-day:is(:hover, :focus-visible)::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; z-index: 5; padding: 6px 10px; border-radius: var(--radius-control); background: var(--ink); color: var(--on-chrome); font-size: var(--text-12); white-space: nowrap; transform: translateX(-50%); pointer-events: none; }
+.m-day:nth-child(-n+4)::after { left: 0; transform: none; }
+.m-day:nth-last-child(-n+4)::after { right: 0; left: auto; transform: none; }
+.m-key { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 10px 0 0; padding: 0; list-style: none; color: var(--ink-2); font-size: var(--text-12-5); }
+.m-key > li { display: inline-flex; align-items: center; gap: 7px; }
+.m-key > li > i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.m-key b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ── konverze ── */
+.m-list tbody tr { cursor: pointer; }
+.m-open { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.m-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.m-open:focus-visible { outline: none; border-radius: 4px; box-shadow: var(--ring); }
+.m-list td.is-num { color: var(--ink); font-weight: 500; }
+.m-list tr.is-trial > td, .m-list tr.is-trial .m-open { color: var(--muted); }
+.m-foot { display: flex; justify-content: center; padding: 10px 20px 14px; border-top: 1px solid var(--line-2); }
+
+/* ── odkud konverze přišly ── */
+.m-src { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; margin: 0; padding: 12px 20px 18px; list-style: none; }
+.m-src > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: 7px 0 8px; font-size: var(--text-13); }
+.m-src b { font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+.m-src span { text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 600; }
+.m-src em { grid-column: 1 / -1; display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.m-src em > i { display: block; width: var(--w); height: 100%; border-radius: 3px; background: var(--c, var(--slate)); }
+
+/* ── události ── */
+.m-ev tbody > tr:not(.m-group) > td { height: auto; padding-top: 11px; padding-bottom: 11px; vertical-align: top; line-height: 1.5; }
+.m-ev .k-mono { font-size: var(--text-13); font-weight: 600; color: var(--ink); }
+.m-ev tbody > tr.m-group > th { padding: 18px 20px 8px; border-bottom: 0; background: none; color: var(--ink); font-size: var(--text-14); font-weight: 600; text-align: left; text-transform: none; letter-spacing: 0; }
+.m-ev tbody > tr:not(.m-group) { cursor: pointer; }
+.m-ev .is-off { color: var(--muted); }
+.m-code { margin: 0; padding: 14px 16px; border-radius: var(--radius-shape-10); background: var(--ink); color: #E8EAED; font-family: var(--f-mono); font-size: var(--text-12); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.m-code .c { color: #9AA4B0; }
+.m-code .k { color: #F5D24A; }
+.m-code .s { color: #9FD8AE; }
+.m-sec { margin: 0 0 8px; color: var(--ink); font-size: var(--text-14); font-weight: 600; }
+.m-params { width: 100%; border-collapse: collapse; font-size: var(--text-13); }
+.m-params td { padding: 7px 0; border-top: 1px solid var(--line-2); vertical-align: top; }
+.m-params tr:first-child > td { border-top: 0; }
+.m-params td + td { padding-left: 16px; color: var(--ink-2); }
+.m-sheet .k-drawer__body { padding-top: 16px; }
+.m-text { margin: 0; color: var(--ink); font-size: var(--text-13-5); line-height: 1.5; }
+.m-text--why { margin-top: 6px; color: var(--ink-2); }
+
+/* ── nastavení ── */
+.m-in { width: 240px; }
+.m-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; }
+.m-pick > label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; gap: 4px 10px; padding: 12px 14px 14px; border-radius: var(--radius-shape-10); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; }
+.m-pick > label:has(:checked) { background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink); }
+.m-pick b { color: var(--ink); font-size: var(--text-13-5); font-weight: 600; }
+.m-pick span { grid-column: 2; color: var(--ink-2); font-size: var(--text-12-5); line-height: 1.5; }
+.m-in--sm { width: 120px; }
+.k-frow__control > .k-field__error { flex-basis: 100%; }
+.k-frow__control > .k-field { flex: 0 1 240px; }
+.m-key-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.m-now { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 10px 12px 10px 20px; border-bottom: 1px solid var(--line-2); color: var(--ink); font-size: var(--text-13); }
+.m-now--note { padding-right: 20px; }
+.m-steps { margin: 0; padding: 4px 20px 16px; list-style: none; counter-reset: m; }
+.m-steps > li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: start; gap: 4px 8px; padding: 12px 0; border-top: 1px solid var(--line-2); font-size: var(--text-13); counter-increment: m; }
+.m-steps > li::before { content: counter(m) "."; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.m-steps > li:first-child { border-top: 0; }
+.m-steps b { display: block; color: var(--ink); font-weight: 600; }
+.m-steps p { margin: 2px 0 0; color: var(--ink-2); line-height: 1.5; }
+.m-todo { margin: 0; padding: 4px 20px 16px; }
+.m-todo > div { padding: 12px 0; border-top: 1px solid var(--line-2); }
+.m-todo > div:first-child { border-top: 0; }
+.m-todo dt { margin-bottom: 4px; color: var(--ink); font-size: var(--text-13); font-weight: 600; }
+.m-todo dd { margin: 0; }
+.m-todo .m-params { table-layout: fixed; }
+.m-todo .m-params td { padding: 3px 0; border: 0; overflow-wrap: anywhere; }
+.m-todo .m-params td:first-child { width: 42%; }
+.m-todo .m-params td + td { padding-left: 16px; }
+.m-todo .m-params .m-st { display: flex; margin-top: 2px; color: var(--ink-2); font-size: var(--text-12-5); }
+.m-diff { width: 100%; margin-bottom: 12px; border-collapse: collapse; font-size: var(--text-13); }
+.m-diff :is(th, td) { padding: 8px 12px 8px 0; border-top: 1px solid var(--line-2); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.m-diff thead th { padding-top: 0; border-top: 0; color: var(--ink-2); font-size: var(--text-12-5); font-weight: 500; }
+.m-diff tbody th { width: 34%; color: var(--ink); font-weight: 500; overflow-wrap: normal; }
+.m-diff tbody td { color: var(--ink-2); }
+.m-diff tbody td + td { color: var(--ink); font-weight: 600; }
+
+/* ── odvolaný souhlas ── */
+.m-gone { padding: 14px 20px 18px; }
+.m-gone > p { margin: 0; color: var(--ink); font-size: var(--text-13); line-height: 1.5; }
+.m-gone > ul { margin: 8px 0 12px; padding: 0; list-style: none; color: var(--ink); font-size: var(--text-12-5); line-height: 1.7; }
+
+@media (max-width: 1180px) {
+  .m-path { grid-template-columns: 1fr 1fr; gap: 14px 44px; }
+  .m-path > .m-step:nth-child(2)::after, .m-ends::before, .m-ends::after { display: none; }
+}
+@media (max-width: 1023px) {
+  .m-list .m-opt, .m-ev .m-opt { display: none; }
+}
+@media (max-width: 639px) {
+  .m-path { grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 12px; }
+  .m-path > .m-step::after, .m-path > .m-step:nth-child(1)::after, .m-path > .m-step:nth-child(2)::after {
+    display: block; top: 100%; left: 32px; width: 0; height: 24px; border-top: 0; border-left: 2px solid var(--line-3);
+  }
+  .m-cover { padding: 16px; }
+  .m-days { gap: 2px; }
+  .m-pick { grid-template-columns: minmax(0, 1fr); }
+  .m-in { width: 100%; }
+  .m-list, .m-list tbody { display: block; width: 100%; }
+  .m-list thead { display: none; }
+  .m-list tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px 16px; border-top: 1px solid var(--line-2); }
+  .m-list tbody > tr > td, .m-list tbody > tr > td:is(.is-wrap, :first-child, :last-child) { display: block; height: auto; padding: 0; border: 0; background: none; }
+  .m-list tbody > tr > .m-when { grid-row: 2; grid-column: 1; color: var(--muted); font-size: var(--text-12-5); }
+  .m-list tbody > tr > .m-what { grid-row: 1; grid-column: 1; }
+  .m-list tbody > tr > .m-ga { grid-column: 1 / -1; margin-top: 4px; }
+  .m-list tbody > tr > .m-opt { display: block; grid-row: 2; grid-column: 2; text-align: right; }
+}

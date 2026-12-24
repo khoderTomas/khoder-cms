@@ -394,3 +394,24 @@ button.button--quiet { border: 0; font: inherit; font-weight: 650; line-height: 
   .hero__media img { aspect-ratio: 4 / 3; }
   .card__body { padding: 18px 20px 20px; }
 }
+
+/* ── souhlas s měřením: karta u spodního okraje, stránku nezakrývá ani neposouvá ── */
+.consent {
+  position: fixed; z-index: 60; inset: auto var(--gutter) max(16px, env(safe-area-inset-bottom)); margin-inline: auto; max-width: 720px;
+  max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain;
+  padding: clamp(18px, 3vw, 28px); background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: var(--radius);
+  box-shadow: 0 18px 50px oklch(.2 .02 160 / .22); font-size: 1rem; line-height: 1.5;
+}
+.consent:focus { outline: none; }
+.consent h2 { margin: 0 0 .4em; font-size: 1.3rem; font-stretch: 100%; line-height: 1.2; letter-spacing: -.01em; }
+.consent p { margin: 0; color: var(--muted); }
+.consent p + p { margin-top: .6em; }
+.consent .consent__actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.consent .button { min-height: 44px; padding: .7em 1.2em; border: 0; font: inherit; font-weight: 650; line-height: 1.1; cursor: pointer; }
+.consent .button::after { content: none; }
+.consent__purpose { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--rule); color: var(--muted); cursor: pointer; }
+.consent__purpose strong { display: block; color: var(--ink); }
+.consent__purpose input { flex: none; width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--accent); }
+.site-footer__nav .link { justify-self: start; padding: 0; background: none; border: 0; color: var(--on-deep); font: inherit; text-align: left; cursor: pointer; }
+.site-footer__nav .link:hover { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+@media (max-width: 520px) { .consent .button { flex: 1 1 40%; justify-content: center; } }

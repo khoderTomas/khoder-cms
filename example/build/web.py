@@ -14,6 +14,8 @@ ve www/kusy/) píše generátor build/kusy.py a projdou stejnými kroky. Kroky r
             address je ulice, PSČ a město
   shop      slot <!-- SHOP:doprava --> na stránce objednávky dostane způsoby dopravy z content/doprava.json
             a blok data-prodej="eshop" (údaje prodejce, měna, doprava), ze kterého čte PHP část na serveru
+  measurement  blok měření v hlavičce (motor measurement.py): typ stránky, identifikátory z content/mereni.json
+            a skript, který po souhlasu načte Google Tag Manager
 
 Kontroly check() hlídají, že stránka odpovídá datům (render ji nezmění) a projde SEO: jazyk, title
 a description (délka, jedinečnost), jeden h1, canonical a og u indexovaných stránek, JSON-LD parsuje,
@@ -38,15 +40,21 @@ def engine():
 if engine() and str(engine()) not in sys.path:
     sys.path.append(str(engine()))
 import inquiries as IQ  # noqa: E402
+import measurement as ME  # noqa: E402
 import shop as SH  # noqa: E402
 
 CONFIG = "cms.toml"                              # složka stránek, manifest a adresa webu ([deploy])
 SITE_FILE = "content/site.json"
-PARTIALS = ("header", "footer")
+PARTIALS = {"consent": "section", "header": "header", "footer": "footer"}   # sdílená část a její prvek
 KINDS = frozenset({"handbuilt", "owner", "generated"})   # druhy stránek, všechny nesou hlavičku a patičku
 GENERATED = "generated"                          # stránky z generátoru (build/kusy.py, kolekce Hotové kusy)
 ENTITY_KEY, ENTITY_TYPE = "business", "LocalBusiness"
 TITLE_MAX, DESCRIPTION_MAX = 70, 170
+# typ stránky a skupina obsahu pro měření (číselník v measurement/plan.json); ostatní stránky jsou content
+PAGE_TYPES = {"index": ("home", "Úvod"), "sluzby": ("service", "Co vyrábíme"), "o-dilne": ("content", "O dílně"),
+              "kontakt": ("contact", "Kontakt"), "hotove-kusy": ("list", "Hotové kusy"), "objednavka": ("checkout", "Objednávka"),
+              "objednavka-prijata": ("order", "Objednávka"), "obchodni-podminky": ("legal", "Podmínky"),
+              "ochrana-osobnich-udaju": ("legal", "Podmínky"), "odstoupeni-od-smlouvy": ("legal", "Podmínky"), "404": ("error", "Chyba")}
 
 SLOT_RE = re.compile(r"^<!-- PARTIAL:([a-z]+) -->\n(.*?)^<!-- /PARTIAL:\1 -->\n", re.S | re.M)
 MARK_RE = re.compile(r"<!-- /?PARTIAL:")
@@ -117,11 +125,20 @@ class Data:
                 raise BuildError(str(e)) from None
         return self._cache["shop"]
 
+    def measurement(self):
+        """Měření podle cms.toml [measurement] (motor measurement.py), None = web neměří."""
+        if "measurement" not in self._cache:
+            try:
+                self._cache["measurement"] = ME.load(self.root, self.config, self.overlay)
+            except ValueError as e:
+                raise BuildError(str(e)) from None
+        return self._cache["measurement"]
+
     def parts(self):
-        """PHP části webu z motoru: prodej ([shop]) a poptávky ([inquiries] v cms.toml)."""
+        """PHP části webu z motoru: prodej, poptávky a měření ([shop], [inquiries] a [measurement] v cms.toml)."""
         if "parts" not in self._cache:
             try:
-                self._cache["parts"] = [p for p in (self.shop(), IQ.load(self.root, self.config)) if p]
+                self._cache["parts"] = [p for p in (self.shop(), IQ.load(self.root, self.config), self.measurement()) if p]
             except ValueError as e:
                 raise BuildError(str(e)) from None
         return self._cache["parts"]
@@ -157,8 +174,9 @@ def validate_template(name, t):
     rel = partial_rel(name)
     if "\r" in t:
         raise BuildError("%s: konce řádků CRLF, šablona je v LF" % rel)
-    if not t.startswith("<%s " % name) or not t.endswith("</%s>\n" % name):
-        raise BuildError("%s: šablona je celý <%s>…</%s> a končí novým řádkem" % (rel, name, name))
+    tag = PARTIALS[name]
+    if not t.startswith("<%s " % tag) or not t.endswith("</%s>\n" % tag):
+        raise BuildError("%s: šablona je celý <%s>…</%s> a končí novým řádkem" % (rel, tag, tag))
     if MARK_RE.search(t):
         raise BuildError("%s: značka slotu PARTIAL patří do stránky, ne do šablony" % rel)
     if "aria-current=" in t:
@@ -187,9 +205,10 @@ def current(t, slug):
 
 
 def render_partials(s, slug, data):
-    out, pos = [], 0
+    m, out, pos = data.measurement(), [], 0
     for a, z, name in slots(s):
         t = data.template(name)
+        t = m.for_purposes(t) if m else t         # lišta souhlasu: jen účely, které web používá
         out += [s[pos:a], current(t, slug) if name == "header" else t]
         pos = z
     return "".join(out) + s[pos:]
@@ -338,11 +357,25 @@ def render_shop(s, slug, data):
     return SHOP_RE.sub(lambda m: m.group(1) + "".join(choice(shop, x) for x in methods) + block + "\n" + m.group(3), s)
 
 
-STEPS = (("partials", render_partials), ("entity", render_entity), ("atoms", render_atoms), ("shop", render_shop))
+def page_type(slug):
+    return ("product", "Hotové kusy") if slug.startswith("kusy/") else PAGE_TYPES.get(slug, ("content", "Ostatní"))
+
+
+def render_measurement(s, slug, data):
+    m = data.measurement()
+    try:
+        return m.inject(s, *page_type(slug)) if m else s
+    except ValueError as e:
+        raise BuildError(str(e)) from None
+
+
+STEPS = (("partials", render_partials), ("entity", render_entity), ("atoms", render_atoms), ("shop", render_shop),
+         ("measurement", render_measurement))
 STEP_LABEL = {"partials": "hlavička a patička (content/partials/)",
               "entity": "údaje o firmě v JSON-LD (content/site.json)",
               "atoms": "údaje z content/site.json v textu (data-site)",
-              "shop": "způsoby dopravy a údaje prodejce (content/doprava.json, content/site.json)"}
+              "shop": "způsoby dopravy a údaje prodejce (content/doprava.json, content/site.json)",
+              "measurement": "blok měření (content/mereni.json)"}
 
 
 def render(slug, s, data=None):
@@ -419,6 +452,7 @@ def check(slug, s, data=None, others=None):
     fails += seo(slug, s, metas(s), data)
     fails += links(slug, s, data, manifest, site)
     fails += unique(slug, s, data, manifest, others)
+    fails += ["%s: měření: %s" % (b, x) for x in (data.measurement().check(s) if data.measurement() else [])]
     return fails
 
 

@@ -52,6 +52,10 @@ final class Notice
         foreach ($texts as [$label, $text]) {
             $m->h($label)->p($text);
         }
+        $source = (new Measurement($site))->source($row);
+        if ($source !== '') {
+            $m->h('Odkud zákazník přišel')->p($source);
+        }
         if ($row['suspicious']) {
             $m->p('Bylo vyplněné i skryté pole, do kterého píšou roboti. Nejspíš ho doplnil prohlížeč, ale může jít o spam.');
         }

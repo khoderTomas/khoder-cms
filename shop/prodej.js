@@ -12,6 +12,8 @@
  *             carrier nebo own (veze dopravce, nebo prodejce) a zaškrtnuté volby data-prodej-toggle="company|other".
  * Po platbě:  <main data-prodej="payment"> s prvky data-prodej-state="waiting|paid|canceled|refunded" a data-prodej-when.
  *             Zaplacenou objednávku ohlásí webu jednou událostí prodej:paid (detail.order, detail.test).
+ * Měření:     cestu objednávkou hlásí události prodej:checkout, prodej:shipping, prodej:payment a prodej:error na dokumentu.
+ *             detail.ecommerce počítá server, bez modulu měření chybí.
  * Odstoupení: <form data-prodej="withdrawal">, pole fullName, contract, email, a vedle něj data-prodej-state="received".
  *
  *             data-prodej="loading" je vidět, než server odpoví, data-prodej="no-script" jen bez JavaScriptu.
@@ -29,6 +31,7 @@
   const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
   const show = (el, on) => { if (el) el.hidden = !on; };
   const query = new URLSearchParams(location.search);
+  const tell = (name, detail) => document.dispatchEvent(new CustomEvent('prodej:' + name, { detail: detail }));
 
   /* Volání PHP části: {data, error: errorCode nebo '', fields: cesty polí, která nesedí}. */
   async function call(action, params, data) {
@@ -167,7 +170,7 @@
     const scope = form.closest('main') || document;
     const eshop = JSON.parse($('script[data-prodej="eshop"]', scope).textContent);
     const back = query.get('order'), prices = {};
-    let code = query.get('code') || '', product = null, variant = null, pickers = {}, branch = null;
+    let code = query.get('code') || '', product = null, variant = null, pickers = {}, branch = null, told = '';
     const loading = $('[data-prodej="loading"]', scope);
     show(loading, true);
     if (back) {
@@ -192,11 +195,13 @@
     product = r.data.product;
     if (r.error || !product || r.data.state === 'sold' || (r.data.state === 'claimed' && !memory.get('claim:' + code))) {
       show(form, false);
-      formError(scope, r.error || { sold: 'product-sold', claimed: 'product-claimed' }[r.data.state] || 'product-not-for-sale',
-        { until: time(r.data.claimedUntil) });
+      const why = r.error || { sold: 'product-sold', claimed: 'product-claimed' }[r.data.state] || 'product-not-for-sale';
+      formError(scope, why, { until: time(r.data.claimedUntil) });
+      tell('error', { error: why });
       return;
     }
     variant = product.variants[0];
+    const goods = r.data.measurement;
     pickers = r.data.pickers || {};
     r.data.shippingMethods.forEach(m => { prices[m.guid] = cents(m.price); });
     const currency = variant.currencyCode;
@@ -214,13 +219,24 @@
     update();
     show(form, true);
     watch(form);
-    form.addEventListener('change', e => { if (e.target.matches('[name="shippingGuid"], [data-prodej-toggle]')) update(); });
+    tell('checkout', { ecommerce: goods });
+    form.addEventListener('change', e => {
+      if (e.target.matches('[name="shippingGuid"], [data-prodej-toggle]')) update();
+      if (e.target.name === 'shippingGuid') shipped();
+    });
     form.addEventListener('submit', send);
     $$('[data-prodej="pick-branch"]', form).forEach(b => b.addEventListener('click', pick));
     // návrat tlačítkem Zpět ukáže stránku tak, jak zůstala při odchodu
     addEventListener('pageshow', e => { if (e.persisted) busy(form, false); });
 
     function chosen() { return $('input[name="shippingGuid"]:checked:not(:disabled)', form); }
+    /* Předvybraná doprava není zákazníkova volba, ohlásí se až s odeslanou objednávkou. */
+    function shipped() {
+      const c = chosen(), name = c && (eshop.shippingMethods.filter(m => m.guid === c.value)[0] || {}).name;
+      if (!c || told === c.value) return;
+      told = c.value;
+      tell('shipping', { ecommerce: goods && Object.assign({}, goods, { shipping_tier: name }) });
+    }
     function toPay() { const c = chosen(); return cents(variant.price) + (c ? prices[c.value] : 0); }
     function label(c) { return c && $('[data-prodej-price]', c.closest('[data-prodej-shipping]')); }
     function update() {
@@ -299,13 +315,17 @@
         shippingDetails: needs ? branch : null,
         price: { toPay: (toPay() / 100).toFixed(2) },
         replaces: memory.get('claim:' + code) || '',
+        measurement: window.mereni && window.mereni.list ? window.mereni.list(code) : null,
       }));
       if (!r.error) {
         memory.set('claim:' + code, r.data.order.guid);
+        shipped();
+        tell('payment', { ecommerce: r.data.measurement, email: form.elements.email.value, phone: form.elements.phone.value });
         location.assign(r.data.order.onlinePaymentLink);
         return;
       }
       busy(form, false);
+      tell('error', { error: r.error });
       if (r.fields.length) { fieldErrors(form, r.fields); return; }
       if (r.error === 'order-already-paid') { location.assign(done(r.data.guid)); return; }
       if (r.error === 'price-changed') {
@@ -347,7 +367,7 @@
     if (r.data.state === 'paid' && !memory.get('paid:' + o.guid)) {
       memory.clear();
       memory.set('paid:' + o.guid, true);
-      document.dispatchEvent(new CustomEvent('prodej:paid', { detail: { order: o, test: r.data.test } }));
+      tell('paid', { order: o, test: r.data.test, measurement: r.data.measurement });
     }
     // oznámení brány chodí do pár sekund; potom stačí e-mail
     if (r.data.state === 'waiting' && n < 30) setTimeout(poll, n < 10 ? 2000 : 5000, n + 1);

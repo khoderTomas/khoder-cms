@@ -4,6 +4,26 @@ Verze se řídí [sémantickým verzováním](https://semver.org/lang/cs/). Do v
 verze (0.x.0) změnit rozhraní adaptéru nebo `cms.toml`. Co pak v adaptéru upravit, píše `UPGRADING.md`.
 Opravná verze (0.x.y) rozhraní nemění.
 
+## 0.7.0 (2026-12-24)
+
+Měření webu, nepovinný modul. Rozhraní adaptéru 1 beze změny, web bez `[measurement]` se nemění a PHP nepotřebuje.
+
+- Web vypisuje datovou vrstvu v názvech Google Analytics 4: typ stránky, výpisy a položky kolekce, cestu objednávkou,
+  nákup, vratku, poptávku, chyby formulářů a kliknutí na kontakt. Co odejde, píše build, v kontejneru se nic nehledá
+  podle textu ani vzhledu stránky.
+- Lišta souhlasu s vlastními texty webu, Consent Mode v2, doklad o souhlasu a změna volby kdykoli. Do rozhodnutí se nenačte
+  nic od Googlu, režim se zprávou bez cookies jde zapnout.
+- Editor má panel Měření: identifikátory, konverze a jejich zdroje, rozhodnutí v liště, plán událostí a kontrola, jestli
+  publikovaný kontejner a nastavení účtů Google sedí s webem.
+- Kontejner pro Google Tag Manager vyrobí editor z plánu měření, i se značkami Google Ads a rozšířenými konverzemi.
+- Nákup a vratku posílá do Google Analytics server, takže se počítá i zákazník, který po zaplacení zavřel okno.
+- U objednávky a poptávky je v editoru i v e-mailu vidět, z jaké kampaně nebo stránky zákazník přišel.
+- `?mereni=ladeni` ukáže na webu každou událost a požadavek, který kvůli ní odešel do Googlu.
+- Vlastní událost web popíše v jednom souboru, kontejner, panel i kontrola s ní pak počítají.
+- Build zastaví druhé vložení Tag Manageru, obsah z cizích domén před souhlasem a zásady, které tvrdí opak toho, co web dělá.
+- Prodej hlásí stránce i cestu objednávkou (`prodej:checkout`, `prodej:shipping`, `prodej:payment`, `prodej:error`).
+- Instalaci na server popisuje `INSTALACE.md` § 8.
+
 ## 0.6.0 (2026-12-23)
 
 Poptávky z formuláře na webu, nepovinný modul. Rozhraní adaptéru 1 beze změny, web bez `[inquiries]` se nemění

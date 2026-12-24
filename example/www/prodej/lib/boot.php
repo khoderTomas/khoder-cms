@@ -7,7 +7,7 @@ namespace Cms\Shop;
 use Cms\Refused;
 
 require_once __DIR__ . '/start.php';
-foreach (['Money', 'Store', 'Gateway', 'Stripe', 'Carrier', 'Packeta', 'Shop', 'Orders', 'Jobs', 'Admin'] as $file) {
+foreach (['Money', 'Store', 'Gateway', 'Stripe', 'Carrier', 'Packeta', 'Shop', 'Measurement', 'Orders', 'Jobs', 'Admin'] as $file) {
     require_once __DIR__ . "/$file.php";
 }
 

@@ -51,7 +51,7 @@ def items(data):
     return out
 
 
-def page(slug, data, title, description, body, noindex=False):
+def page(slug, data, title, description, body, noindex=False, event=""):
     url = W.page_url(slug, data)
     head = ['<!doctype html>', '<html lang="cs">', '<head>', '<meta charset="utf-8">',
             '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -65,8 +65,8 @@ def page(slug, data, title, description, body, noindex=False):
                  '<meta property="og:description" content="%s">' % attr(description),
                  '<meta property="og:locale" content="cs_CZ">']
     head += ['<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">',
-             '<link rel="stylesheet" href="/assets/style.css">', '</head>', '<body>',
-             '<!-- PARTIAL:header -->', '<!-- /PARTIAL:header -->', '<main>']
+             '<link rel="stylesheet" href="/assets/style.css">'] + ([event] if event else []) + ['</head>', '<body>',
+             '<!-- PARTIAL:consent -->', '<!-- /PARTIAL:consent -->', '<!-- PARTIAL:header -->', '<!-- /PARTIAL:header -->', '<main>']
     tail = ['</main>', '<!-- PARTIAL:footer -->', '<!-- /PARTIAL:footer -->', '<script src="/assets/menu.js" defer></script>']
     tail += ['<script src="/prodej/prodej.js" defer></script>'] if any("data-prodej=" in x for x in body) else []
     return "\n".join(head + body + tail + ['</body>', '</html>', ''])
@@ -78,9 +78,18 @@ def photo(ph, sizes, lazy=True):
                                          ph.get("w") or 800, ph.get("h") or 600, ' loading="lazy"' if lazy else ""))
 
 
-def card(data, it):
+def measured(data, it):
+    """Kus jako položka datové vrstvy: kód je id kusu, stejný v adrese, objednávce i reklamách."""
+    shop, sale = data.shop(), data.for_sale(it)
+    state = "in_stock" if sale else "sold" if it.get("stav") == "prodano" else "on_request"
+    return data.measurement().item(it["id"], it.get("nazev") or it["id"], shop.amount(it) if sale else None,
+                                   shop.vat_rate if shop else 0, ("Hotové kusy", it.get("material")), availability=state)
+
+
+def card(data, it, st, label, i):
     ph = (it.get("fotky") or [None])[0]
-    out = ['        <article class="item">']
+    m = data.measurement()
+    out = ['        <article class="item"%s>' % (m.card(measured(data, it), st, "Hotové kusy, " + label, i) if m else "")]
     if ph:
         out.append('          <a href="/kusy/%s">%s</a>' % (it["id"], photo(ph, "(max-width: 760px) 100vw, 33vw")))
     out.append('          <h3><a href="/kusy/%s">%s</a></h3>' % (it["id"], esc(it.get("nazev"))))
@@ -103,8 +112,8 @@ def listing(data, live):
                  '      </div>']
         if mine:
             body.append('      <div class="materials">')
-            for it in mine:
-                body += card(data, it)
+            for i, it in enumerate(mine):
+                body += card(data, it, st, label, i)
             body.append('      </div>')
         else:
             body.append('      <p>Teď tu nic není.</p>')
@@ -177,8 +186,10 @@ def detail(data, it):
         body.append('        <p class="piece__maker">Výrobce: <span data-site="legalName"></span>, <span data-site="name"></span>, '
                     '<span data-site="address"></span>, <a data-site="email" href="mailto:"></a></p>')
     body += ['      </div>', '    </div>', '  </section>']
+    m = data.measurement()
+    event = m.event_block("view_item", m.ecommerce([measured(data, it)], data.shop().currency if data.shop() else "CZK")) if m else ""
     desc = ", ".join(x for x in [name] + [v for _, v in facts] if x)
-    return slug, page(slug, data, name[:48], "%s. Hotový kus z truhlářství Habr." % desc[:140], body)
+    return slug, page(slug, data, name[:48], "%s. Hotový kus z truhlářství Habr." % desc[:140], body, event=event)
 
 
 def pages(data=None):

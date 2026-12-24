@@ -31,7 +31,7 @@ import adapter as AD        # noqa: E402
 import collection as CO     # noqa: E402
 import shop as S            # noqa: E402
 from fail import Fail       # noqa: E402
-from shop_world import BRANCH_EXTERNAL, PDF, TOKEN, Fake, FakeSmtp, World, php        # noqa: E402
+from shop_world import BRANCH_EXTERNAL, PDF, TOKEN, Fake, FakeSmtp, World, editor_call, php        # noqa: E402
 
 AD.load(EXAMPLE)
 PHP = php()
@@ -984,16 +984,7 @@ class EditorTest(ShopCase):
         cls.url = cls.w.editor()
 
     def call(self, path, data=None, url=None):
-        url = url or self.url
-        req = urllib.request.Request(url + path, headers={"X-KE": "1", "Origin": url},
-                                     data=None if data is None else json.dumps(data).encode("utf-8"))
-        try:
-            with urllib.request.urlopen(req, timeout=60) as r:
-                raw, st, ct = r.read(), r.status, r.headers.get_content_type()
-        except urllib.error.HTTPError as e:
-            with e:
-                raw, st, ct = e.read(), e.code, e.headers.get_content_type()
-        return st, json.loads(raw) if ct == "application/json" else raw if ct == "application/pdf" else raw.decode("utf-8")
+        return editor_call(url or self.url, path, data)
 
     def states(self):
         d = json.loads((self.w.web / "content" / "kusy.json").read_text(encoding="utf-8"))

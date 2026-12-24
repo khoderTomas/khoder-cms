@@ -16,6 +16,11 @@ www.mojedilna.cz {
 	#php_fastcgi @poptavky unix//run/php/prodej.sock
 	#@poptavky_ne path /poptavky/lib/* /poptavky/web.php
 	#error @poptavky_ne 404
+	# Měření (jen web s [measurement], cms/INSTALACE.md § 8): PHP běží ve dvou souborech
+	#@mereni path /mereni/api.php /mereni/sprava.php
+	#php_fastcgi @mereni unix//run/php/prodej.sock
+	#@mereni_ne path /mereni/lib/* /mereni/web.php
+	#error @mereni_ne 404
 	handle_errors {
 		@notfound expression {err.status_code} == 404
 		handle @notfound {

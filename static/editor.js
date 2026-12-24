@@ -1169,7 +1169,8 @@
           if (!leaving && sheetEl === mine) collList(o);      // odchodu brání text, který správce mezitím začal psát ve stránce
           return;
         }
-        if (it) collEdit(it, o); else collList(o);
+        if (it) { collEdit(it, o); return; }
+        collList(o);
         if (o.go) toast('Tahle položka už v části ' + COLLS[key].label + ' není.', 'info');
       });
     }, function () { got(function () { closeSheet(true); offline(); }); });

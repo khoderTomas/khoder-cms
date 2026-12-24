@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -418,6 +419,23 @@ class PreviewTest(Case):
         js = (E.STATIC / "editor.js").read_text(encoding="utf-8")
         for name in ("kePreview", "keGo", "keLogin"):
             self.assertIn("typeof m.%s === 'string'" % name, js)
+
+    @unittest.skipIf(shutil.which("node") is None, "bez Node")
+    def test_editor_reads_an_address_like_the_server(self):
+        """Odkaz webu může mít lomítko na konci, .html i znaky zapsané přes %. Stránku podle něj najde editor i server."""
+        web = self.site().web
+        pages = web.editor.registry()
+        slugs = {"/": "index", "/kontakt": "kontakt", "/kontakt/": "kontakt", "/kontakt.html": "kontakt", "/%6Bontakt": "kontakt",
+                 "/kusy/orechova-policka/": "kusy/orechova-policka", "/neni%20tady/": "neni%20tady", "/100%": "100%"}
+        js = re.search(r"\n  function slugAt\(path\) \{.*?\n  \}\n", (E.STATIC / "editor.js").read_text(encoding="utf-8"), re.S).group(0)
+        for base in ("", "/web"):
+            run = "var SLUG = 'index', BASE = %s, PAGES = %s;%sprocess.stdout.write(JSON.stringify(%s.map(slugAt)))" % (
+                json.dumps(base), json.dumps(dict.fromkeys(pages, 1)), js, json.dumps([base + path for path in slugs]))
+            r = subprocess.run(["node", "-e", run], capture_output=True, timeout=30)
+            self.assertEqual((r.returncode, r.stderr, json.loads(r.stdout)), (0, b"", list(slugs.values())))
+        for path, slug in slugs.items():
+            if path != "/" and slug in pages:
+                self.assertEqual(self.html(web, urllib.parse.unquote(path)), self.html(web, "/" + slug), path)
 
     def test_files_with_scripts_stay_in_the_sandbox(self):
         """HTML a SVG webu mimo pages.json: vložené do stránky přes <iframe> by jinak směly volat API editoru."""

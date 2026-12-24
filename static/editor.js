@@ -166,8 +166,13 @@
     var a = $('.ke-addr', stage), path = slug === 'index' ? '/' : '/' + slug;
     if (a) { a.href = meta('ke-site') + path; $('b', a).textContent = path; }
   }
-  // slug stránky z adresy v editoru i z odkazu webu, který BASE nezná
-  function slugAt(path) { return (BASE && path.indexOf(BASE + '/') === 0 ? path.slice(BASE.length) : path).replace(/^\/+|\.html$/g, '') || 'index'; }
+  // slug stránky z adresy v editoru i z odkazu webu, který BASE nezná. Server ji čte stejně (app.Web._get): lomítka na
+  // krajích, .html ani %… v adrese nerozhodují. Adresa, která stránkou není, zůstane, jak je.
+  function slugAt(path) {
+    var s = (BASE && path.indexOf(BASE + '/') === 0 ? path.slice(BASE.length) : path).replace(/^\/+|\/+$/g, '').replace(/\.html$/, '') || 'index', d;
+    try { d = decodeURIComponent(s); } catch (e) { d = s; }
+    return PAGES[d] || d === SLUG ? d : s;
+  }
   // Adresa pro rám, nebo null, když taková stránka v editoru není. HTML webu mimo seznam stránek se ukáže taky, jen
   // upravit nejde. Parametry e a src by v rámu otevřely editor znovu.
   function frameUrl(path) {
@@ -1189,12 +1194,11 @@
     api('GET', '/api/collection?key=' + encodeURIComponent(c.key)).then(function (r) {
       c.fresh = false;
       if (sheetEl !== mine || coll !== c || c.edit !== e || saving) return;
-      var b = r.body, it = e && e.it;
-      if (r.ok && b.v !== c.v) {
-        Object.assign(c, {v: b.v, items: b.items, counts: b.counts, where: b.where || {}});
-        it = it && b.items.filter(function (x) { return x.id === e.id; })[0];
-        if (!e) collList({form: formTop(), focus: false}); else if (it) collMerge(it);
-      }
+      var b = r.body, news = r.ok && b.v !== c.v;
+      if (news) Object.assign(c, {v: b.v, items: b.items, counts: b.counts, where: b.where || {}});
+      var it = e && c.items.filter(function (x) { return x.id === e.id; })[0];
+      if (news && !e) collList({form: formTop(), focus: false});
+      if (news && it) collMerge(it);
       if (why) toast(why + ' ' + (e && e.id && !it ? 'Text ve formuláři zůstal, můžete si ho zkopírovat.' : hint), 'info');
     }, function () { c.fresh = false; if (why) toast(why + ' ' + hint, 'info'); });
   }

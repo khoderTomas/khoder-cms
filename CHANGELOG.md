@@ -4,6 +4,13 @@ Verze se řídí [sémantickým verzováním](https://semver.org/lang/cs/). Do v
 verze (0.x.0) změnit rozhraní adaptéru nebo `cms.toml`. Co pak v adaptéru upravit, píše `UPGRADING.md`.
 Opravná verze (0.x.y) rozhraní nemění.
 
+## 0.8.1 (2026-12-24)
+
+Oprava serveru editoru. Rozhraní adaptéru 1 beze změny.
+
+- Editor puštěný na Windows občas po načtení stránky zůstal bez skriptu, písma nebo obrázku a pomohlo až obnovení stránky:
+  server přijímal nejvýš pět čekajících spojení a další odmítl. Fronta má teď 64 míst.
+
 ## 0.8.0 (2026-12-24)
 
 Nová podoba editoru. Rozhraní adaptéru 1 beze změny, barvu webu a ikony kolekcí nastaví `cms.toml`.

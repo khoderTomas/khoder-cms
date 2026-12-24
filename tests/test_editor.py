@@ -12,6 +12,7 @@ import math
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -387,6 +388,20 @@ class LocalTest(ServerCase):
         self.assertFalse(app.web.publish)
         self.assertEqual(app.web.publish_url, URL)
         self.assertTrue(self.app.web.publish)
+
+
+class QueueTest(unittest.TestCase):
+    def test_burst_of_connections_is_not_refused(self):
+        """Editor si s rámem webu řekne o soubory víc spojeními naráz. Dokud je server nepřevezme, čekají ve frontě;
+        s výchozí frontou (5) je Windows odmítne a stránce chybí písmo, obrázek nebo skript editoru."""
+        srv = E.Server(("127.0.0.1", 0), E.BaseHTTPRequestHandler)      # bez serve_forever: spojení nikdo nepřebírá
+        self.addCleanup(srv.server_close)
+        for i in range(40):
+            try:
+                c = socket.create_connection(srv.server_address, timeout=2)
+            except OSError as e:
+                self.fail("spojení %d z 40: %s" % (i + 1, e))
+            self.addCleanup(c.close)
 
 
 class ConfigTest(unittest.TestCase):

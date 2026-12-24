@@ -9,7 +9,7 @@ Příkazy se pouštějí z kořene repa webu s čistým pracovním stromem. Tag 
 ## První převzetí
 
 ```
-git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.0 --squash
+git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.1 --squash
 ```
 
 Web podle ukázky pak nastaví skill `nastaveni-webu` (`example/.claude/skills/`).
@@ -20,7 +20,7 @@ Web podle ukázky pak nastaví skill `nastaveni-webu` (`example/.claude/skills/`
    v tomhle souboru jejich oddíly.
 2. Stáhněte novou verzi:
    ```
-   git subtree pull --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.0 --squash
+   git subtree pull --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.1 --squash
    ```
 3. Upravte adaptér podle oddílů verzí. Pak musí projít `python build/build.py` (končí `BUILD OK`)
    a `python cms/coverage.py`.
@@ -41,6 +41,12 @@ Editor a `coverage.py` ho při startu porovnají s číslem motoru (`CONTRACT` v
 Když nesedí, skončí chybou „Adaptér … je napsaný pro rozhraní …“. Upravte adaptér podle oddílů
 verzí níž a teprve potom číslo zvyšte. Číslo bez úpravy adaptéru nepřepisujte, kontrola by pak nic
 nechránila.
+
+## 0.8.1
+
+Rozhraní 1 beze změny, adaptér ani `cms.toml` se neupravují. Kdo přechází z verze 0.7.0 nebo starší, vezme rovnou `v0.8.1`
+a postupuje podle oddílu 0.8.0. Web s prodejem, poptávkami nebo měřením i tady po aktualizaci pustí
+`python build/build.py`, commit a plný deploy, `web.php` modulů nese verzi motoru.
 
 ## 0.8.0
 

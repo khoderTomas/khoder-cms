@@ -181,6 +181,9 @@ class Host:
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    # Výchozí fronta socketserveru je 5 spojení a editor si s rámem webu řekne naráz o víc souborů. Přetečenou frontu
+    # Windows odmítne (ERR_CONNECTION_REFUSED), Linux spojení zahodí a prohlížeč to zkusí znovu až za chvíli.
+    request_queue_size = 64
 
     def handle_error(self, request, client_address):
         if isinstance(sys.exc_info()[1], ConnectionError):

@@ -1,20 +1,17 @@
-/* Editor webu (Khoder CMS, cms/app.py) a šasi stránek hostitele.
-   Editor běží pod cestou BASE (<meta name="ke-base">): v adminu /web, ve vývojovém editoru
-   prázdná. Režimy podle <meta name="ke-mode">: edit (úprava stránky <base>/<slug>?e=1,
-   skripty webu tam neběží), list (seznam stránek Web), source (celý zdroj stránky, jen role
-   admin); jiné režimy jsou stránky hostitele, jejich skripty používají window.KE.
-   Seznam, zdroj a stránky hostitele stojí na šasi design language (.k-shell od hostitele):
-   lišta editoru se tam nekreslí (hostitel plní .k-top__tools, KE.tools), toast je .k-toast
-   vpravo dole, hlášky .k-notice v toku nad obsahem, dialog KE.dialog (nativní <dialog>),
-   zásuvka KE.sheet, ikony KE.ic ze spritu. Úprava stránky je táž sada nad stránkou webu:
-   prvky editoru mají třídu .ke-ui (tokeny sady jen v nich, web má proměnné stejných jmen)
-   a ikony ze spritu s předponou ke-i-. Publikovat žije jen na seznamu (dialog, z úpravy
-   stránky odkaz <base>/#publikovat). Menu a patička ze sdíleného souboru (data-ke-part) se
-   přepisují přímo na stránce, uložení potvrdí dialog s rozsahem změny a owner stránkami (B6).
-   Texty mimo bloky (alt, title, aria-label, placeholder, text v SVG) a skryté bloky má panel
-   Další texty a popover u obrázku, pole a textu v SVG (B7).
-   Podoba podle schválených prototypů (A4: prototype/cms-a4, B6: prototype/cms-b6, B7: prototype/cms-b7);
-   ukládá se klikem mimo blok nebo Ctrl+Enter, přepnutí okna neukládá a rozepsaný text drží localStorage. */
+/* Editor webu (Khoder CMS, cms/app.py): rám, úprava stránky, panely a přehledové stránky.
+   Editor běží pod cestou BASE (<meta name="ke-base">): v adminu /web, ve vývojovém a samostatném editoru
+   prázdná. Režimy podle <meta name="ke-mode">: edit (úprava stránky <base>/<slug>?e=1, skripty webu tam
+   neběží), list (seznam stránek), source (celý zdroj stránky, jen role admin); jiné režimy jsou stránky
+   hostitele a přehledy (objednávky, poptávky, měření), jejich skripty používají window.KE.
+   Rám (frame.py, frame.css) má části webu s vlastní barvou a ikonou na každé obrazovce, hostitel s vlastním
+   rámem (.k-shell) jen řádek odkazů. Hlášky jsou .k-notice v toku nad obsahem, dialog KE.dialog (nativní
+   <dialog>), zásuvka KE.sheet, ikony KE.ic ze spritu. Úprava stránky je táž sada nad stránkou webu: prvky
+   editoru mají třídu .ke-ui (tokeny sady jen v nich, web má proměnné stejných jmen) a ikony ze spritu
+   s předponou ke-i-. Na širokém okně stojí stránka jako zmenšené okno vedle panelu, viz rám editoru níž.
+   Menu a patička ze sdíleného souboru (data-ke-part) se přepisují přímo na stránce, uložení potvrdí dialog
+   s rozsahem změny a owner stránkami. Texty mimo bloky (alt, title, aria-label, placeholder, text v SVG)
+   a skryté bloky má panel Další texty a popover u obrázku, pole a textu v SVG.
+   Ukládá se klikem mimo blok nebo Ctrl+Enter, přepnutí okna neukládá a rozepsaný text drží localStorage. */
 (function () {
   'use strict';
 
@@ -39,7 +36,7 @@
   var SLUG = meta('ke-slug'), KIND = meta('ke-kind'), LOCK = meta('ke-lock');
   var PATH = meta('ke-path') || SLUG;   // soubor stránky v repu (generovaná: výstup buildu)
   var HOSTED = ['edit', 'list', 'source'].indexOf(MODE) < 0;   // stránka hostitele, ne editoru webu
-  var SHELL = document.querySelector('.k-shell');   // šasi design language (všechno kromě úpravy stránky)
+  var SHELL = document.querySelector('.ke-shell, .k-shell');   // šasi design language (všechno kromě úpravy stránky)
   var BASE = meta('ke-base');             // cesta editoru webu: /web v adminu, '' ve vývojovém editoru
   var ROLE = meta('ke-role') || 'admin';  // editor nesmí celý zdroj ani odemknout owner stránku
   var PUBLISH = meta('ke-publish') !== '0';       // vývojový editor nepublikuje (cms.toml [editor])
@@ -65,7 +62,7 @@
     if (vpm && !/maximum-scale/.test(vpm.content)) vpm.content = vpm.content + ', maximum-scale=1';
   }
   function msgUnsaved() { return touch() ? 'Nejdřív uložte, nebo zrušte rozepsaný text.' : 'Nejdřív uložte (Ctrl+Enter), nebo zrušte (Esc) rozepsaný text.'; }
-  var COLLS = {};                             // kolekce webu {klíč: {label, item}} (meta ke-collections)
+  var COLLS = {};       // kolekce webu {klíč: {label, item, icon, color, part, href, mark, places}} (meta ke-collections)
   try { COLLS = JSON.parse(meta('ke-collections') || '{}') || {}; } catch (e) { COLLS = {}; }
 
   /* ── API: /api/… editoru webu jde pod BASE, nabídky (/api/nabidky/…) mají BASE prázdnou ── */
@@ -81,10 +78,138 @@
     toast(meta('ke-offline') || 'Server editoru neodpovídá. Zkuste to za chvíli znovu.', 'err');
   }
 
-  /* ── lišta úpravy stránky (ostatní stránky mají šasi .k-shell a lištu .k-top) ── */
-  var bar = null, banners = document.createElement('div');
+  /* ── rám editoru ── */
+  // Přehledové stránky mají rám ze serveru (frame.py) a šasi .ke-shell, nebo leží v šasi hostitele (.k-shell).
+  // Úprava stránky drží prvky editoru v ROOT (frame.root): části webu, na telefonu spodní lišta, a lištu nástrojů.
+  // Na širokém okně s myší je stránka webu zmenšené okno vedle panelu (canvas.css) a ROOT leží ve vrchní vrstvě
+  // prohlížeče (popover), takže se s ní nezmenšuje. Jinde ROOT vlastní box nemá a stránka jde přes celou šířku.
+  var FRAMED = !!$('.ke-rail');                           // editor kreslí vlastní rám, ne rám hostitele
+  var OURS = !HOSTED || ['orders', 'inquiries', 'measurement'].indexOf(MODE) >= 0;   // naše přehledy, ne stránky hostitele
+  var ROOT = MODE === 'edit' ? $('#keRoot') : null;
+  var WIDE = '(min-width: 1100px) and (pointer: fine)';   // totéž frame.WIDE u canvas.css
+  var GAP = 20;                                           // okraj kolem okna se stránkou
+  var wide = false, zoom = 1;                             // zoom = zmenšení stránky v okně
+  var bar = null, toolrow = null, stage = null, canvas = null, cover = null, view = {preview: false, phone: false};
+  var banners = document.createElement('div');
+  function roof() { return wide ? ROOT : document.body; }                                       // kam patří plovoucí prvky editoru
+  function scroller() { return wide ? document.body : document.scrollingElement || document.documentElement; }
+  function scrollPage(d) { scroller().scrollBy({top: d / zoom, behavior: 'instant'}); }         // d v bodech obrazovky
+  function headH() { return onPage ? sheetEl.offsetHeight : bar ? bar.offsetHeight : 0; }        // pevná hlavička nad stránkou
+  // Kde je vidět stránka webu: mezi lištami a vedle panelu, v souřadnicích getBoundingClientRect
+  function area() {
+    if (wide) { var c = canvas.getBoundingClientRect(); return {left: c.left, top: c.top, right: c.right, bottom: innerHeight}; }
+    var d = $('.ke-rail'), q = d && d.getBoundingClientRect();
+    return {left: 0, top: headH(), right: innerWidth, bottom: q && q.height ? q.top : innerHeight};
+  }
+  // Okno se stránkou: vlevo od něj části webu a panel, nad ním adresa a hlášky. Stránka má pořád šířku celého okna
+  // prohlížeče (podmínky webu podle šířky i vw platí jako na webu), jen se zmenší na místo, které zbývá.
+  function layout() {
+    if (!wide) return;
+    var left = $('.ke-rail', ROOT).offsetWidth + (sheetEl ? sheetEl.offsetWidth : 0), w = innerWidth - left - 2 * GAP;
+    stage.style.left = left + 'px';
+    var top = bar.offsetHeight + stage.offsetHeight, ds = document.documentElement.style;
+    zoom = w / innerWidth;
+    ds.setProperty('--ke-cx', left + GAP + 'px');
+    ds.setProperty('--ke-cy', top + 'px');
+    ds.setProperty('--ke-k', zoom);
+    canvas.style.left = left + GAP + 'px';
+    canvas.style.top = top + 'px';
+    canvas.style.width = w + 'px';
+    if (cover) {
+      cover.style.left = left + 'px';
+      cover.style.top = top + 'px';
+      var f = $('iframe', cover);
+      f.style.width = view.phone ? '' : innerWidth + 'px';
+      f.style.height = view.phone ? '' : (innerHeight - top) / zoom + 'px';
+      f.style.transform = view.phone ? '' : 'scale(' + zoom + ')';
+    }
+    redraw();
+  }
+  // Prvky nad stránkou (rámy, štítky, lišta úpravy) sedí na stránce i po posunu a změně velikosti
+  function redraw() {
+    place();
+    if (cur) placeFloat(cur);
+    drawMarks();
+  }
+  // --ke-top čtou styly webu, který má v úpravách vlastní pevnou hlavičku (cms.toml [editor] css): kolik nahoře zabírá editor
+  var topWas = '';
+  function syncTop() {
+    if (!bar) return;
+    var v = (wide ? 0 : headH() + Math.max(0, Math.round(banners.offsetHeight + toolrow.offsetHeight - scrollY))) + 'px';
+    if (v !== topWas) { topWas = v; document.body.style.setProperty('--ke-top', v); }
+  }
+  function setWide(on) {
+    var y = scroller().scrollTop;
+    wide = on;
+    zoom = 1;
+    if (!on && (view.preview || view.phone)) setView({preview: false, phone: false});
+    document.body.classList.toggle('ke-wide', on);
+    if (on && !ROOT.matches(':popover-open')) ROOT.showPopover();
+    if (!on && ROOT.classList.contains('ke-root--up')) ROOT.hidePopover();
+    ROOT.classList.toggle('ke-root--up', on);
+    if (on) stage.insertBefore(banners, stage.firstChild); else ROOT.parentNode.insertBefore(banners, ROOT.nextSibling);
+    [sheetEl, region, xMark, xTags, tip, cur && cur.float, xPopEl && xPopEl.f].forEach(function (x) { if (x) roof().appendChild(x); });
+    if (toastBox && !dlgEl) roof().appendChild(toastBox);
+    lockPage(!!sheetEl);
+    syncTop();
+    scroller().scrollTop = y;
+    layout();
+    if (!on) redraw();
+  }
+  // Co je v okně stránky: stránka v úpravách, nebo její uložený stav (náhled, telefon) ve vlastním rámu. Odkazy
+  // v něm vedou jako na webu, seen = stránka, na kterou se uživatel proklikal, a tu Upravit otevře.
+  var seen = SLUG;
+  function seePage(slug) {
+    seen = slug;
+    if ($('#kePage option[value="' + slug + '"]')) $('#kePage').value = slug;
+    var a = $('.ke-addr', stage), path = slug === 'index' ? '/' : '/' + slug;
+    if (a) { a.href = meta('ke-site') + path; $('b', a).textContent = path; }
+  }
+  addEventListener('message', function (e) {              // view.preview hlásí svou adresu
+    var f = cover && $('iframe', cover), path = e.data && e.data.kePreview;
+    if (!f || e.source !== f.contentWindow || typeof path !== 'string') return;
+    var slug = path.slice(BASE.length + 1).replace(/\.html$/, '') || 'index';
+    if (PAGES[slug]) seePage(slug);
+  });
+  function setView(v) {
+    if (v.preview || v.phone) {
+      if (writing()) { toast(msgUnsaved(), 'info'); return; }
+      if (cur) finish(false);
+      if (xPopEl) xClosePop();
+    }
+    view = v;
+    [['keModeEdit', !v.preview], ['keModeView', v.preview], ['keDesk', !v.phone], ['kePhone', v.phone]].forEach(function (x) {
+      $('#' + x[0]).setAttribute('aria-checked', String(!!x[1]));
+    });
+    if (cover) { cover.remove(); cover = null; }
+    if (v.preview || v.phone) {
+      cover = document.createElement('div');
+      cover.className = 'ke-cover' + (v.phone ? ' ke-cover--phone' : '');
+      cover.innerHTML = '<iframe title="' + (v.phone ? 'Stránka na telefonu' : 'Náhled stránky') + '" src="' + esc(pageUrl(seen)) + '"></iframe>';
+      ROOT.insertBefore(cover, stage);
+    } else seePage(SLUG);
+    lockPage(!!sheetEl);
+    $('.ke-stage__note', stage).textContent = v.phone ? 'Telefon ukazuje uložený stav.' : v.preview ? 'Náhled ukazuje uložený stav.' : '';
+    layout();
+  }
+  // Část webu, ve které uživatel je: svítí v rámu a na telefonu dává barvu hlavičce. Bez key ta, kterou řekl server.
+  var PART = ($('.ke-rail [aria-current]') || {dataset: {}}).dataset.part;
+  function setPart(key) {
+    $$('.ke-rail [data-part]').forEach(function (a) {
+      var on = a.dataset.part === (key || PART), c = on && /ke-c--\w+/.exec(a.className);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      if (c && bar) bar.className = 'ke-bar ke-ui ' + c[0];
+    });
+  }
+  // Tlačítko ve spodní liště nebo pod hlavičkou spustí nástroj, který na širokém okně stojí nahoře
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('.ke-rail [data-tool], .ke-toolrow [data-tool], .ke-compact[data-tool]');
+    var b = t && $('#' + t.dataset.tool);
+    if (b) b.click();
+  });
+
   if (SHELL) {
-    var wn = $('#wNotices');          // seznam stránek Web: hlášky mají místo pod hlavičkou
+    var wn = $('#wNotices');          // seznam stránek: hlášky mají místo pod hlavičkou
     if (wn) banners = wn;
     else {
       banners.className = 'nb-notices';
@@ -92,63 +217,68 @@
       kwrap.insertBefore(banners, kwrap.firstChild);
     }
   } else {
-    // Lišta v k-* (prototyp B6): na telefonu nástroje pod ⋯, Publikovat jediné primární
-    var tool = function (id, icon, label) {
-      return '<button class="k-btn k-btn--ghost k-btn--sm ke-tool" type="button" id="' + id + '">' + kic(icon) + '<span class="ke-lbl">' + label + '</span>'
-        + (id === 'keChanges' ? '<span class="k-count" id="keCount" data-ke-count>0</span>' : '') + '</button>';
+    var tool = function (id, icon, label, extra) {
+      return '<button class="ke-tool" type="button" id="' + id + '">' + kic(icon) + '<span class="ke-lbl">' + label + '</span>' + (extra || '') + '</button>';
     };
-    var opt = function (t, icon, label) {
-      return '<button class="k-opt" type="button" role="menuitem" data-tool="' + t + '">' + kic(icon) + label
-        + (t === 'keChanges' ? '<span class="k-count k-opt__count" data-ke-count>0</span>' : '') + '</button>';
+    var seg = function (name, opts) {      // přepínač z [id, popisek, vybráno, ikona místo popisku]
+      return '<div class="ke-seg" role="radiogroup" aria-label="' + name + '">' + opts.map(function (o) {
+        return '<button type="button" role="radio" id="' + o[0] + '" aria-checked="' + !!o[2] + '"'
+          + (o[3] ? ' aria-label="' + o[1] + '" title="' + o[1] + '">' + kic(o[3]) : '>' + o[1]) + '</button>';
+      }).join('') + '</div>';
     };
-    // kolekce položek z dat webu (cms.toml [collections], cms/collection.py): nástroj s názvem kolekce
-    var collTools = '', collOpts = '';
-    Object.keys(COLLS).forEach(function (k) {
-      if (COLLS[k].tool === false) return;      // kolekce bez nástroje v liště (cms.toml tool = false)
-      collTools += tool('keColl-' + k, 'package', esc(COLLS[k].label));
-      collOpts += opt('keColl-' + k, 'package', esc(COLLS[k].label));
-    });
     bar = document.createElement('div');
-    bar.className = 'ke-bar ke-ui';
+    bar.className = 'ke-bar ke-ui ke-c--blue';
     bar.setAttribute('role', 'toolbar');
     bar.setAttribute('aria-label', 'Editor textů');
-    bar.innerHTML = '<a class="k-btn k-btn--ghost k-btn--sm ke-back" href="' + esc(BASE) + '/" aria-label="Seznam stránek Web">' + kic('arrow-left') + '<span class="ke-lbl">Web</span></a>'
-      + '<span class="ke-sep"></span>'
-      + '<span class="k-select ke-pagesel"><select class="k-input k-input--sm" id="kePage" aria-label="Stránka"><option value="' + esc(SLUG) + '">/' + esc(SLUG === 'index' ? '' : SLUG) + '</option></select></span>'
-      + '<div class="k-seg k-seg--sm" role="radiogroup" aria-label="Režim">'
-      + '<button class="k-seg__opt" type="button" role="radio" aria-checked="true" id="keModeEdit">Upravit</button>'
-      + '<button class="k-seg__opt" type="button" role="radio" aria-checked="false" id="keModeView">Náhled</button></div>'
-      + '<span class="ke-spacer"></span>'
-      + collTools + tool('keSeo', 'search', 'SEO') + tool('keExtra', 'scan-text', 'Další texty') + tool('keFind', 'replace', 'Najít a nahradit') + tool('keChanges', 'history', 'Změny')
-      + '<details class="k-menu ke-more"><summary class="k-ibtn" aria-label="Další nástroje">' + kic('ellipsis') + '</summary>'
-      + '<div class="k-pop" role="menu">' + collOpts + opt('keSeo', 'search', 'SEO') + opt('keExtra', 'scan-text', 'Další texty') + opt('keFind', 'replace', 'Najít a nahradit')
-      + opt('keChanges', 'history', 'Změny') + '</div></details>'
-      + (PUBLISH ? '<button class="k-btn k-btn--primary k-btn--sm ke-pub" type="button" id="kePublish">' + kic('send') + '<span class="ke-lbl">Publikovat</span></button>' : '');
-    document.body.insertBefore(bar, document.body.firstChild);
-    // Telefon (návrh 0.4.0): nástroje a Publikovat ve spodní liště na dosah palce, nahoře zůstane stránka a režim
-    var dockColl = Object.keys(COLLS).filter(function (k) { return COLLS[k].tool !== false; });
-    var dbtn = function (t, icon, label, extra) {
-      return '<button class="ke-dock__btn' + (t === 'kePublish' ? ' ke-dock__btn--pub' : '') + '" type="button" data-tool="' + t + '">' + kic(icon) + '<span class="ke-dock__lbl">' + label + '</span>' + (extra || '') + '</button>';
-    };
-    var dock = document.createElement('nav');
-    dock.className = 'ke-dock ke-ui';
-    dock.setAttribute('aria-label', 'Nástroje editoru');
-    dock.innerHTML = dockColl.slice(0, 2).map(function (k) { return dbtn('keColl-' + k, 'package', esc(COLLS[k].label)); }).join('')
-      + dbtn('keChanges', 'history', 'Změny', '<span class="ke-dock__count" data-ke-count>0</span>')
-      + '<details class="k-menu k-menu--up ke-dock__more"><summary class="ke-dock__btn">' + kic('ellipsis') + '<span class="ke-dock__lbl">Další</span></summary><div class="k-pop" role="menu">'
-      + dockColl.slice(2).map(function (k) { return opt('keColl-' + k, 'package', esc(COLLS[k].label)); }).join('')
-      + opt('keSeo', 'search', 'SEO') + opt('keExtra', 'scan-text', 'Další texty') + opt('keFind', 'replace', 'Najít a nahradit') + '</div></details>'
-      + (PUBLISH ? dbtn('kePublish', 'send', 'Publikovat') : '');
-    document.body.appendChild(dock);
-    dock.addEventListener('click', function (e) {
-      var t = e.target.closest('[data-tool]');
-      if (!t) return;
-      var m = $('.ke-dock__more', dock);
-      if (m) m.open = false;
-      var b = $('#' + t.dataset.tool);
-      if (b) b.click();
+    bar.innerHTML = '<a class="ke-back" href="' + esc(BASE) + '/" aria-label="Seznam stránek">' + kic('chevron-left') + '</a>'
+      + '<span class="ke-pagesel"><select id="kePage" aria-label="Stránka"><option value="' + esc(SLUG) + '">/' + esc(SLUG === 'index' ? '' : SLUG) + '</option></select>' + kic('chevron-down') + '</span>'
+      + seg('Režim', [['keModeEdit', 'Upravit', true], ['keModeView', 'Náhled']]) + '<span class="ke-spacer"></span>'
+      + tool('keSeo', 'globe', 'SEO') + tool('keExtra', 'scan-text', 'Další texty') + tool('keFind', 'replace', 'Najít a nahradit')
+      + '<span class="ke-line"></span>' + tool('keChanges', 'history', 'Změny', '<b class="ke-num" id="keCount" data-ke-count>0</b>')
+      + (PUBLISH ? '<button class="ke-tool ke-tool--main ke-pub" type="button" id="kePublish">' + kic('cloud-upload') + '<span class="ke-lbl">Publikovat</span></button>' : '');
+    ROOT.insertBefore(bar, ROOT.firstChild);
+    // okno se stránkou: nad ním adresa stránky na webu a velikost, .ke-canvas je jen jeho rám a stín
+    var site = meta('ke-site'), path = SLUG === 'index' ? '/' : '/' + SLUG;
+    stage = document.createElement('div');
+    stage.className = 'ke-stage';
+    stage.innerHTML = '<div class="ke-stage__row">'
+      + (site ? '<a class="ke-addr" href="' + esc(site + path) + '" target="_blank" rel="noopener" title="Otevřít stránku na webu"><span>' + esc(site.replace(/^https?:\/\//, '')) + '<b>' + esc(path) + '</b></span>' + kic('external-link') + '</a>'
+        : '<span class="ke-addr"><b>' + esc(path) + '</b></span>')
+      + '<span class="ke-stage__note" role="status"></span>'
+      + seg('Velikost stránky', [['keDesk', 'Počítač', true, 'monitor'], ['kePhone', 'Telefon', false, 'smartphone']]) + '</div>';
+    canvas = document.createElement('div');
+    canvas.className = 'ke-canvas';
+    ROOT.appendChild(canvas);
+    ROOT.appendChild(stage);
+    document.body.insertBefore(ROOT, document.body.firstChild);
+    banners.className = 'ke-banners ke-ui';
+    ROOT.parentNode.insertBefore(banners, ROOT.nextSibling);
+    // telefon a úzké okno: nástroje stránky v řádku nad ní, jede s ní
+    toolrow = document.createElement('div');
+    toolrow.className = 'ke-toolrow ke-ui';
+    toolrow.innerHTML = [['keSeo', 'globe', 'SEO'], ['keExtra', 'scan-text', 'Další texty'], ['keFind', 'replace', 'Najít a nahradit']].map(function (t) {
+      return '<button class="ke-tool" type="button" data-tool="' + t[0] + '">' + kic(t[1]) + '<span>' + t[2] + '</span></button>';
+    }).join('');
+    banners.parentNode.insertBefore(toolrow, banners.nextSibling);
+    document.body.classList.add('ke-edit');
+    // odkazy rámu (části webu, zpět) hlídají rozepsaný text a formulář jako ostatní přechody
+    ROOT.addEventListener('click', function (e) {
+      var a = e.target.closest('a[href]');
+      if (!a || a.target || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      go(a.href);
     });
-    document.addEventListener('click', function (e) { var m = $('.ke-dock__more', dock); if (m && m.open && !m.contains(e.target)) m.open = false; });
+    $('#keModeEdit').onclick = function () {
+      if (seen !== SLUG) go(pageUrl(seen, '?e=1')); else if (view.preview || view.phone) setView({preview: false, phone: false});
+    };
+    $('#keModeView').onclick = function () { if (!view.preview) setView({preview: true, phone: view.phone}); };
+    $('#keDesk').onclick = function () { setView({preview: view.preview || seen !== SLUG, phone: false}); };
+    $('#kePhone').onclick = function () { setView({preview: view.preview, phone: true}); };
+    if (window.ResizeObserver) {
+      var sized = new ResizeObserver(function () { syncTop(); layout(); });
+      [banners, toolrow, stage].forEach(function (x) { sized.observe(x); });
+    }
+    addEventListener('scroll', syncTop, {passive: true});
     // klávesnice na telefonu: o kolik zmenšila viditelnou část okna (iOS výšku okna nemění), panel se posadí nad ni.
     // --ke-vvtop = kde viditelná část začíná: iOS ji s klávesnicí posouvá po stránce a pevná horní lišta by ujela,
     // proto ji s klávesnicí CSS na telefonu schová a panel se posadí sem. Přepočet jednou za snímek.
@@ -180,8 +310,8 @@
         ds.setProperty('--ke-kb', h + 'px');
         ds.setProperty('--ke-vvtop', top);
         // viditelnou část zmenší i přiblížení prsty: bez rozepsaného pole to klávesnice není a lišty zůstanou
-        var a = document.activeElement, writing = !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
-        document.body.classList.toggle('ke-kb', h > 80 && (v.scale < 1.05 || writing));
+        var a = document.activeElement, typing = !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+        document.body.classList.toggle('ke-kb', h > 80 && (v.scale < 1.05 || typing));
         // klávesnice se otevřela nebo zavřela (ne přiblížení ani lišta prohlížeče): kurzor znovu hlídat i po posunu prstem
         if (Math.abs(v.scale - kbScale) > .01) { kbScale = v.scale; kbH = v.height; }
         else if (Math.abs(v.height - kbH) > 80) { kbH = v.height; panned = false; fieldSoon(); }
@@ -191,37 +321,42 @@
       visualViewport.addEventListener('resize', kbdSoon);
       visualViewport.addEventListener('scroll', kbdSoon);
     }
-    banners.className = 'ke-banners ke-ui';
-    bar.parentNode.insertBefore(banners, bar.nextSibling);
-    document.body.classList.add('ke-edit');
-    var syncTop = function () { document.body.style.setProperty('--ke-top', (48 + banners.offsetHeight) + 'px'); };
-    if (window.ResizeObserver) new ResizeObserver(syncTop).observe(banners);
-    // menu ⋯ na telefonu: položka spustí nástroj z lišty, klik mimo a Esc ho zavřou
-    var more = $('.ke-more', bar);
-    more.addEventListener('click', function (e) {
-      var t = e.target.closest('[data-tool]');
-      if (!t) return;
-      more.open = false;
-      var b = $('#' + t.dataset.tool);
-      if (b) b.click();
-    });
-    document.addEventListener('click', function (e) { if (more.open && !more.contains(e.target)) more.open = false; });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && more.open) { more.open = false; $('summary', more).focus(); } });
   }
 
   function setCount(n) {
     if (typeof n !== 'number') return;
-    $$('#keCount, [data-ke-count]').forEach(function (c) { c.textContent = n; c.toggleAttribute('data-zero', !n); });
+    $$('#keCount, [data-ke-count]').forEach(function (c) {
+      c.textContent = n;
+      c.toggleAttribute('data-zero', !n);
+      if (c.classList.contains('ke-part__n')) c.hidden = !n;
+    });
   }
 
-  /* ── navigace (nepustí pryč rozepsaný text) ── */
-  function go(url) {
-    if (cur && cur.el.innerHTML !== cur.before) {
+  /* ── navigace (nepustí pryč rozepsaný text ani formulář) ── */
+  function writing() { return !!cur && cur.el.innerHTML !== cur.before; }
+  // Rozepsaný formulář v panelu se před odchodem zeptá (guard z opts panelu), jinak se pokračuje hned.
+  // stay = co udělat, když uživatel zůstane.
+  function leave(next, stay) {
+    var g = sheetEl && sheetEl.keOpts.guard;
+    if (g) g(next, stay); else next();
+  }
+  function go(url, stay) {
+    if (writing()) {
       toast(msgUnsaved(), 'info');
-      return false;
+      if (stay) stay();
+      return;
     }
-    location.href = url;
-    return true;
+    leave(function () { jump(url); }, stay);
+  }
+  // Odkaz na tutéž stránku s jiným #… (část webu, kousek) jen otevře panel, stránka se znovu nenačítá
+  function jump(url) {
+    var u = new URL(url, location.href);
+    if (MODE === 'edit' && u.hash && u.origin + u.pathname + u.search === location.origin + location.pathname + location.search) {
+      history.replaceState(null, '', u.href);
+      if (openHash()) return;
+    }
+    leaving = true;
+    location.href = u.href;
   }
   function pageUrl(slug, q) { return BASE + '/' + slug + (q || ''); }
   var PAGES = {};          // slug → {kind, name} ze seznamu stránek (dialog sdílené změny)
@@ -233,9 +368,10 @@
         return '<option value="' + esc(p.slug) + '"' + (p.slug === SLUG ? ' selected' : '') + '>' + esc(p.name || '/' + (p.slug === 'index' ? '' : p.slug)) + '</option>';
       }).join('');
     }, function () {});
-    sel.onchange = function () { if (!go(pageUrl(sel.value, '?e=1'))) sel.value = SLUG; };
-    $('#keModeEdit').onclick = function () { if (MODE !== 'edit') go(pageUrl(SLUG, '?e=1')); };
-    $('#keModeView').onclick = function () { go(pageUrl(SLUG)); };
+    sel.onchange = function () {
+      if (view.preview) { seePage(sel.value); $('iframe', cover).src = pageUrl(seen); return; }
+      go(pageUrl(sel.value, '?e=1'), function () { sel.value = SLUG; });
+    };
   }
 
   /* ── bannery ── */
@@ -347,7 +483,7 @@
     banner('sync', s && s.blocked ? note('git-merge', '<b>' + (s.count === 1 || s.count > 4 ? 'Čeká ' : 'Čekají ')
       + plural(s.count, 'cizí změna', 'cizí změny', 'cizích změn') + ' webu</b>' + ((s.pages || []).indexOf(SLUG) >= 0 ? ', i na téhle stránce' : '')
       + '. Editor ' + (s.count === 1 ? 'ji' : 'je') + ' načte až po publikaci, do té doby upravujete stav z ' + esc(when(s.head)) + '.',
-      PUBLISH ? '<a class="k-btn k-btn--secondary k-btn--sm" href="' + esc(BASE) + '/#publikovat">Zkontrolovat a publikovat</a>' : '') : null);
+      PUBLISH ? '<button class="k-btn k-btn--secondary k-btn--sm" type="button" data-pub>Zkontrolovat a publikovat</button>' : '') : null);
   }
   function pollStatus() {
     api('GET', '/api/status').then(function (r) {
@@ -359,6 +495,7 @@
     }, offline);
   }
   if (!HOSTED) pollStatus();
+  else if (FRAMED) api('GET', '/api/status').then(function (r) { setCount(r.body.count); }, function () {});     // přehledy mají v rámu jen počet změn
 
   /* ── toast a dialog ── */
   // Jeden toast naráz (nový nahradí starý), chyba drží 7 s, ostatní 4,2 s. .k-toast v kontejneru
@@ -370,7 +507,7 @@
     toastEl = document.createElement('div');
     toastEl.setAttribute('role', kind === 'err' ? 'alert' : 'status');
     if (!toastBox) { toastBox = document.createElement('div'); toastBox.className = 'k-toasts' + (UI ? ' ke-toasts' + UI : ''); }
-    var host = document.querySelector('dialog.k-dialog[open]') || document.body;
+    var host = document.querySelector('dialog.k-dialog[open]') || roof();
     if (toastBox.parentNode !== host) host.appendChild(toastBox);
     toastEl.className = 'k-toast' + (kind === 'ok' ? ' k-toast--ok' : kind === 'err' ? ' k-toast--err' : '');
     toastEl.innerHTML = (kind === 'ok' ? kic('circle-check') : kind === 'err' ? kic('circle-alert') : kic('info'))
@@ -412,23 +549,25 @@
     // Esc: úklid hned při cancel; když ho prohlížeč přesto zavře sám, doběhne přes close
     d.addEventListener('cancel', function (e) { e.preventDefault(); closeDialog('esc'); });
     d.addEventListener('close', function () { if (dlgEl === d) closeDialog('esc'); });
-    document.body.appendChild(d);
+    roof().appendChild(d);
     dlgEl = d;
     d.showModal();
+    d.scrollTop = 0;     // fokus na tlačítku dole by vysoký dialog odroloval za jeho nadpis
     return d;
   }
   function closeDialog(how) {
     if (!dlgEl) return;
     var d = dlgEl;
     dlgEl = null;
-    if (toastBox && d.contains(toastBox)) document.body.appendChild(toastBox);
+    if (toastBox && d.contains(toastBox)) roof().appendChild(toastBox);
     if (d.open) d.close();
     d.remove();
     if (d.keBack && d.keBack.isConnected && d.keBack.focus) d.keBack.focus();
     if (d.keClose) d.keClose(how);
+    if (how !== 'replaced') maybeReload();
   }
   // Potvrzení a chyby editoru textů v k-dialog: o.title, o.desc (html), o.body (html), o.yes / o.no
-  // (popisky tlačítek, data-a="yes" / "no"), o.done(ano) po zavření, o.cls (k-dialog--lg).
+  // (popisky tlačítek, data-a="yes" / "no"), o.done(ano, jak) po zavření (jak: yes, no, cancel, esc), o.cls (k-dialog--lg).
   // Bez o.yes je to hláška s jedním tlačítkem (data-a="ok").
   function ask(o) {
     var foot = o.yes
@@ -440,7 +579,7 @@
       + '<button class="k-ibtn" type="button" data-close aria-label="Zavřít">' + kic('x') + '</button></div>'
       + '<div class="k-dialog__body"><div class="ke-dlg">' + (o.body || '') + '</div></div>'
       + '<div class="k-dialog__foot k-dialog__foot--bd">' + (o.note ? '<span class="k-dialog__note">' + esc(o.note) + '</span>' : '') + foot + '</div>',
-      function (how) { if (o.done) o.done(how === 'yes'); }, o.cls);
+      function (how) { if (o.done) o.done(how === 'yes', how); }, o.cls);
     d.addEventListener('click', function (e) {
       var a = e.target.closest('[data-a]');
       if (a && !a.disabled) closeDialog(a.dataset.a);
@@ -479,46 +618,135 @@
   }
 
   /* ── zásuvky ── */
-  // Zásuvka design language (README § 6.9): <aside class="k-drawer k-drawer--side"> vpravo bez
-  // závoje, hlavička s titulkem a zavíracím .k-ibtn, vrací .k-drawer__body. Esc (když není otevřený
-  // dialog) a křížek zavřou, fokus se vrátí na spouštěč; zmizí-li spouštěč překreslením, vezme se
-  // opts.back() (element). opts.name = panel editoru textů (changes, find, seo), drží ho openDrawer.
+  // Zásuvka design language (README § 6.9): <aside class="k-drawer k-drawer--side"> bez závoje, hlavička s titulkem
+  // a zavíracím .k-ibtn, vrací .k-drawer__body. Esc (když není otevřený dialog) a křížek zavřou, fokus se vrátí na
+  // spouštěč; zmizí-li spouštěč překreslením, vezme se opts.back() (element). opts.name = panel editoru textů
+  // (changes, find, seo, extra, coll), drží ho openDrawer. V rámu editoru má panel hlavičku v barvě své části:
+  //   color, icon, thumb    barva části (.ke-c--*), ikona nebo náhled položky vlevo od titulku
+  //   up {label, run}       tlačítko zpět, na telefonu místo křížku, a pod titulkem řádek se stavem formuláře (headSub)
+  //   save                  Uložit v hlavičce na telefonu ([data-save] obslouží volající)
+  //   tabs                  na telefonu záložky: jméno první (Formulář) a Na stránce (ukáže je třída ke-sheet--tabs)
+  //   part                  část webu, která v rámu svítí, dokud je panel otevřený
+  //   guard(next, stay)     rozepsaný formulář: next se zavolá, až se smí odejít (leave)
+  // gone() uklidí po panelu stránku, ať ho zavřel člověk, nebo nahradil jiný panel; onClose() jen po zavření.
   var sheetEl = null, sheetSeq = 0, openDrawer = null;
+  var TOOLS = {changes: 'keChanges', find: 'keFind', seo: 'keSeo', extra: 'keExtra'};      // panel → jeho tlačítko
+  function pressed(name, on) {
+    if (TOOLS[name]) $$('#' + TOOLS[name] + ', [data-tool="' + TOOLS[name] + '"]').forEach(function (b) {
+      if (on) b.setAttribute('aria-pressed', 'true'); else b.removeAttribute('aria-pressed');
+    });
+  }
   function sheet(title, opts) {
     opts = opts || {};
-    var back = document.activeElement;
-    closeSheet(true);
+    var back = document.activeElement, o = FRAMED ? opts : {};
+    if (sheetEl && sheetEl.contains(back)) back = sheetEl.keBack;           // panel nahrazuje panel: vracet se bude na původní tlačítko
+    dropSheet();
     var a = document.createElement('aside'), tid = 'keSheet' + (++sheetSeq);
-    a.className = 'k-drawer k-drawer--side' + (opts.cls ? ' ' + opts.cls : '') + UI;
+    a.className = 'k-drawer k-drawer--side' + (FRAMED ? ' ke-panel' : '') + (opts.cls ? ' ' + opts.cls : '') + (o.color ? ' ke-c--' + o.color : '') + UI;
     openDrawer = opts.name || null;
     a.setAttribute('aria-labelledby', tid);
-    a.innerHTML = '<div class="k-drawer__head"><div class="k-drawer__titles"><h2 class="k-drawer__title" id="' + tid + '">' + esc(title) + '</h2></div>'
-      + '<button class="k-ibtn" type="button" aria-label="Zavřít" data-sheet-x>' + kic('x') + '</button></div><div class="k-drawer__body"></div>';
+    a.innerHTML = '<div class="k-drawer__head' + (o.up ? ' ke-head--up' : '') + '">'
+      + (o.up ? '<button class="ke-head__up" type="button" data-sheet-up aria-label="Zpět na ' + esc(o.up.label) + '">' + kic('chevron-left') + '<span>' + esc(o.up.label) + '</span></button>' : '')
+      + (o.thumb ? '<img class="ke-head__thumb" src="' + esc(o.thumb) + '" alt="">' : o.icon ? '<span class="ke-head__i">' + kic(o.icon) + '</span>' : '')
+      + '<div class="k-drawer__titles"><h2 class="k-drawer__title" id="' + tid + '">' + esc(title) + '</h2>' + (o.up ? '<p class="ke-head__sub" role="status"></p>' : '') + '</div>'
+      + (o.save ? '<button class="k-btn k-btn--primary ke-head__save" type="button" data-save>Uložit</button>' : '')
+      + '<button class="k-ibtn" type="button" aria-label="Zavřít" data-sheet-x>' + kic('x') + '</button></div>'
+      + (o.tabs ? '<div class="ke-tabs" role="tablist" aria-label="Pohled"><button type="button" role="tab" aria-selected="true" data-onpage="">' + esc(o.tabs) + '</button>'
+        + '<button type="button" role="tab" aria-selected="false" data-onpage="1">Na stránce</button></div>' : '')
+      + '<div class="k-drawer__body"></div>';
     a.keBack = back;
     a.keOpts = opts;
-    $('[data-sheet-x]', a).onclick = function () { closeSheet(); };
-    document.body.appendChild(a);
+    $('[data-sheet-x]', a).onclick = function () { leave(function () { closeSheet(); }); };
+    if (o.up) $('[data-sheet-up]', a).onclick = o.up.run;
+    $$('[data-onpage]', a).forEach(function (t) { t.onclick = function () { setOnPage(!!t.dataset.onpage); }; });
+    roof().appendChild(a);
     sheetEl = a;
-    $('[data-sheet-x]', a).focus();
+    pressed(opts.name, true);
+    setPart(opts.part);
+    lockPage(true);
+    layout();
+    // v rámu editoru dostane fokus panel sám (čtečka přečte jeho název), v rámu hostitele křížek
+    if (opts.focus !== false) {
+      if (FRAMED) a.tabIndex = -1;
+      (FRAMED ? a : $('[data-sheet-x]', a)).focus({preventScroll: true});
+    }
     return $('.k-drawer__body', a);
   }
-  function closeSheet(silent) {
-    if (!sheetEl) return;
+  function dropSheet() {
+    if (!sheetEl) return null;
     var a = sheetEl;
+    if (onPage) setOnPage(false);
     sheetEl = null;
+    pressed(openDrawer, false);
     openDrawer = null;
     a.remove();
+    if (a.keOpts.gone) a.keOpts.gone();
+    return a;
+  }
+  function closeSheet(silent) {
+    var a = dropSheet();
+    if (!a) return;
+    lockPage(false);
+    setPart(null);
+    layout();
     if (silent) return;
     var b = a.keBack && a.keBack.isConnected ? a.keBack : (a.keOpts.back ? a.keOpts.back() : null);
-    if (b && b.focus) b.focus();
+    if (b && b.focus) b.focus({preventScroll: true});
     if (a.keOpts.onClose) a.keOpts.onClose();
   }
+  function headSub(text) { var p = sheetEl && $('.ke-head__sub', sheetEl); if (p && p.textContent !== text) p.textContent = text; }
+  function headThumb(src) {
+    var t = sheetEl && $('.ke-head__thumb, .ke-head__i', sheetEl);
+    if (t) t.outerHTML = '<img class="ke-head__thumb" src="' + esc(src) + '" alt="">';
+  }
+  // starší Safari neumí field-sizing: výšku pole podle textu dopočítá skript
+  var SIZED = !!(window.CSS && CSS.supports && CSS.supports('field-sizing', 'content'));
+  function grow(t) { if (!SIZED && t.tagName === 'TEXTAREA' && t.classList.contains('ke-in')) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; } }
+  // Panel přes celou obrazovku telefonu: stránka pod ním se nesmí posouvat a po zavření stojí, kde stála
+  // (iOS na overflow: hidden u body nedbá, proto pevná pozice).
+  var lockY = null;
+  function lockPage(on) {
+    on = (on || !!cover) && OURS && phone() && !onPage;
+    if (on === (lockY !== null)) return;
+    var s = document.body.style, y = lockY;
+    if (on) y = scrollY;
+    lockY = on ? y : null;
+    s.position = on ? 'fixed' : '';
+    s.top = on ? -y + 'px' : '';
+    s.left = s.right = on ? '0' : '';
+    if (!on) scrollTo({top: y, behavior: 'instant'});
+  }
+  function pageTop() { return lockY === null ? scroller().scrollTop : lockY; }
+  function setPageTop(y) { if (lockY === null) scroller().scrollTop = y; else { lockY = y; document.body.style.top = -y + 'px'; } }
+  // Telefon: z formuláře zůstane jen hlavička se záložkami a pod ní je vidět stránka položky
+  var onPage = false, formY = 0;                       // formY = kde formulář stál, schovaný své posunutí ztratí
+  function formTop() { return onPage ? formY : $('.k-drawer__body', sheetEl).scrollTop; }
+  function setOnPage(on) {
+    if (on === onPage || !sheetEl) return;
+    formY = formTop();
+    if (on && cover) setView({preview: false, phone: false});
+    if (on && document.activeElement && sheetEl.contains(document.activeElement)) document.activeElement.blur();      // klávesnice pryč
+    onPage = on;
+    sheetEl.classList.toggle('ke-sheet--page', on);
+    document.body.classList.toggle('ke-onpage', on);
+    if (!on) $('.k-drawer__body', sheetEl).scrollTop = formY;
+    $$('[data-onpage]', sheetEl).forEach(function (t) { t.setAttribute('aria-selected', String(!!t.dataset.onpage === on)); });
+    lockPage(!on);
+    syncTop();
+    if (on) { drawMarks(); spotShow(spotOn || (spots[0] && spots[0].key)); }
+  }
+  addEventListener('resize', function () { if (onPage && !phone()) setOnPage(false); lockPage(!!sheetEl); });
   document.addEventListener('keydown', function (e) {
-    if (sheetEl && e.key === 'Escape' && !dlgEl && !e.defaultPrevented) { e.preventDefault(); closeSheet(); }
+    if (sheetEl && e.key === 'Escape' && !dlgEl && !e.defaultPrevented) { e.preventDefault(); leave(function () { closeSheet(); }); }
   });
-  // panel editoru textů: zásuvka se jménem pod lištou úpravy stránky (na seznamu Web pod lištou šasi)
-  function drawer(name, title) { return sheet(title, {name: name, cls: 'ke-sheet'}); }
-  function closeDrawer() { closeSheet(); }
+  // panel editoru textů: zásuvka se jménem pod lištou úpravy stránky (na přehledových stránkách pod jejich lištou)
+  function drawer(name, title, opts) { return sheet(title, Object.assign({name: name, cls: 'ke-sheet'}, opts)); }
+  function closeDrawer() { leave(function () { closeSheet(); }); }
+  // tlačítko nástroje panel otevře, podruhé ho zavře
+  function toolOpens(name, open) {
+    var b = $('#' + TOOLS[name]);
+    if (b) b.onclick = function () { if (openDrawer === name) closeDrawer(); else leave(open); };
+  }
   function hhmm(t) { var d = new Date(t * 1000); return d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); }
   function pageLink(s) {
     var name = '<b>/' + esc(s === 'index' ? '' : s) + '</b>';
@@ -537,28 +765,62 @@
   function slugLink(s) { return '<a href="' + pageUrl(s, '?e=1') + '">/' + esc(s === 'index' ? '' : s) + '</a>'; }
   function swap(before, after) { return '<del>' + esc(before) + '</del> ' + (after ? '<ins>' + esc(after) + '</ins>' : '<i>(smazat)</i>'); }
 
-  // Najít a nahradit i sdílená změna menu a patičky jsou jedna úprava přes mnoho souborů: vlastní karta
-  // s Vrátit a výčtem stránek (sdílená změna nese popisek se souborem šablony)
-  function partLabel(x) { return x.label && x.label !== 'Najít a nahradit' ? x.label : ''; }
+  // ikona stránky nebo části webu v její barvě, stejná jako v seznamu stránek a v rámu
+  function tile(m) { return '<span class="ke-tile' + (m.color ? ' ke-c--' + m.color : '') + '">' + kic(m.icon || 'file-text') + '</span>'; }
+  // Úprava přes víc souborů (jeden záznam s Vrátit a výčtem stránek): položky kolekcí patří ke své části,
+  // Najít a nahradit, menu a patička, údaje webu a měření ke stránkám napříč webem
+  function repGroups(reps) {
+    var out = [], by = {};
+    reps.forEach(function (x) {
+      var k = x.part ? 'kolekce ' + x.collection : '';
+      if (!by[k]) out.push(by[k] = {part: x.part || {label: 'Napříč webem', icon: 'layers', color: ''}, items: []});
+      by[k].items.push(x);
+    });
+    return out;
+  }
+  function repLabel(x) {
+    var s = x.label || 'Najít a nahradit', own = x.part ? x.part.label + ' · ' : '';
+    return own && s.indexOf(own) === 0 ? s.slice(own.length) : s;
+  }
+  function repDiffs(x, lab) {
+    if (x.diffs && x.diffs.length) return x.diffs.map(function (d) { return '<span class="' + lab + '">' + esc(collLabel(d).t) + '</span> ' + wdiff(d.before, d.after); });
+    return x.before === x.after ? [] : [swap(x.before, x.after)];
+  }
   function replaceCard(x) {
-    return '<div class="ke-change"><div class="ke-meta"><span>' + (partLabel(x) ? '<b>' + esc(partLabel(x)) + '</b> · ' : '')
+    return '<div class="ke-change"><div class="ke-meta"><span><b>' + esc(repLabel(x)) + '</b> · '
       + plural(x.pages.length, 'stránka', 'stránky', 'stránek') + ' · ' + hhmm(x.t) + '</span>'
       + undoBtn(x.id, x.pages.indexOf(SLUG) >= 0 ? SLUG : '') + '</div>'
-      + '<div class="ke-diff">' + swap(x.before, x.after) + '</div>'
+      + repDiffs(x, 'ke-lab').map(function (d) { return '<div class="ke-diff">' + d + '</div>'; }).join('')
       + '<p class="ke-hint">' + x.pages.slice(0, 12).map(slugLink).join(', ') + (x.pages.length > 12 ? ' a ' + plural(x.pages.length - 12, 'další', 'další', 'dalších') : '') + '</p></div>';
   }
+  function changesHead(m, name, sub) {
+    return '<div class="ke-page-head">' + tile(m) + '<div>' + name + '<span>' + sub + '</span></div></div>';
+  }
+  function repChanges(g) {
+    return '<section class="ke-page">' + changesHead(g.part, '<b>' + esc(g.part.label) + '</b>', plural(g.items.length, 'úprava', 'úpravy', 'úprav'))
+      + g.items.map(replaceCard).join('') + '</section>';
+  }
 
+  // druh textu slovem, značka HTML nic neříká
+  var TAGS = {h1: 'Hlavní nadpis', h2: 'Nadpis', h3: 'Podnadpis', h4: 'Podnadpis', p: 'Odstavec', li: 'Položka seznamu', a: 'Odkaz', button: 'Tlačítko',
+    summary: 'Otázka', figcaption: 'Popisek', blockquote: 'Citace', dt: 'Název údaje', dd: 'Údaj', th: 'Hlavička tabulky', td: 'Buňka tabulky', label: 'Popisek pole'};
+  function tagText(t) { return TAGS[t] || (/^[a-z][a-z0-9]*$/.test(t) ? 'Text' : t); }
+  function labelText(label) {                             // „/stránka · značka · místo“ bez stránky, tu nese skupina
+    var parts = String(label || '').split(' · ').slice(1);
+    return parts.length ? [tagText(parts[0])].concat(parts.slice(1)).join(' · ') : '';
+  }
   function pageChanges(p) {
-    var html = '<section class="ke-page"><div class="ke-page-head">' + pageLink(p.slug)
-      + '<span>' + (p.count ? plural(p.count, 'úprava', 'úpravy', 'úprav') : 'jen sdílený text') + '</span></div>';
+    var name = '<b>' + esc(p.name || slugText(p.slug)) + '</b>';
+    var html = '<section class="ke-page">' + changesHead(p, p.slug === SLUG ? name : '<a href="' + pageUrl(p.slug, '?e=1') + '">' + name + '</a>',
+      esc(slugText(p.slug)) + ' · ' + (p.count ? plural(p.count, 'úprava', 'úpravy', 'úprav') : 'jen sdílený text'));
     if (p.via.length) html += '<p class="ke-hint">Mění ji i úprava sdíleného textu na ' + p.via.map(pageLink).join(', ') + '.</p>';
     if (p['new']) html += '<p class="ke-hint">Stránka v poslední publikaci ještě není, celý text je nový.</p>';
     if (p.replace && p.replace.length) html += '<p class="ke-hint">Mění ji i Najít a nahradit ' + p.replace.map(function (x) {
       return '„' + esc(x.before) + '“ → „' + esc(x.after) + '“';
     }).join(', ') + '. Vrátit ho jde nahoře, Zahodit stránku až potom.</p>';
     html += p.items.map(function (it) {
-      var what = it.kind === 'seo' ? 'SEO' : it.kind === 'other' ? 'Mimo texty' : it.tag;
-      var meta = esc(what) + (it.kind === 'block' && it.note ? ' · ' + esc(it.note) : '')
+      var what = it.kind === 'seo' ? 'SEO' : it.kind === 'other' ? 'Mimo texty' : tagText(it.tag);
+      var meta = '<b>' + esc(what) + '</b>' + (it.kind === 'block' && it.note ? ' · ' + esc(it.note) : '')
         + (it.edits > 1 ? ' · ' + plural(it.edits, 'úprava', 'úpravy', 'úprav') : '') + (it.t ? ' · ' + hhmm(it.t) : '');
       return '<div class="ke-change"><div class="ke-meta"><span>' + meta + '</span>' + (it.undo ? undoBtn(it.undo, p.slug) : '') + '</div>'
         + it.diffs.map(function (x) {
@@ -568,8 +830,7 @@
     }).join('');
     if (p.edits.length && p.items.length) html += '<p class="ke-h3">Další úpravy stránky</p>';
     html += p.edits.map(function (c) {
-      var tag = String(c.label || '').split(' · ').slice(1).join(' · ');
-      return '<div class="ke-change"><div class="ke-meta"><span>' + esc(tag) + ' · ' + hhmm(c.t) + '</span>' + undoBtn(c.id, p.slug) + '</div>'
+      return '<div class="ke-change"><div class="ke-meta"><span><b>' + esc(labelText(c.label) || 'Úprava') + '</b> · ' + hhmm(c.t) + '</span>' + undoBtn(c.id, p.slug) + '</div>'
         + (c.before || c.after ? '<div class="ke-diff">' + wdiff(c.before, c.after) + '</div>' : '<div class="ke-hint">Úprava celého zdroje stránky.</div>')
         + '</div>';
     }).join('');
@@ -577,7 +838,8 @@
   }
 
   function renderChanges() {
-    var b = drawer('changes', 'Změny proti poslední publikaci');
+    // Změny patří celému webu: kde panel zakryje nebo vystřídá svou část, žádná v rámu nesvítí
+    var b = drawer('changes', 'Změny proti poslední publikaci', {color: 'web', icon: 'history', part: MODE === 'edit' || phone() ? 'web' : ''});
     b.innerHTML = '<div class="ke-empty">Načítám…</div>';
     api('GET', '/api/changes').then(function (r) {
       if (openDrawer !== 'changes') return;
@@ -591,8 +853,7 @@
         + d.files.slice(0, 6).map(esc).join(', ') + (d.files.length > 6 ? ' a ' + plural(d.files.length - 6, 'dalším', 'dalších', 'dalších') : '')
         + '. Vrátit jde vždy nejnovější úpravu souboru, Zahodit vrátí stránku do stavu poslední publikace.</p>'
         + (d.error ? '<p class="ke-warn">' + esc(d.error) + '</p>' : '')
-        + (reps.length ? '<section class="ke-page"><p class="ke-h3">Najít a nahradit, menu a patička</p>' + reps.map(replaceCard).join('') + '</section>' : '')
-        + pages.map(pageChanges).join('');
+        + repGroups(reps).map(repChanges).join('') + pages.map(pageChanges).join('');
     }, offline);
     b.onclick = function (e) {
       var z = e.target.closest('[data-discard]');
@@ -603,7 +864,7 @@
       api('POST', '/api/undo', {id: u.dataset.undo}).then(function (r) {
         if (!r.ok) { u.disabled = false; return toast(r.body.error, 'err'); }
         setCount(r.body.count);
-        if (u.dataset.slug === SLUG && MODE !== 'list' && !cur) {
+        if (u.dataset.slug === SLUG && MODE === 'edit' && !cur) {
           sess('ke-after', JSON.stringify({toast: 'Vráceno.', drawer: 'changes'}));
           location.reload();
           return;
@@ -646,7 +907,7 @@
       if (openDrawer === 'changes') renderChanges();
     }, function () { if (btn) btn.disabled = false; offline(); });
   }
-  if ($('#keChanges')) $('#keChanges').onclick = function () { if (openDrawer === 'changes') closeDrawer(); else renderChanges(); };
+  toolOpens('changes', renderChanges);
 
   /* ── Najít a nahradit: cms/replace.py ── */
   var found = null, findT = 0, findSeq = 0;    // poslední výsledek hledání (sig pro nahrazení)
@@ -698,7 +959,7 @@
     }, offline);
   }
   function renderFind() {
-    var b = drawer('find', 'Najít a nahradit napříč webem');
+    var b = drawer('find', 'Najít a nahradit napříč webem', {color: 'blue', icon: 'replace'});
     found = null;
     b.innerHTML = '<div class="k-field"><label class="k-field__label" for="keQ">Najít</label><input class="k-input" id="keQ" autocomplete="off" spellcheck="false" value="' + esc(sess('ke-find-q') || '') + '"></div>'
       + '<div class="k-field"><label class="k-field__label" for="keR">Nahradit za</label><input class="k-input" id="keR" autocomplete="off" value="' + esc(sess('ke-find-r') || '') + '"></div>'
@@ -796,29 +1057,76 @@
     cb.focus();
     cb.addEventListener('change', function () { yes.disabled = !cb.checked; });
   }
-  if ($('#keFind')) $('#keFind').onclick = function () { if (openDrawer === 'find') closeDrawer(); else renderFind(); };
+  toolOpens('find', renderFind);
 
-  /* ── panel kolekce (0.3.0, cms/collection.py): položky z dat webu s poli, fotkami a stavem. Seznam podle
-     stavu (pořadí tažením nebo šipkami = pořadí na webu), formulář položky: fotky (první je hlavní, zmenší
-     je prohlížeč na WebP, kde ho neumí uložit, na JPEG; EXIF a GPS se zahodí), pole z cms.toml, stav.
-     Uložení jde jako každá úprava do journalu: panel Změny, Vrátit, na web až Publikovat. ── */
-  var coll = null;          // {key, meta, v, items, counts, tab, edit: null | {id, item, stav, fotky}}
-  function collOpen(key, itemId) {
-    api('GET', '/api/collection?key=' + encodeURIComponent(key)).then(function (r) {
-      if (!r.ok) { failDialog(r.body); return; }
-      coll = {key: key, meta: r.body.collection, v: r.body.v, items: r.body.items, counts: r.body.counts,
-              tab: sess('ke-coll-tab-' + key) || r.body.collection.states[0][0], edit: null};
+  /* ── kolekce (cms/collection.py): seznam položek a formulář položky vedle stránky, které se týkají ──
+     Seznam podle stavu (pořadí tažením nebo šipkami = pořadí na webu) stojí vedle stránky, kde se položky vypisují.
+     Klik na položku otevře její stránku a formulář: stav, fotky (první je hlavní, zmenší je prohlížeč na WebP, kde ho
+     neumí uložit, na JPEG; EXIF a GPS se zahodí) a pole z cms.toml. Místa stránky, která formulář plní, mají rám
+     (spots níž). Uložení jde jako každá úprava do journalu: panel Změny, Vrátit, na web až Publikovat. ── */
+  var coll = null;          // {key, meta, v, items, counts, where, tab, edit: null | {id, it, stav, fotky, was, busy}}
+  var collAt = null;        // co panel kolekce ukazuje, i když se teprve načítá: {coll, item: id nebo null}
+  var collBusy = false, collSeq = 0;        // čtení kolekce ještě běží (maybeReload na něj čeká), pořadí čtení
+  var ITEM = null;          // položka, jejíž stránka je otevřená: {coll, id, name} (meta ke-item)
+  try { ITEM = JSON.parse(meta('ke-item') || 'null'); } catch (e) { ITEM = null; }
+  function collSheet(key, title, o) {
+    var c = COLLS[key];
+    return sheet(title, Object.assign({name: 'coll', cls: 'ke-sheet ke-co-sheet', color: c.color, icon: c.icon, part: c.part,
+      gone: function () { spotsOff(); if (/^#kolekce-/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); }}, o));
+  }
+  // Otevře seznam kolekce, nebo formulář položky. o: focus false = fokus nechat, kde je, form = posun formuláře po uložení,
+  // stay = stránku neposouvat, page = na telefonu ukázat stránku, spot = pole, na které skočit.
+  function collOpen(key, itemId, o) {
+    var own = itemId && ITEM && ITEM.coll === key && ITEM.id === itemId;
+    o = o || {};
+    // panel hned, obsah až dorazí: na telefonu by jinak nejdřív problikla stránka
+    collSheet(key, own ? ITEM.name : itemId ? 'Načítám…' : COLLS[key].label, {focus: o.focus, up: itemId ? collToList(key) : collUp(key)})
+      .innerHTML = '<div class="ke-empty">Načítám…</div>';
+    collAt = {coll: key, item: itemId || null};
+    var mine = sheetEl;
+    collLoad(key, function () {
+      if (sheetEl !== mine) return;
       var it = itemId && coll.items.filter(function (x) { return x.id === itemId; })[0];
-      if (it) collEdit(it); else collList();
-    }, offline);
+      if (it) collEdit(it, o); else collList(o);
+    });
+  }
+  function collLoad(key, then) {
+    var my = ++collSeq;
+    collBusy = true;
+    api('GET', '/api/collection?key=' + encodeURIComponent(key)).then(function (r) {
+      if (my !== collSeq) return;                       // mezitím se otevřelo něco jiného, platí poslední
+      collBusy = false;
+      if (!r.ok) { closeSheet(true); failDialog(r.body); return; }
+      coll = {key: key, meta: r.body.collection, v: r.body.v, items: r.body.items, counts: r.body.counts, where: r.body.where || {},
+              tab: sess('ke-coll-tab-' + key) || r.body.collection.states[0][0], edit: null};
+      then();
+      maybeReload();
+    }, function () { if (my !== collSeq) return; collBusy = false; closeSheet(true); offline(); });
+  }
+  // kolekce bez vlastní části webu (doprava pod Objednávkami) vede zpátky na svůj přehled
+  function collUp(key) {
+    return COLLS[key].part === 'objednavky' ? {label: 'Objednávky', run: function () { go(BASE + '/_objednavky'); }} : null;
+  }
+  // zpět na seznam: stojí-li editor na stránce seznamu, jen se vymění panel
+  function collBack(key) {
+    var href = COLLS[key].href;
+    if (new URL(href, location.href).pathname === location.pathname && coll && coll.key === key) leave(function () { collList(); }); else go(href);
+  }
+  function collToList(key) { return {label: COLLS[key].label, run: function () { collBack(key); }}; }
+  // Položka se upravuje na své stránce. Kolekce bez stránek (fotky webu) tam, kde se ukazuje, a co na webu není, rovnou tady.
+  function collGo(id) {
+    var slug = coll.where[id], own = ITEM && ITEM.coll === coll.key && ITEM.id === id;
+    if (slug && !own) go(pageUrl(slug, '?e=1') + (coll.meta.page ? '' : '#kolekce-' + coll.key + '=' + id));
+    else leave(function () { collEdit(coll.items.filter(function (x) { return x.id === id; })[0]); });
   }
   function collItems(st) { return coll.items.filter(function (x) { return x.stav === st; }); }
+  function collName(it) { return it[coll.meta.fields[0].key] || it.id; }
   function collSrc(src) { return BASE + '/' + String(src).replace(/^\/+/, ''); }   // data smí mít /foto/…
   function collThumb(it) {
     if (!coll.meta.photos) return '';         // kolekce bez fotek (cms.toml bez media)
     var ph = (it.fotky || [])[0];
-    return ph ? '<img class="k-thumb ke-co-thumb" src="' + esc(collSrc(ph.src_male)) + '" alt="">'
-      : '<span class="k-thumb k-thumb--empty ke-co-thumb">' + kic('image') + '</span>';
+    return ph ? '<img class="ke-co-thumb" src="' + esc(collSrc(ph.src_male)) + '" alt="">'
+      : '<span class="ke-co-thumb">' + kic('image') + '</span>';
   }
   // číslo z dat („2390“, „3.2“) pro člověka: „2 390 Kč“, „3,2 kg“
   function collNum(f, v) {
@@ -838,150 +1146,244 @@
     return (first ? [first] : []).concat(rest.filter(function (x) { return x.type === 'number'; }).slice(0, 1))
       .map(function (f) { return collShow(f, it[f.key]); }).join(' · ');
   }
-  function collList() {
-    coll.edit = null;
-    var m = coll.meta, b = drawer('coll', m.label);
-    sheetEl.classList.add('ke-co-sheet');
-    var seg = '<div class="k-seg k-seg--sm ke-co-seg" role="radiogroup" aria-label="Stav">' + m.states.map(function (s) {
-      return '<button class="k-seg__opt" type="button" role="radio" aria-checked="' + (s[0] === coll.tab) + '" data-tab="' + esc(s[0]) + '">'
-        + esc(s[1]) + ' <span class="k-seg__count">' + (coll.counts[s[0]] || 0) + '</span></button>';
+  function collSeg(attr, on, count) {
+    return '<div class="ke-seg ke-seg--part" role="radiogroup" aria-label="Stav">' + coll.meta.states.map(function (s) {
+      return '<button type="button" role="radio" aria-checked="' + (s[0] === on) + '" ' + attr + '="' + esc(s[0]) + '">' + esc(s[1])
+        + (count ? '<span class="ke-seg__n">' + (coll.counts[s[0]] || 0) + '</span>' : '') + '</button>';
     }).join('') + '</div>';
-    var list = collItems(coll.tab);
-    var rows = list.map(function (it, i) {
-      return '<li class="ke-co-row' + (m.photos ? '' : ' ke-co-row--plain') + '" draggable="true" data-id="' + esc(it.id) + '">'
-        + '<span class="ke-co-grip" aria-hidden="true">⋮⋮</span>' + collThumb(it)
-        + '<button class="ke-co-open" type="button" data-open="' + esc(it.id) + '"><b>' + esc(it[m.fields[0].key] || it.id) + '</b>'
-        + (collSub(it) ? '<span>' + esc(collSub(it)) + '</span>' : '') + '</button>'
-        + '<span class="ke-co-move"><button class="k-ibtn" type="button" data-move="-1" aria-label="Posunout výš"' + (i ? '' : ' disabled') + '>' + kic('arrow-up') + '</button>'
-        + '<button class="k-ibtn" type="button" data-move="1" aria-label="Posunout níž"' + (i < list.length - 1 ? '' : ' disabled') + '>' + kic('arrow-down') + '</button></span></li>';
-    }).join('');
-    b.innerHTML = '<div class="ke-co-top">' + seg + '<button class="k-btn k-btn--primary k-btn--sm" type="button" data-add>' + kic('plus')
+  }
+
+  function collList(o) {
+    coll.edit = null;
+    var m = coll.meta, b = collSheet(coll.key, m.label, {up: collUp(coll.key), focus: o && o.focus}), list = collItems(coll.tab);
+    var drag = list.length > 1 && !touch();          // na dotyku řadí šipky
+    collAt = {coll: coll.key, item: null};
+    b.innerHTML = '<div class="ke-co-top">' + collSeg('data-tab', coll.tab, true) + '<button class="k-btn k-btn--primary" type="button" data-add>' + kic('plus')
       + 'Přidat ' + esc(m.item) + '</button></div>'
-      + (list.length ? '<ul class="ke-co-list">' + rows + '</ul><p class="ke-hint">' + (touch() ? 'Pořadí šipkami' : 'Pořadí tažením nebo šipkami') + ' = pořadí na webu.</p>'
+      + (list.length ? '<ul class="ke-co-list' + (drag ? ' ke-co-list--drag' : '') + '">' + list.map(function (it, i) {
+        return '<li class="ke-co-row' + (m.photos ? '' : ' ke-co-row--plain') + '" draggable="' + drag + '" data-id="' + esc(it.id) + '">'
+          + (drag ? '<span class="ke-co-grip">' + kic('grip-vertical') + '</span>' : '') + collThumb(it)
+          + '<button class="ke-co-open" type="button" data-open="' + esc(it.id) + '"><b>' + esc(collName(it)) + '</b>'
+          + (collSub(it) ? '<span>' + esc(collSub(it)) + '</span>' : '') + '</button>'
+          + '<span class="ke-co-move"><button class="ke-ib" type="button" data-move="-1" aria-label="Posunout výš"' + (i ? '' : ' disabled') + '>' + kic('arrow-up') + '</button>'
+          + '<button class="ke-ib" type="button" data-move="1" aria-label="Posunout níž"' + (i < list.length - 1 ? '' : ' disabled') + '>' + kic('arrow-down') + '</button></span></li>';
+      }).join('') + '</ul>' + (list.length > 1 ? '<p class="ke-hint">' + (drag ? 'Pořadí na webu změníte tažením nebo šipkami.' : 'Pořadí na webu změníte šipkami.') + '</p>' : '')
         : '<div class="ke-empty">V téhle části zatím nic není.</div>');
+    if (o && o.form) b.scrollTop = o.form;
+    if (new URL(COLLS[coll.key].href, location.href).pathname === location.pathname) history.replaceState(null, '', location.pathname + location.search + '#kolekce-' + coll.key);
     b.onclick = function (e) {
       var t = e.target.closest('[data-tab]');
       if (t) { coll.tab = t.dataset.tab; sess('ke-coll-tab-' + coll.key, coll.tab); collList(); return; }
       if (e.target.closest('[data-add]')) { collEdit(null); return; }
-      var o = e.target.closest('[data-open]');
-      if (o) { collEdit(coll.items.filter(function (x) { return x.id === o.dataset.open; })[0]); return; }
       var mv = e.target.closest('[data-move]');
       if (mv) {
         var ids = collItems(coll.tab).map(function (x) { return x.id; }), id = mv.closest('[data-id]').dataset.id, i = ids.indexOf(id), j = i + Number(mv.dataset.move);
         if (j < 0 || j >= ids.length) return;
         ids.splice(i, 1); ids.splice(j, 0, id);
         collSave('order', {stav: coll.tab, ids: ids}, 'Pořadí uloženo.');
-      }
-    };
-    // tažení řádku (myš); na telefonu šipky
-    var dragId = null, ul = $('.ke-co-list', b);
-    if (ul) {
-      ul.addEventListener('dragstart', function (e) { var r = e.target.closest('[data-id]'); dragId = r && r.dataset.id; if (r) r.classList.add('is-drag'); });
-      ul.addEventListener('dragend', function (e) { var r = e.target.closest('[data-id]'); if (r) r.classList.remove('is-drag'); });
-      ul.addEventListener('dragover', function (e) {
-        if (!dragId) return;
-        e.preventDefault();
-        var over = e.target.closest('[data-id]'), me = $('[data-id="' + dragId + '"]', ul);
-        if (!over || over === me) return;
-        var box = over.getBoundingClientRect();
-        ul.insertBefore(me, e.clientY > box.top + box.height / 2 ? over.nextSibling : over);
-      });
-      ul.addEventListener('drop', function (e) {
-        e.preventDefault();
-        if (!dragId) return;
-        dragId = null;
-        var ids = $$('[data-id]', ul).map(function (r) { return r.dataset.id; });
-        if (ids.join() !== collItems(coll.tab).map(function (x) { return x.id; }).join()) collSave('order', {stav: coll.tab, ids: ids}, 'Pořadí uloženo.');
-      });
-    }
-  }
-  function collField(f, it) {
-    var id = 'keCoF-' + f.key, v = it ? (it[f.key] || '') : '';
-    var lab = '<span class="k-field__label">' + esc(f.label) + (f.required ? '<span class="k-field__req" aria-hidden="true">*</span>' : '') + '</span>';
-    var ctl;
-    if (f.type === 'textarea') ctl = '<textarea class="k-input" id="' + id + '" data-f="' + esc(f.key) + '" rows="5">' + esc(v) + '</textarea>';
-    else if (f.type === 'choice') ctl = '<span class="k-select"><select class="k-input" id="' + id + '" data-f="' + esc(f.key) + '"><option value="">Výchozí</option>'
-      + f.options.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === v ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></span>';
-    else if (f.type === 'number' || f.type === 'size') {
-      var unit = f.type === 'size' ? 'cm' : f.unit;
-      ctl = '<span class="k-input k-affix ke-co-num"><input id="' + id + '" data-f="' + esc(f.key) + '"' + (f.type === 'size' ? '' : ' inputmode="' + (f.decimals ? 'decimal' : 'numeric') + '"')
-        + ' autocomplete="off" value="' + esc(String(v).replace(/\./g, ',')) + '"' + (f.required ? ' required' : '') + '>' + (unit ? '<span class="k-affix__unit">' + esc(unit) + '</span>' : '') + '</span>';
-    }
-    else ctl = '<input class="k-input" id="' + id + '" data-f="' + esc(f.key) + '" value="' + esc(v) + '"' + (f.required ? ' required' : '') + '>';
-    return '<label class="k-field" for="' + id + '">' + lab + ctl + (f.hint ? '<span class="k-field__hint">' + esc(f.hint) + '</span>' : '') + '</label>';
-  }
-  function collPhotos() {
-    var e = coll.edit, max = coll.meta.photos.max;
-    return e.fotky.map(function (ph, i) {
-      if (ph.busy) return '<li class="ke-co-ph is-busy"><span class="k-thumb k-thumb--empty">' + kic('loader-circle') + '</span><span class="ke-co-phcap">Nahrávám…</span></li>';
-      return '<li class="ke-co-ph" draggable="true" data-ph="' + i + '"><img src="' + esc(ph.preview || collSrc(ph.src_male)) + '" alt="">'
-        + (i === 0 ? '<span class="k-chip ke-co-main">Hlavní</span>' : '')
-        + '<button class="k-ibtn ke-co-phx" type="button" data-phx="' + i + '" aria-label="Odebrat fotku ' + (i + 1) + '">' + kic('x') + '</button>'
-        + (e.fotky.length < 2 ? '' : '<span class="ke-co-phbar"><button class="k-ibtn" type="button" data-phmv="-1" data-i="' + i + '" aria-label="Posunout fotku ' + (i + 1) + ' dopředu"' + (i ? '' : ' disabled') + '>' + kic('chevron-left') + '</button>'
-        + (i ? '<button class="k-btn k-btn--secondary k-btn--sm" type="button" data-phmain="' + i + '">Hlavní</button>' : '<span class="ke-co-phis">Hlavní fotka</span>')
-        + '<button class="k-ibtn" type="button" data-phmv="1" data-i="' + i + '" aria-label="Posunout fotku ' + (i + 1) + ' dozadu"' + (i < e.fotky.length - 1 ? '' : ' disabled') + '>' + kic('chevron-right') + '</button></span>')
-        + '<input class="k-input k-input--sm ke-co-alt" data-alt="' + i + '" value="' + esc(ph.alt || '') + '" placeholder="Popis fotky (alt)" aria-label="Popis fotky ' + (i + 1) + '"></li>';
-    }).join('') + (e.fotky.length < max ? '<li class="ke-co-ph ke-co-add"><label class="ke-co-drop">' + kic('upload') + '<span>Fotky</span>'
-      + '<input class="k-sr" type="file" accept="image/*" multiple data-files></label></li>' : '');
-  }
-  function collEdit(it) {
-    var m = coll.meta;
-    coll.edit = {id: it ? it.id : null, stav: it ? it.stav : coll.tab,
-                 fotky: (it ? it.fotky || [] : []).map(function (p) { return Object.assign({}, p); })};
-    var b = drawer('coll', it ? (it[m.fields[0].key] || it.id) : 'Nový ' + m.item);
-    sheetEl.classList.add('ke-co-sheet');
-    b.innerHTML = '<button class="k-link ke-co-back" type="button" data-back>' + kic('arrow-left', 14) + m.label + '</button>'
-      + (m.photos ? '<div class="k-field"><span class="k-field__label">Fotky <span class="k-field__opt">první je hlavní</span></span>'
-        + '<ul class="ke-co-phs" data-phs>' + collPhotos() + '</ul></div>' : '')
-      + m.fields.map(function (f) { return collField(f, it); }).join('')
-      + '<div class="k-field"><span class="k-field__label">Stav</span><div class="k-seg ke-co-seg" role="radiogroup" aria-label="Stav">'
-      + m.states.map(function (s) { return '<button class="k-seg__opt" type="button" role="radio" aria-checked="' + (s[0] === coll.edit.stav) + '" data-st="' + esc(s[0]) + '">' + esc(s[1]) + '</button>'; }).join('')
-      + '</div></div>'
-      + '<div class="ke-co-foot"><button class="k-btn k-btn--primary" type="button" data-save>Uložit</button>'
-      + '<button class="k-btn k-btn--secondary" type="button" data-back>Zavřít</button>'
-      + (it ? '<span class="ke-spacer"></span><button class="k-btn k-btn--danger k-btn--sm" type="button" data-del>' + kic('trash-2') + 'Smazat ' + esc(m.item) + '</button>' : '')
-      + '</div><p class="ke-hint">Uložení je jako u textů: úprava v panelu Změny, Vrátit, a na web až Publikovat.</p>';
-    var phs = $('[data-phs]', b);
-    b.onclick = function (e) {
-      if (e.target.closest('[data-back]')) { collList(); return; }
-      var st = e.target.closest('[data-st]');
-      if (st) { coll.edit.stav = st.dataset.st; $$('[data-st]', b).forEach(function (x) { x.setAttribute('aria-checked', String(x === st)); }); return; }
-      var mv = e.target.closest('[data-phmv], [data-phmain]');
-      if (mv) {
-        var fi = Number(mv.dataset.i || mv.dataset.phmain), to = mv.hasAttribute('data-phmain') ? 0 : fi + Number(mv.dataset.phmv), fs = coll.edit.fotky;
-        if (to < 0 || to >= fs.length) return;
-        fs.splice(to, 0, fs.splice(fi, 1)[0]);
-        phs.innerHTML = collPhotos();
         return;
       }
-      var x = e.target.closest('[data-phx]');
-      if (x) { coll.edit.fotky.splice(Number(x.dataset.phx), 1); phs.innerHTML = collPhotos(); return; }
-      if (e.target.closest('[data-save]')) { collSubmit(e.target.closest('[data-save]')); return; }
-      if (e.target.closest('[data-del]')) {
-        var name = it[m.fields[0].key] || it.id;
-        ask({title: 'Smazat ' + m.item + ' „' + name + '“?', yes: 'Smazat', yesIcon: 'trash-2',
-             desc: m.page ? 'Zmizí z výpisů. Když už byl na webu, jeho stránka zůstane s textem, že už není v nabídce, vyhledávače ji přestanou ukazovat. Vrátit jde v panelu Změny.'
-               : 'Z webu zmizí, až úpravu publikujete. Vrátit jde v panelu Změny.',
-             done: function (yes) { if (yes) collSave('delete', {id: it.id}, 'Smazáno. Na web až Publikovat.'); }});
-      }
+      var row = e.target.closest('[data-id]');
+      if (row) collGo(row.dataset.id);
     };
-    b.oninput = function (e) { var a = e.target.closest('[data-alt]'); if (a) coll.edit.fotky[Number(a.dataset.alt)].alt = a.value; };
-    b.onchange = function (e) { if (e.target.matches('[data-files]')) { collUpload(Array.prototype.slice.call(e.target.files), phs); e.target.value = ''; } };
-    var first = $('[data-f]', b);
-    if (first && !it) first.focus();
-    if (!phs) return;
-    var from = null;
-    phs.addEventListener('dragstart', function (e) { var li = e.target.closest('[data-ph]'); from = li ? Number(li.dataset.ph) : null; });
-    phs.addEventListener('dragover', function (e) { if (from !== null) e.preventDefault(); });
-    phs.addEventListener('drop', function (e) {
+    var ul = $('.ke-co-list', b);
+    if (!ul) return;
+    // řádek pod myší nebo s fokusem ukáže, kde na stránce položka je
+    var hot = function (e) { var r = e.target.closest('[data-id]'); if (r) spotsItem(r.dataset.id); };
+    ul.addEventListener('mouseover', hot);
+    ul.addEventListener('focusin', hot);
+    ul.addEventListener('mouseleave', spotsOff);
+    // tažení řádku (myš); na telefonu šipky
+    var dragId = null;
+    ul.addEventListener('dragstart', function (e) { var r = e.target.closest('[data-id]'); dragId = r && r.dataset.id; if (r) r.classList.add('is-drag'); });
+    ul.addEventListener('dragend', function (e) { var r = e.target.closest('[data-id]'); if (r) r.classList.remove('is-drag'); });
+    ul.addEventListener('dragover', function (e) {
+      if (!dragId) return;
       e.preventDefault();
+      var over = e.target.closest('[data-id]'), me = $('[data-id="' + dragId + '"]', ul);
+      if (!over || over === me) return;
+      var box = over.getBoundingClientRect();
+      ul.insertBefore(me, e.clientY > box.top + box.height / 2 ? over.nextSibling : over);
+    });
+    ul.addEventListener('drop', function (e) {
+      e.preventDefault();
+      if (!dragId) return;
+      dragId = null;
+      var ids = $$('[data-id]', ul).map(function (r) { return r.dataset.id; });
+      if (ids.join() !== collItems(coll.tab).map(function (x) { return x.id; }).join()) collSave('order', {stav: coll.tab, ids: ids}, 'Pořadí uloženo.');
+    });
+  }
+
+  // popisek pole „Pletení (třeba šest večerů)“: závorka je nápověda k poli
+  function collLabel(f) { var m = /^(.*?)\s*\((.*)\)$/.exec(f.label); return {t: m ? m[1] : f.label, n: m ? m[2] : ''}; }
+  function collControl(f, id, v, first) {
+    var at = ' id="' + id + '" data-f="' + esc(f.key) + '"' + (f.required ? ' required' : '');
+    if (f.type === 'textarea') return '<textarea class="ke-in" rows="3"' + at + '>' + esc(v) + '</textarea>';
+    if (f.type === 'choice') return '<span class="ke-pick"><select class="ke-in"' + at + '><option value="">Výchozí</option>' + f.options.map(function (o) {
+      return '<option value="' + esc(o[0]) + '"' + (o[0] === v ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+    }).join('') + '</select>' + kic('chevron-down') + '</span>';
+    if (f.type === 'number' || f.type === 'size') {
+      var unit = f.type === 'size' ? 'cm' : f.unit;
+      return '<span class="ke-in ke-in--unit"><input' + at + (f.type === 'size' ? '' : ' inputmode="' + (f.decimals ? 'decimal' : 'numeric') + '"')
+        + ' autocomplete="off" value="' + esc(String(v).replace(/\./g, ',')) + '">' + (unit ? '<span>' + esc(unit) + '</span>' : '') + '</span>';
+    }
+    if (first) return '<input class="ke-in ke-in--title" autocomplete="off"' + at + ' value="' + esc(v) + '">';
+    return '<textarea class="ke-in" rows="1" data-line' + at + '>' + esc(v) + '</textarea>';      // jeden řádek, dlouhý text se zalomí a je vidět celý
+  }
+  // název a delší texty mají popisek nad polem, krátké údaje jsou řádky popisek a pole
+  function collFields(it) {
+    var out = '', rows = '';
+    var flush = function () { if (rows) out += '<div class="ke-co-rows">' + rows + '</div>'; rows = ''; };
+    coll.meta.fields.forEach(function (f, i) {
+      var id = 'keCoF-' + f.key, l = collLabel(f), v = it ? it[f.key] || '' : '', req = f.required ? '<i aria-hidden="true">*</i>' : '';
+      if (i && f.type !== 'textarea') {
+        var note = [l.n, f.hint].filter(Boolean).join('. ');
+        rows += '<div class="ke-co-r" data-place="' + esc(f.key) + '"><label for="' + id + '">' + esc(l.t) + req + '</label>' + collControl(f, id, v)
+          + (note ? '<small>' + esc(note) + '</small>' : '') + '</div>';
+        return;
+      }
+      flush();
+      out += '<div class="ke-co-f" data-place="' + esc(f.key) + '"><label class="ke-co-lab" for="' + id + '">' + esc(l.t) + req + (l.n ? '<em>' + esc(l.n) + '</em>' : '') + '</label>'
+        + collControl(f, id, v, !i) + (f.hint ? '<small>' + esc(f.hint) + '</small>' : '') + '</div>';
+    });
+    flush();
+    return out;
+  }
+  // fotka na řádek: náhled (tažením se mění pořadí), hlavní, pořadí, odebrat a celý popis
+  function collPhotos() {
+    var fs = coll.edit.fotky, max = coll.meta.photos.max;
+    return fs.map(function (ph, i) {
+      if (ph.busy) return '<li class="ke-co-ph is-busy"><span class="ke-co-pic">' + kic('loader-circle') + '</span><span class="ke-co-phis">Nahrávám…</span></li>';
+      return '<li class="ke-co-ph" data-ph="' + i + '"><img class="ke-co-pic" draggable="' + (fs.length > 1) + '" src="' + esc(ph.preview || collSrc(ph.src_male)) + '" alt="">'
+        + '<div class="ke-co-phb"><div class="ke-co-phbar">'
+        + (max < 2 ? '<span></span>' : i ? '<button class="ke-co-phmain" type="button" data-phmain="' + i + '">' + kic('star') + 'Dát jako hlavní</button>' : '<span class="ke-co-phis">' + kic('star') + 'Hlavní fotka</span>')
+        + (fs.length < 2 ? '' : '<button class="ke-ib" type="button" data-phmv="-1" data-i="' + i + '" aria-label="Posunout fotku ' + (i + 1) + ' dopředu"' + (i ? '' : ' disabled') + '>' + kic('arrow-up') + '</button>'
+          + '<button class="ke-ib" type="button" data-phmv="1" data-i="' + i + '" aria-label="Posunout fotku ' + (i + 1) + ' dozadu"' + (i < fs.length - 1 ? '' : ' disabled') + '>' + kic('arrow-down') + '</button>')
+        + '<button class="ke-ib" type="button" data-phx="' + i + '" aria-label="Odebrat fotku ' + (i + 1) + '">' + kic('x') + '</button></div>'
+        + '<textarea class="ke-in" rows="1" data-line data-alt="' + i + '" placeholder="Popis fotky" aria-label="Popis fotky ' + (i + 1) + '">' + esc(ph.alt || '') + '</textarea></div></li>';
+    }).join('');
+  }
+  function collShowPhotos() {
+    var fs = coll.edit.fotky, max = coll.meta.photos.max, box = $('.ke-co-photos', sheetEl), add = $('.ke-co-add', box), ph = fs[0];
+    $('.ke-co-phs', box).innerHTML = collPhotos();
+    $('.ke-co-count', box).textContent = max > 1 ? fs.length + ' z ' + max : '';
+    add.hidden = max > 1 && fs.length >= max;
+    $('span', add).textContent = max > 1 ? 'Přidat fotky' : fs.length ? 'Vyměnit fotku' : 'Vybrat fotku';
+    $$('textarea', box).forEach(grow);
+    if (ph && !ph.busy) headThumb(ph.preview || collSrc(ph.src_male));
+    collTouched();
+  }
+  // Formulář položky. it = null je nová položka. o viz collOpen.
+  function collEdit(it, o) {
+    var m = coll.meta, ph = it && (it.fotky || [])[0], own = !!it && !!ITEM && ITEM.coll === coll.key && ITEM.id === it.id;
+    o = o || {};
+    coll.edit = {id: it ? it.id : null, it: it, stav: it ? it.stav : coll.tab,
+                 fotky: (it ? it.fotky || [] : []).map(function (p) { return Object.assign({}, p); })};
+    var b = collSheet(coll.key, it ? collName(it) : 'Přidat ' + m.item, {up: collToList(coll.key), thumb: ph ? collSrc(ph.src_male) : '',
+      focus: o.focus, guard: collGuard, save: true, tabs: 'Formulář'});
+    collAt = {coll: coll.key, item: it ? it.id : null};
+    var del = it ? '<button class="ke-co-del" type="button" data-del>' + kic('trash-2') + 'Smazat ' + esc(m.item) + '</button>' : '';
+    b.innerHTML = '<div class="ke-co-state"><span class="ke-co-lab">Stav</span>' + collSeg('data-st', coll.edit.stav) + '</div>'
+      + (m.photos ? '<div class="ke-co-photos" data-place="fotky"><div class="ke-co-h"><b>' + (m.photos.max > 1 ? 'Fotky</b><span>první je hlavní</span>' : 'Fotka</b>') + '<span class="ke-co-count"></span></div>'
+        + '<ul class="ke-co-phs"></ul><label class="ke-co-add">' + kic('image-plus') + '<span></span><input type="file" accept="image/*"' + (m.photos.max > 1 ? ' multiple' : '') + ' data-files></label></div>' : '')
+      + collFields(it)
+      + '<p class="ke-hint">Po uložení čeká úprava ve Změnách. Na webu bude, až ji publikujete.</p>'
+      + '<div class="ke-co-end"><button class="k-btn k-btn--primary" type="button" data-save>Uložit</button><button class="k-btn k-btn--secondary" type="button" data-back>Zavřít</button>' + del + '</div>';
+    var foot = document.createElement('div');
+    foot.className = 'k-drawer__foot ke-co-foot';
+    foot.innerHTML = '<button class="k-btn k-btn--primary" type="button" data-save>Uložit</button><button class="k-btn k-btn--secondary" type="button" data-back>Zavřít</button><span class="ke-spacer"></span>' + del;
+    sheetEl.appendChild(foot);
+    $$('textarea', b).forEach(grow);
+    if (m.photos) collShowPhotos();
+    coll.edit.was = JSON.stringify(collValues());
+    collTouched();
+    collBind(sheetEl, b);
+    spotsForm(it);
+    if (o.form) b.scrollTop = o.form;
+    if (o.page && phone() && spots.length) setOnPage(true);
+    if (o.spot) spotField(o.spot);
+    else if (!it) { var first = $('[data-f]', b); if (first && !touch()) first.focus({preventScroll: true}); }
+    else if (!own && !o.stay) spotShow(spots.length && spots[0].key);
+    if (!own && it) history.replaceState(null, '', location.pathname + location.search + '#kolekce-' + coll.key + '=' + it.id);
+  }
+  function collBind(a, b) {
+    a.addEventListener('click', function (e) {
+      var ed = coll.edit, t = function (s) { return e.target.closest(s); };
+      if (!ed) return;
+      if (t('[data-back]')) { collBack(coll.key); return; }
+      if (t('[data-save]')) { collSubmit(); return; }
+      if (t('[data-del]')) { collDelete(ed.it); return; }
+      var st = t('[data-st]');
+      if (st) { ed.stav = st.dataset.st; $$('[data-st]', b).forEach(function (x) { x.setAttribute('aria-checked', String(x === st)); }); collTouched(); return; }
+      var mv = t('[data-phmv], [data-phmain]'), x = t('[data-phx]');
+      if (mv) {
+        var from = Number(mv.dataset.i || mv.dataset.phmain), to = mv.hasAttribute('data-phmain') ? 0 : from + Number(mv.dataset.phmv);
+        if (to < 0 || to >= ed.fotky.length) return;
+        ed.fotky.splice(to, 0, ed.fotky.splice(from, 1)[0]);
+        collShowPhotos();
+      } else if (x) { ed.fotky.splice(Number(x.dataset.phx), 1); collShowPhotos(); }
+    });
+    a.addEventListener('input', function (e) {
+      var t = e.target;
+      if (!coll.edit) return;
+      if (t.hasAttribute('data-line') && /\n/.test(t.value)) t.value = t.value.replace(/\s*\n\s*/g, ' ');
+      grow(t);
+      if (t.dataset.alt) coll.edit.fotky[Number(t.dataset.alt)].alt = t.value;
+      if (t.dataset.f) {
+        if (t.dataset.f === coll.meta.fields[0].key) $('.k-drawer__title', a).textContent = t.value || COLLS[coll.key].label;
+        spotType(t.dataset.f, t.value);
+      }
+      collTouched();
+    });
+    a.addEventListener('change', function (e) {
+      if (!coll.edit) return;
+      if (!e.target.matches('[data-files]')) { collTouched(); return; }
+      collUpload(Array.prototype.slice.call(e.target.files));
+      e.target.value = '';
+    });
+    a.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      if (e.ctrlKey || e.metaKey) { e.preventDefault(); collSubmit(); } else if (e.target.hasAttribute('data-line')) e.preventDefault();
+    });
+    a.addEventListener('focusin', function (e) { var p = e.target.closest('[data-place]'); if (p) spotShow(p.dataset.place); });
+    var from = null;
+    b.addEventListener('dragstart', function (e) { var li = e.target.closest('[data-ph]'); from = li ? Number(li.dataset.ph) : null; });
+    b.addEventListener('dragover', function (e) { if (from !== null && e.target.closest('.ke-co-phs')) e.preventDefault(); });
+    b.addEventListener('drop', function (e) {
       var li = e.target.closest('[data-ph]');
       if (from === null || !li) return;
-      var to = Number(li.dataset.ph), ph = coll.edit.fotky.splice(from, 1)[0];
-      coll.edit.fotky.splice(to, 0, ph);
+      e.preventDefault();
+      coll.edit.fotky.splice(Number(li.dataset.ph), 0, coll.edit.fotky.splice(from, 1)[0]);
       from = null;
-      phs.innerHTML = collPhotos();
+      collShowPhotos();
     });
+  }
+  // co je teď ve formuláři: stav, pole a fotky
+  function collValues() {
+    var fields = {};
+    $$('[data-f]', sheetEl).forEach(function (x) { fields[x.dataset.f] = x.value; });
+    return {stav: coll.edit.stav, item: {fields: fields, fotky: coll.edit.fotky.map(function (p) { return {src: p.src, src_male: p.src_male, w: p.w, h: p.h, alt: p.alt || ''}; })}};
+  }
+  function collDirty() { return !!(openDrawer === 'coll' && coll && coll.edit && coll.edit.was && JSON.stringify(collValues()) !== coll.edit.was); }
+  function collTouched() { if (coll.edit && coll.edit.was) headSub(collDirty() ? 'Neuložené změny' : ''); }
+  // rozepsaný formulář se před odchodem zeptá (leave)
+  function collGuard(next, stay) {
+    if (coll.edit && coll.edit.busy) { toast('Ukládám, chvilku vydržte.', 'info'); if (stay) stay(); return; }
+    if (!collDirty()) { next(); return; }
+    ask({title: 'Uložit změny?', desc: (coll.edit.it ? '„' + esc(collName(coll.edit.it)) + '“' : 'Formulář') + ' má neuložené změny.', yes: 'Uložit', no: 'Zahodit',
+      done: function (yes, how) {
+        if (yes) collSubmit(next, stay);
+        else if (how === 'no') { coll.edit = null; next(); }
+        else if (stay) stay();
+      }});
+  }
+  addEventListener('beforeunload', function (e) { if (collDirty()) e.preventDefault(); });
+  function collDelete(it) {
+    var m = coll.meta;
+    ask({title: 'Smazat ' + m.item + ' „' + collName(it) + '“?', yes: 'Smazat', yesIcon: 'trash-2',
+      desc: m.page ? 'Zmizí z výpisů. Když už byl na webu, jeho stránka zůstane s textem, že už není v nabídce, vyhledávače ji přestanou ukazovat. Vrátit jde v panelu Změny.'
+        : 'Z webu zmizí, až úpravu publikujete. Vrátit jde v panelu Změny.',
+      done: function (yes) { if (yes) collSave('delete', {id: it.id}, 'Smazáno. Na web až Publikovat.'); }});
   }
   // zmenšení v prohlížeči: delší strana nejvýš max px, EXIF otočení použije prohlížeč, metadata se nepřenesou
   function collShrink(file, max) {
@@ -1010,68 +1412,261 @@
       r.readAsDataURL(blob);
     });
   }
-  function collUpload(files, phs) {
-    var e = coll.edit, sizes = coll.meta.photos.sizes, room = coll.meta.photos.max - e.fotky.length;
+  function collUpload(files) {
+    var e = coll.edit, sizes = coll.meta.photos.sizes, max = coll.meta.photos.max, old = max < 2 ? e.fotky.splice(0) : [], room = max - e.fotky.length;
     if (files.length > room) toast('Víc fotek se nevejde, beru prvních ' + room + '.', 'info');
     files.slice(0, Math.max(0, room)).forEach(function (f) {
-      var slot = {busy: true};
+      var slot = {busy: true}, big;
+      var done = function (photo) {
+        var i = e.fotky.indexOf(slot);
+        if (i >= 0) Array.prototype.splice.apply(e.fotky, [i, 1].concat(photo ? [photo] : old));      // nepovedená výměna nechá původní fotku
+        if (coll.edit === e && sheetEl) collShowPhotos();
+      };
       e.fotky.push(slot);
-      phs.innerHTML = collPhotos();
-      var big;
       collShrink(f, sizes[0]).then(function (r) { big = r; return collShrink(f, sizes[1]); })
         .then(function (sm) { return Promise.all([collB64(big.blob), collB64(sm.blob)]); })
         .then(function (b64) { return api('POST', '/api/collection/photo', {key: coll.key, big: b64[0], small: b64[1]}); })
         .then(function (r) {
-          var i = e.fotky.indexOf(slot);
-          if (!r.ok) { if (i >= 0) e.fotky.splice(i, 1); toast(r.body.error || 'Fotku se nepodařilo nahrát.', 'err'); }
-          else if (i >= 0) { r.body.photo.preview = URL.createObjectURL(big.blob); e.fotky[i] = r.body.photo; }
-          if (coll.edit === e) phs.innerHTML = collPhotos();
+          if (!r.ok) { done(null); toast(r.body.error || 'Fotku se nepodařilo nahrát.', 'err'); return; }
+          done(Object.assign(r.body.photo, {preview: URL.createObjectURL(big.blob), alt: old[0] ? old[0].alt : r.body.photo.alt}));
         }, function () {
-          var i = e.fotky.indexOf(slot);
-          if (i >= 0) e.fotky.splice(i, 1);
-          if (coll.edit === e) phs.innerHTML = collPhotos();
+          done(null);
           toast('Fotku ' + f.name + ' se nepodařilo zpracovat. Zkuste JPEG nebo jinou fotku.', 'err');
         });
     });
+    collShowPhotos();
   }
-  function collSubmit(btn) {
-    var e = coll.edit, b = sheetEl;
-    if (e.fotky.some(function (p) { return p.busy; })) { toast('Počkejte, až se fotky nahrají.', 'info'); return; }
-    var fields = {};
-    $$('[data-f]', b).forEach(function (x) { fields[x.dataset.f] = x.value; });
-    var fotky = e.fotky.map(function (p) { return {src: p.src, src_male: p.src_male, w: p.w, h: p.h, alt: p.alt || ''}; });
-    btn.disabled = true;
-    collSave(e.id ? 'update' : 'add', {id: e.id, stav: e.stav, item: {fields: fields, fotky: fotky}}, 'Uloženo. Na web až Publikovat.', btn);
+  // next = kam se pokračuje po uložení (odchod z rozepsaného formuláře), bez něj se zůstane u položky
+  function collSubmit(next, stay) {
+    var e = coll.edit, no = function (msg) { toast(msg, 'info'); if (stay) stay(); };
+    if (!e || e.busy) return;
+    if (e.fotky.some(function (p) { return p.busy; })) { no('Počkejte, až se fotky nahrají.'); return; }
+    if (e.id && !collDirty()) { no('Beze změny, nic jsem neuložil.'); return; }
+    collSave(e.id ? 'update' : 'add', Object.assign({id: e.id}, collValues()), 'Uloženo. Na web až Publikovat.', next, stay);
   }
-  function collSave(op, d, msg, btn) {
+  function collSave(op, d, msg, next, stay) {
+    // Než server odpoví, panel nic nepřijme: co by se mezitím napsalo, by po načtení stránky zmizelo. Po uložení zůstane
+    // zamčený, nahradí ho nový panel nebo stránka.
+    var mine = sheetEl, was = document.activeElement, hold = function (on) {
+      if (coll.edit) coll.edit.busy = on;
+      if (!mine) return;
+      mine.inert = on;
+      $$('[data-save]', mine).forEach(function (b) { b.disabled = on; });
+    };
+    var failed = function () {
+      hold(false);
+      if (op === 'order' && sheetEl === mine) collList({form: formTop(), focus: false});      // tažený řádek zpátky na místo
+      headSub('');
+      collTouched();
+      if (mine && mine.contains(was) && !touch()) was.focus({preventScroll: true});
+      if (stay) stay();
+    };
+    hold(true);
+    headSub('Ukládám…');
     api('POST', '/api/collection', Object.assign({key: coll.key, op: op, v: coll.v}, d)).then(function (r) {
-      if (btn) btn.disabled = false;
       if (!r.ok) {
+        failed();
         if (r.body.code === 'stale') { toast(r.body.error, 'info'); collOpen(coll.key, coll.edit && coll.edit.id); return; }
         failDialog(r.body);
         return;
       }
       setCount(r.body.count);
-      var text = warned(r.body.unchanged ? 'Beze změny.' : msg, r.body.warnings);
-      // po uložení seznam; přidaný kus na záložce svého stavu
-      if (op === 'add' && d.stav) { coll.tab = d.stav; sess('ke-coll-tab-' + coll.key, d.stav); }
-      if ((r.body.pages || []).indexOf(SLUG) >= 0 || (op === 'delete' && SLUG.split('/').pop() === d.id)) {
-        // stránka, na které editor stojí, se změnila: znovu načíst a panel otevřít
-        sess('ke-after', JSON.stringify({toast: text, drawer: 'coll', coll: coll.key}));
-        location.reload();
+      var text = warned(r.body.unchanged ? 'Beze změny.' : msg, r.body.warnings), key = coll.key, id = op === 'add' ? r.body.id : d.id;
+      var item = op === 'add' || op === 'update' ? id : null, slug = op === 'add' ? (r.body.where || {})[id] : null;
+      if (op === 'add') { coll.tab = d.stav; sess('ke-coll-tab-' + key, d.stav); }        // seznam pak ukáže záložku, kde nová položka je
+      coll.edit = null;
+      coll.v = r.body.v || coll.v;
+      if (r.body.items) { coll.items = r.body.items; coll.counts = r.body.counts; coll.where = r.body.where || coll.where; }
+      if (sheetEl === mine) collAt = {coll: key, item: item};
+      spots.forEach(function (s) { s.orig = null; });                                     // text z formuláře na stránce už platí
+      if ((r.body.pages || []).indexOf(SLUG) >= 0) needReload = text;
+      if (next) {                                       // uloženo z otázky před odchodem: změněná stránka se načte, zůstane-li se na ní
+        toast(text, 'ok');
+        next();
+        maybeReload();
         return;
       }
-      coll.v = r.body.v || coll.v;
-      if (r.body.items) { coll.items = r.body.items; coll.counts = r.body.counts; }
+      var gone = op === 'delete' && ITEM && ITEM.id === id;
+      if (gone || (slug && slug !== SLUG)) {            // smazaná položka stránku nemá, nová se otevře na své
+        leaving = true;
+        sess('ke-after', JSON.stringify({toast: text, drawer: 'coll', coll: key, item: item}));
+        location.href = gone ? COLLS[key].href : pageUrl(slug, '?e=1') + (coll.meta.page ? '' : '#kolekce-' + key + '=' + id);
+        return;
+      }
+      if (needReload && cur && !writing()) finish(false);      // otevřený text beze změny načtení stránky nebrání, rozepsaný ano
+      maybeReload();
+      if (leaving) return;
       toast(text, 'ok');
-      collList();
-    }, function () { if (btn) btn.disabled = false; offline(); });
+      if (sheetEl !== mine) return;
+      var it = item && coll.items.filter(function (x) { return x.id === id; })[0], o = {form: formTop(), stay: true, focus: false};
+      if (it) collEdit(it, o); else collList(o);
+    }, function () { failed(); offline(); });
   }
-  Object.keys(COLLS).forEach(function (k) {
-    var t = $('#keColl-' + k);
-    if (t) t.onclick = function () { if (openDrawer === 'coll' && coll && coll.key === k) closeDrawer(); else collOpen(k); };
-  });
-  if (MODE === 'edit' && /^#kolekce-/.test(location.hash) && COLLS[location.hash.slice(9)]) collOpen(location.hash.slice(9));
+
+  /* ── místa na stránce, která plní položka kolekce: rám, štítek a cesta mezi polem a místem ──
+     Web je označí atributem z cms.toml ([collections] mark = "data-item"): na stránce položky hodnotou klíč pole nebo
+     „fotky“, jinde na webu id položky. Rámy jedou se stránkou, proto leží v ní (.ke-marks), ne v ROOT. */
+  var spots = [], spotOn = null, marks = null;     // [{key, label, photo, el: [prvky], live, orig}], klíč zvýrazněného místa
+  function markedBy(k, v) { return COLLS[k] && COLLS[k].mark ? $$('[' + COLLS[k].mark + '="' + v + '"]').filter(function (x) { return !x.closest('.ke-ui'); }) : []; }
+  function spotsForm(it) {
+    var own = it && ITEM && ITEM.coll === coll.key && ITEM.id === it.id, list = [];
+    if (own) {
+      if (coll.meta.photos) list.push({key: 'fotky', label: coll.meta.photos.max > 1 ? 'Fotky' : 'Fotka', photo: true, el: markedBy(coll.key, 'fotky')});
+      coll.meta.fields.forEach(function (f) { list.push({key: f.key, label: collLabel(f).t, el: markedBy(coll.key, f.key), was: it[f.key] || ''}); });
+    } else if (it) list.push({key: 'fotky', label: collName(it), photo: true, whole: true, el: markedBy(coll.key, it.id)});
+    spotsSet(list, null);
+  }
+  function spotsItem(id) {
+    var it = coll.items.filter(function (x) { return x.id === id; })[0];
+    if (!wide || spotOn === id || !it) return;
+    spotsSet([{key: id, label: collName(it), photo: true, el: markedBy(coll.key, id)}], id);
+  }
+  function spotsOff() { spotsSet([], null); }
+  function spotsSet(list, on) {
+    // text psaný z formuláře na stránku nepatří, dokud není uložený (po uložení se stránka načte znovu)
+    spots.forEach(function (s) { (s.orig || []).forEach(function (o) { o[0].innerHTML = o[1]; }); });
+    spots = list.filter(function (s) { return s.el.length; });
+    spotOn = on;
+    document.body.classList.toggle('ke-spots', !!spots.length);
+    if (sheetEl) sheetEl.classList.toggle('ke-sheet--tabs', !!(coll && coll.edit && spots.length));
+    drawMarks();
+  }
+  // Rámy místa v bodech obrazovky: prvky vedle sebe (odstavce jednoho textu) mají jeden společný, neviditelné žádný
+  function spotBoxes(s) {
+    var by = [];
+    s.el.forEach(function (x) {
+      var r = x.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2 || (x.checkVisibility && !x.checkVisibility({visibilityProperty: true, opacityProperty: true}))) return;
+      var g = by.filter(function (y) { return y.p === x.parentNode; })[0];
+      if (!g) by.push(g = {p: x.parentNode, l: r.left, t: r.top, r: r.right, b: r.bottom});
+      else { g.l = Math.min(g.l, r.left); g.t = Math.min(g.t, r.top); g.r = Math.max(g.r, r.right); g.b = Math.max(g.b, r.bottom); }
+    });
+    return by;
+  }
+  function drawMarks() {
+    if (!spots.length) { if (marks) { marks.remove(); marks = null; } return; }
+    if (!marks) {
+      marks = document.createElement('div');
+      document.body.appendChild(marks);
+    }
+    marks.className = 'ke-marks ke-ui' + (coll ? ' ke-c--' + COLLS[coll.key].color : '');
+    marks.style.transform = wide ? 'scale(' + 1 / zoom + ')' : '';
+    var o = marks.getBoundingClientRect(), a = area(), html = '';
+    spots.forEach(function (s) {
+      var on = s.key === spotOn || s.whole;
+      spotBoxes(s).forEach(function (g) {
+        // rám fotky je uvnitř ní, rám textu kolem něj; přes kraj stránky nesmí
+        var x = s.photo ? -8 : 7, y = s.photo ? -8 : g.b - g.t < 40 ? 2 : 5;
+        var l = Math.max(a.left + 2, g.l - x), r = Math.min(a.right - 2, g.r + x), t = g.t - y, h = g.b - g.t + 2 * y;
+        if (r - l < 8) return;
+        html += '<div class="ke-mark' + (on ? ' is-on' : '') + (s.photo || t - a.top < 26 ? ' ke-mark--in' : '') + '" style="left:' + (l - o.left) + 'px;top:' + (t - o.top) + 'px;width:' + (r - l) + 'px;height:' + h + 'px"><b>'
+          + esc(s.label) + '</b></div>';
+      });
+    });
+    if (marks.keHtml !== html) { marks.keHtml = html; marks.innerHTML = html; }
+  }
+  // místo pod klikem, vyhrává nejmenší (text ležící na fotce); co leží přes něj a patří jinam, místo není
+  function spotAt(list, e) {
+    var hit = null, x = e.clientX, y = e.clientY, own = e.target.closest('[data-ke-a]');
+    list.forEach(function (s) {
+      if (own && !s.el.some(function (q) { return q.contains(own); })) return;       // obrázek s vlastním popiskem
+      spotBoxes(s).forEach(function (g) {
+        var size = (g.r - g.l) * (g.b - g.t);
+        if (x >= g.l && x <= g.r && y >= g.t && y <= g.b && (!hit || size < hit.size) && !floats(e.target, g.p)) hit = {key: s.key, size: size};
+      });
+    });
+    return hit && hit.key;
+  }
+  // leží prvek ve vrstvě, která jede s oknem (přilepená hlavička webu, lišta) a místo v ní není?
+  function floats(t, place) {
+    for (var x = t; x && x !== document.body && !x.contains(place); x = x.parentElement) {
+      if (/fixed|sticky/.test(getComputedStyle(x).position)) return true;
+    }
+    return false;
+  }
+  // pole formuláře → místo na stránce: zvýraznit a odrolovat k němu, když není vidět
+  function spotShow(key) {
+    if (!key || !spots.length) return;
+    spotOn = key;
+    drawMarks();
+    var s = spots.filter(function (x) { return x.key === key; })[0], g = s && spotBoxes(s)[0], a = area();
+    if (!g || (phone() && !onPage)) return;
+    if (g.t < a.top + 40 || (g.b > a.bottom - 40 && g.t > a.top + (a.bottom - a.top) * .3)) {
+      scroller().scrollBy({top: (g.t - a.top - (a.bottom - a.top) * .3) / zoom, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+    }
+  }
+  // místo na stránce → pole formuláře
+  function spotField(key) {
+    var p = sheetEl && $('[data-place="' + key + '"]', sheetEl), f = p && $('[data-f]', p);
+    if (!p) return;
+    setOnPage(false);
+    p.scrollIntoView({block: f ? 'center' : 'start'});
+    if (f) f.focus({preventScroll: true});
+    spotOn = key;
+    drawMarks();
+  }
+  // Co se píše, je hned vidět na stránce. Jen kde místo ukazuje přesně text pole, ne jeho úpravu ze šablony webu.
+  function spotType(key, value) {
+    var s = spots.filter(function (x) { return x.key === key; })[0];
+    if (!s || s.was === undefined) return;
+    var flat = function (t) { return String(t).replace(/\s+/g, ' ').trim(); }, parts = value.split(/\n\s*\n/), was = s.was;
+    s.was = value;
+    if (!s.live) {
+      var by = [];
+      s.el.forEach(function (x) {
+        var g = by.filter(function (y) { return y[0].parentNode === x.parentNode; })[0];
+        if (g) g.push(x); else by.push([x]);
+      });
+      s.live = by.filter(function (g) { return flat(g.map(function (x) { return x.textContent; }).join(' ')) === flat(was); });
+      s.orig = [].concat.apply([], s.live).map(function (x) { return [x, x.innerHTML]; });
+    }
+    s.live.forEach(function (g) { g.forEach(function (x, i) { x.textContent = g.length > 1 ? parts[i] || '' : value; }); });
+    drawMarks();
+  }
+  // Klik do stránky na místo z kolekce: s otevřeným formulářem skočí na pole, jinak otevře formulář položky
+  function spotClick(e) {
+    var key = spots.length && coll && coll.edit ? spotAt(spots, e) : null;
+    if (key) { spotField(key); return true; }
+    if (e.target.closest('[data-ke]')) return false;                   // text, který jde přepsat rovnou na stránce
+    if (writing()) { finish(true); return true; }                      // rozepsaný blok se klikem jinam uloží, odejde se až dalším
+    if (ITEM && COLLS[ITEM.coll]) {
+      var list = COLLS[ITEM.coll].places.map(function (k) { return {key: k, el: markedBy(ITEM.coll, k)}; });
+      key = spotAt(list, e);
+      if (key) { leave(function () { collOpen(ITEM.coll, ITEM.id, {spot: key}); }); return true; }
+    }
+    var x = spotItem(e.target);
+    if (!x) return false;
+    leave(function () {
+      collLoad(x.key, function () {
+        if (coll.items.some(function (it) { return it.id === x.id; })) collGo(x.id); else toast('Tahle položka už v části ' + COLLS[x.key].label + ' není.', 'info');
+      });
+    });
+    return true;
+  }
+  // tooltip u místa z kolekce: null = místo není z kolekce, '' = bez tooltipu (rám se štítkem už na stránce je)
+  function spotTip(t) {
+    if (!t.closest || t.closest('.ke-ui, [data-ke]')) return null;
+    var own = ITEM && COLLS[ITEM.coll] && COLLS[ITEM.coll].mark, x = spotItem(t), el = own && t.closest('[' + own + ']');
+    var k = el && COLLS[ITEM.coll].places.indexOf(el.getAttribute(own)) >= 0 ? ITEM.coll : x && x.key;
+    if (!k) return null;
+    return spots.length ? '' : COLLS[k].label + ': klikněte a otevře se formulář.';
+  }
+  // položka kolekce, kterou ukazuje tohle místo stránky (karta ve výpisu, fotka webu)
+  function spotItem(t) {
+    for (var k in COLLS) {
+      var c = COLLS[k], x = c.mark && t.closest && t.closest('[' + c.mark + ']'), id = x && x.getAttribute(c.mark);
+      if (id && c.places.indexOf(id) < 0) return {key: k, id: id};
+    }
+    return null;
+  }
+  if (MODE === 'edit') {
+    var markRaf = 0, marksSoon = function () { if (spots.length && !markRaf) markRaf = requestAnimationFrame(function () { markRaf = 0; drawMarks(); }); };
+    document.addEventListener('scroll', marksSoon, {capture: true, passive: true});
+    document.addEventListener('load', marksSoon, true);
+    addEventListener('resize', marksSoon);
+    if (window.ResizeObserver) new ResizeObserver(marksSoon).observe(document.body);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(marksSoon);
+  }
 
   /* ── panel SEO (B12, prototyp prototype/cms-b12, varianta A): oddíly Vyhledávání, Sdílení, Strukturovaná
      data, O vás a FAQ. Hlavička, texty JSON-LD a FAQ jsou texty stránky (cms/seo.py); O vás jsou údaje
@@ -1315,10 +1910,7 @@
 
   function renderSeo(o) {
     o = o || {};
-    var b = sheetEl && openDrawer === 'seo' && o.keep ? $('.k-drawer__body', sheetEl) : sheet('SEO a strukturovaná data', {name: 'seo', cls: 'ke-sheet k-drawer--md ke-seo-sheet',
-      onClose: function () { var t = $('#keSeo'); if (t) t.removeAttribute('aria-pressed'); }});
-    var t = $('#keSeo');
-    if (t) t.setAttribute('aria-pressed', 'true');
+    var b = sheetEl && openDrawer === 'seo' && o.keep ? $('.k-drawer__body', sheetEl) : sheet('SEO a strukturovaná data', {name: 'seo', cls: 'ke-sheet k-drawer--md ke-seo-sheet', color: 'blue', icon: 'globe'});
     if (!o.keep) b.innerHTML = '<div class="ke-empty">Načítám…</div>';
     api('GET', '/api/seo?slug=' + encodeURIComponent(SLUG)).then(function (r) {
       if (openDrawer !== 'seo') return;
@@ -1508,10 +2100,9 @@
     return b.map(function (x) { return a.indexOf(x) < 0 ? '<ins>' + esc(x) + '</ins>' : esc(x); })
       .concat(a.filter(function (x) { return b.indexOf(x) < 0; }).map(function (x) { return '<del>' + esc(x) + '</del>'; })).join(', ');
   }
-  if ($('#keSeo')) $('#keSeo').onclick = function () { if (openDrawer === 'seo') closeDrawer(); else renderSeo(); };
+  toolOpens('seo', function () { renderSeo(); });
 
-  /* ── Publikovat: dialog na seznamu Web (prototyp A4: připraveno, střet, běží, hotovo, nenasazeno) ──
-     Z úpravy stránky vede Publikovat na <base>/#publikovat, dialog žije jen tady. */
+  /* ── Publikovat: dialog připraveno, střet, běží, hotovo, nenasazeno. Otevře se na každé obrazovce editoru ── */
   var PUB_STEP = {pending: ['wait', 'circle-dashed'], running: ['run', 'loader-circle'], done: ['done', 'circle-check'],
     failed: ['err', 'circle-alert']};
   var pubDlg = null, pubP = null, pubDirty = false, pubSeq = 0;
@@ -1554,12 +2145,16 @@
       }
       pubDlg.innerHTML = f.html;
       var a = $('[autofocus]', pubDlg);
-      if (a) a.focus();
+      if (a) a.focus({preventScroll: true});
+      pubDlg.scrollTop = 0;
     } else {
       pubDlg = dialog(f.html, function () {
         pubDlg = null;
         pubSeq++;
-        if (pubDirty) { pubDirty = false; location.reload(); }
+        if (!pubDirty) return;
+        pubDirty = false;
+        if (MODE === 'edit') sess('ke-after', JSON.stringify(drawerState()));
+        location.reload();
       }, 'k-dialog--lg');
     }
     pubDlg.dataset.state = f.state;
@@ -1579,7 +2174,7 @@
     var foot = '<span class="k-dialog__note">Z editoru jdou na web jen stránky, nové fotky a mapa webu.</span>'
       + '<button class="k-btn k-btn--secondary" type="button" data-close' + (probs.length ? ' autofocus' : '') + '>Zrušit</button>'
       + (rd ? '<button class="k-btn k-btn--secondary" type="button" data-redeploy>' + kic('refresh-cw') + 'Nahrát znovu</button>' : '')
-      + (p.entries ? '<button class="k-btn k-btn--primary" type="button" data-go' + (probs.length ? ' disabled' : '') + '>' + kic('send')
+      + (p.entries ? '<button class="k-btn k-btn--primary" type="button" data-go' + (probs.length ? ' disabled' : '') + '>' + kic('cloud-upload')
         + 'Publikovat ' + plural(p.entries, 'úpravu', 'úpravy', 'úprav') + '</button>' : '');
     return pubFrame('ready', 'Publikovat na ' + p.host, p.entries ? edCount(p) + '. Na webu budou zhruba za minutu.' : 'Není co publikovat.', body, foot);
   }
@@ -1608,7 +2203,7 @@
       + '<div class="w-pend w-sum">' + groups + '</div>' + stepsHtml(steps);
     var foot = '<span class="k-dialog__note">Po Vrátit se střet ověří znovu.</span>'
       + '<button class="k-btn k-btn--secondary" type="button" data-close autofocus>Zavřít</button>'
-      + '<button class="k-btn k-btn--primary" type="button" disabled>' + kic('send') + 'Publikovat</button>';
+      + '<button class="k-btn k-btn--primary" type="button" disabled>' + kic('cloud-upload') + 'Publikovat</button>';
     return pubFrame('conflict', 'Publikovat na ' + p.host, 'Publikovat teď nejde: úpravy se střetly s cizí změnou webu.', body, foot);
   }
 
@@ -1642,7 +2237,7 @@
     if (failed.key === 'deploy' && s.redeploy) {
       return pubFrame('failed', 'Uloženo, ale není na webu', 'Verze ' + esc((s.commit || s.redeploy.commit).slice(0, 7)) + ' je uložená, na ' + esc(pubP.host) + ' zatím není.',
         errNotice('<b>Úpravy jsou uložené, ale na web se nenahrály.</b> Nahrát znovu zkusí nahrát tutéž verzi. Když to nepomůže, napište správci webu.') + stepsHtml(s.steps),
-        '<span class="k-dialog__note">Nahrát znovu najdete i na stránce Web.</span>' + close
+        '<span class="k-dialog__note">Nahrát znovu najdete i v seznamu stránek.</span>' + close
         + '<button class="k-btn k-btn--primary" type="button" data-redeploy autofocus>' + kic('refresh-cw') + 'Nahrát znovu</button>');
     }
     if (failed.key === 'smoke') {
@@ -1653,16 +2248,29 @@
       stepsHtml(s.steps), close);
   }
 
+  // Náhled publikace si server ověřuje proti cizím změnám webu, dialog proto stojí hned a obsah do něj doplní
+  function pubLoading() {
+    return pubFrame('loading', 'Publikovat na web', 'Chviličku, ověřuji, jestli web mezitím nezměnil někdo jiný.',
+      '<ol class="w-steps"><li class="w-step w-step--run">' + kic('loader-circle') + '<span class="w-step__label">Načítám úpravy</span></li></ol>',
+      '<button class="k-btn k-btn--secondary" type="button" data-close autofocus>Zrušit</button>');
+  }
+  var pubAsk = 0;
   function openPublish(redeploy) {
     if (!PUBLISH) { toast('Odsud se nepublikuje' + (PUBLISH_URL ? ', publikujte na ' + PUBLISH_URL : '') + '.', 'info'); return; }
+    var ask = ++pubAsk;
+    if (!pubDlg || dlgEl !== pubDlg) pubShow(pubLoading());
     api('GET', '/api/publish/preview').then(function (r) {
-      if (!r.ok) return toast(r.body.error || 'Náhled publikace se nenačetl.', 'err');
+      if (ask !== pubAsk || !pubDlg) return;              // mezitím zavřený dialog se sám znovu neotevře
+      if (!r.ok) {
+        if (pubDlg.dataset.state === 'loading') closeDialog('cancel');
+        return toast(r.body.error || 'Náhled publikace se nenačetl.', 'err');
+      }
       pubP = r.body;
       pubP.host = String(pubP.site || '').replace(/^https?:\/\//, '') || 'web';
       if (pubP.running) { pubShow(pubRunning(null, false)); pollPub(); return; }
       if (redeploy) { startPub(true); return; }
       pubShow(pubP.conflicts && pubP.conflicts.length ? pubConflict(pubP) : pubReady(pubP));
-    }, offline);
+    }, function () { if (ask === pubAsk && pubDlg && pubDlg.dataset.state === 'loading') closeDialog('cancel'); offline(); });
   }
   function startPub(redeploy) {
     var msg = pubDlg && $('#wPubMsg', pubDlg), btns = pubDlg ? $$('[data-go], [data-redeploy]', pubDlg) : [];
@@ -1717,8 +2325,8 @@
     if (pubDlg && e.key === 'Enter' && e.target.id === 'wPubMsg') { e.preventDefault(); var g = $('[data-go]', pubDlg); if (g && !g.disabled) startPub(false); }
   });
   if ($('#kePublish')) $('#kePublish').onclick = function () {
-    if (MODE === 'list') { openPublish(); return; }
-    go(BASE + '/#publikovat');             // úprava stránky: dialog je na seznamu Web
+    if (writing()) { toast(msgUnsaved(), 'info'); return; }
+    leave(function () { openPublish(); });
   };
   banners.addEventListener('click', function (e) {
     var t = e.target.closest('[data-pub], [data-redeploy]');
@@ -1747,8 +2355,10 @@
   var tip = null;
   if (MODE === 'edit') document.addEventListener('mousemove', function (e) {
     var t = e.target.closest && e.target.closest('[data-ke-lock], [data-ke]');
-    var text = null, lock = false, xt = xTip(e.target);
-    if (xt) { text = xt.text; lock = xt.lock; }       // obrázek, pole nebo text v SVG (Další texty)
+    var text = null, lock = false, xt = xTip(e.target), st = spotTip(e.target);
+    document.body.classList.toggle('ke-tospot', st !== null);
+    if (st !== null) text = st;                       // místo z kolekce: klik otevře formulář položky
+    else if (xt) { text = xt.text; lock = xt.lock; }       // obrázek, pole nebo text v SVG (Další texty)
     else if (t && !(cur && cur.el === t) && !e.target.closest('.ke-ui')) {
       if (t.hasAttribute('data-ke-lock')) { text = t.getAttribute('data-ke-lock'); lock = true; }
       else if (t.dataset.kePin) text = t.dataset.kePin + (t.dataset.kePin.indexOf('Ruční přepis') === 0 ? '' : ' Uložím ho jako ruční přepis přímo do stránky.');
@@ -1756,7 +2366,7 @@
       else if (isOwn(t)) text = ownText(t);
     }
     if (!text) { if (tip) { tip.remove(); tip = null; } return; }
-    if (!tip) { tip = document.createElement('div'); tip.className = 'k-pop k-pop--tip ke-tip ke-ui'; document.body.appendChild(tip); }
+    if (!tip) { tip = document.createElement('div'); tip.className = 'k-pop k-pop--tip ke-tip ke-ui'; roof().appendChild(tip); }
     tip.innerHTML = (lock ? kic('lock') : kic('info')) + '<span>' + esc(text) + '</span>';
     var x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 12), y = e.clientY + 18;
     if (y + tip.offsetHeight > innerHeight - 8) y = e.clientY - tip.offsetHeight - 12;
@@ -1794,7 +2404,7 @@
     region = document.createElement('div');
     region.className = 'ke-region ke-ui';
     region.hidden = true;
-    document.body.appendChild(region);
+    roof().appendChild(region);
     REGIONS.forEach(function (r) {
       r.el.addEventListener('mouseenter', function () { regionHot = r; place(); });
       r.el.addEventListener('mouseleave', function (e) {
@@ -1844,23 +2454,29 @@
     if (!own && !keep && (megaOpen() || navOpen())) keep = REGIONS.filter(function (r) { return r.kind === 'header'; })[0] || null;
     var r = own ? null : regionHot || keep;
     if (!r) { region.hidden = true; return; }
-    var q = regionRect(r), pad = 6, top = Math.max(52, q.top - pad);
-    region.style.left = q.left - pad + 'px';
+    var q = regionRect(r), pad = 6, a = area(), top = Math.max(a.top + 4, q.top - pad);
+    var left = Math.max(a.left + 2, q.left - pad), right = Math.min(a.right - 2, q.right + pad);
+    region.style.left = left + 'px';
     region.style.top = top + 'px';
-    region.style.width = q.right - q.left + pad * 2 + 'px';
+    region.style.width = right - left + 'px';
     region.style.height = Math.max(0, q.bottom + pad - top) + 'px';
-    region.classList.toggle('ke-region--up', r.kind === 'footer' || q.bottom > innerHeight - 60);
+    region.classList.toggle('ke-region--up', r.kind === 'footer' || q.bottom > a.bottom - 60);
     region.innerHTML = '<div class="ke-tab">' + tabHtml(r) + '</div>';
     region.hidden = false;
   }
   if (MODE === 'edit') {
-    addEventListener('scroll', function () { place(); if (cur && cur.fixed) placeFloat(cur); }, {passive: true});
-    addEventListener('resize', function () { place(); if (cur) placeFloat(cur); });
+    // stránka v okně (wide) posouvá body, ne dokument: takový posun jde zachytit jen v capture
+    document.addEventListener('scroll', function (e) {
+      if (e.target.closest && e.target.closest('.ke-ui')) return;       // posun uvnitř panelu
+      place();
+      if (cur && (wide || cur.fixed)) placeFloat(cur);
+    }, {capture: true, passive: true});
+    addEventListener('resize', function () { syncTop(); layout(); if (!wide) redraw(); });
   }
 
   /* ── editace bloků ── */
   var cur = null;          // {el, before, float, fixed}
-  var needReload = false;
+  var needReload = false, leaving = false;         // true nebo hláška, kterou po načtení ukázat; už se odchází jinam
   var orig = {};           // n → innerHTML na serveru (po posledním uložení)
   function blocksAll() { return $$('[data-ke]'); }
   function atomsOf(el) { return $$('[data-ke-atom]', el); }
@@ -1923,7 +2539,7 @@
         if (a.dataset.a === 'link') { makeLink(); return; }
         finish(a.dataset.a === 'save');
       };
-      document.body.appendChild(f);
+      roof().appendChild(f);
       document.body.classList.add('ke-editing');
       return f;
     }
@@ -1934,7 +2550,7 @@
       + notes.map(function (n) { return '<div class="ke-float__note">' + kic(n[0]) + '<span>' + n[1] + '</span></div>'; }).join('');
     f.addEventListener('mousedown', function (e) { e.preventDefault(); });
     f.onclick = function (e) { var a = e.target.closest('[data-a]'); if (a) finish(a.dataset.a === 'save'); };
-    document.body.appendChild(f);
+    roof().appendChild(f);
     return f;
   }
   // blok v pevně umístěné liště webu (menu): plovoucí lišta je taky pevná, jinak jde se stránkou
@@ -2007,14 +2623,15 @@
   }
   function placeFloat(c) {
     if (c.float.classList.contains('ke-float--touch') && phone()) { c.float.style.position = c.float.style.top = c.float.style.left = ''; return; }        // na telefonu nahoře místo horní lišty (CSS)
-    var f = c.float, r = c.el.getBoundingClientRect();
-    f.style.position = c.fixed ? 'fixed' : 'absolute';
-    var oy = c.fixed ? 0 : scrollY, ox = c.fixed ? 0 : scrollX;
+    var f = c.float, r = c.el.getBoundingClientRect(), a = area(), min = a.top + 8, pin = wide || c.fixed;
+    f.style.position = pin ? 'fixed' : 'absolute';
+    var oy = pin ? 0 : scrollY, ox = pin ? 0 : scrollX;
     var above = r.top - f.offsetHeight - 10, below = r.bottom + 10;
-    var top = !c.fixed && above >= 56 ? above : below;
-    if (top + f.offsetHeight > innerHeight - 8 && above >= 56) top = above;
+    var top = !c.fixed && above >= min ? above : below;
+    if (top + f.offsetHeight > a.bottom - 8 && above >= min) top = above;
+    if (wide) top = Math.max(min, Math.min(top, a.bottom - f.offsetHeight - 8));      // blok odrolovaný z okna: lišta zůstane u kraje
     f.style.top = top + oy + 'px';
-    f.style.left = Math.max(12, Math.min(r.left, innerWidth - f.offsetWidth - 12)) + ox + 'px';
+    f.style.left = Math.max(a.left + 12, Math.min(r.left, a.right - f.offsetWidth - 12)) + ox + 'px';
   }
 
   function start(el, e) {
@@ -2055,10 +2672,11 @@
     maybeReload();
   }
 
-  // Vrátit na téhle stránce během editace: načíst znovu, až nic neběží.
+  // Stránka se v editoru změnila (Vrátit během editace, formulář uložený při zavírání): načíst znovu, až nic neběží.
   function maybeReload() {
-    if (!needReload || cur || $$('.ke-saving').length || dlgEl) return;
-    sess('ke-after', JSON.stringify({drawer: openDrawer}));
+    if (!needReload || leaving || collBusy || cur || $$('.ke-saving').length || dlgEl) return;
+    leaving = true;
+    sess('ke-after', JSON.stringify(Object.assign(drawerState(), typeof needReload === 'string' ? {toast: needReload} : {})));
     location.reload();
   }
 
@@ -2194,6 +2812,7 @@
       var a = e.target.closest('a');
       if (a) { e.preventDefault(); if (e.ctrlKey || e.metaKey) { openLink(a); return; } }
       if (e.target.closest('summary, button, label')) e.preventDefault();
+      if (spotClick(e)) { e.preventDefault(); return; }
       // obrázek, pole formuláře a text v SVG s texty mimo bloky otevřou popover (Další texty)
       var xt = xTarget(e.target);
       if (xt) { e.preventDefault(); if (cur) finish(true); xOpen(xt.el, xt.its); return; }
@@ -2203,7 +2822,7 @@
       if (el) { if (!cur || cur.el !== el) start(el, e); return; }
       if (cur) finish(true);
     }, true);
-    document.addEventListener('submit', function (e) { e.preventDefault(); }, true);
+    document.addEventListener('submit', function (e) { if (!e.target.closest('.ke-ui')) e.preventDefault(); }, true);      // odhlášení v rámu projde
     // klik mimo otevřené mega menu ho zavře (na telefonu je uvnitř navigace, ta zůstává)
     document.addEventListener('mousedown', function (e) {
       if (!megaOpen() || narrow() || e.target.closest('.ke-ui')) return;
@@ -2475,10 +3094,11 @@
     o = o || {};
     if (o.filter !== undefined) xFilter = o.filter;
     xFocus = o.focus !== undefined ? o.focus : null;
-    var a = xPanelEl(), body = a ? $('.k-drawer__body', a) : sheet('Další texty stránky', {name: 'extra', cls: 'ke-sheet k-drawer--md ke-xt-sheet', onClose: xOnClose});
+    var a = xPanelEl(), body = a ? $('.k-drawer__body', a) : sheet('Další texty stránky', {name: 'extra', cls: 'ke-sheet ke-sheet--tabs k-drawer--md ke-xt-sheet', color: 'blue', icon: 'scan-text',
+      tabs: 'Texty', gone: function () { xHl(null); }});
+    if (xFocus !== null) setOnPage(false);
     var top = body.scrollTop;
     a = body.parentElement;
-    $('#keExtra').setAttribute('aria-pressed', 'true');
     var c = xCounts(), total = 0;
     XGROUPS.forEach(function (g) { total += c[g.id]; });
     if (xFilter && !c[xFilter]) xFilter = '';
@@ -2512,7 +3132,6 @@
       }
     }
   }
-  function xOnClose() { var b = $('#keExtra'); if (b) b.removeAttribute('aria-pressed'); xHl(null); }
   function xPending() { return xItems.filter(function (it) { return !xLocked(it) && it.val !== it.v; }); }
   function xFoot() {
     var a = xPanelEl(), foot = a && $('.ke-xt-foot', a);
@@ -2536,12 +3155,12 @@
       if (!el) return;
       xMark = document.createElement('div');
       xMark.className = 'ke-region ke-ui ke-xt-mark';
-      document.body.appendChild(xMark);
+      roof().appendChild(xMark);
     }
     if (!el || !xVisible(el)) { xMark.hidden = true; return; }
     var r = el.getBoundingClientRect(), pad = el.tagName.toLowerCase() === 'text' || el.tagName.toLowerCase() === 'tspan' ? 3 : 4;
-    var top = Math.max(48, r.top - pad);
-    xMark.hidden = r.bottom < 48 || r.top > innerHeight;
+    var a = area(), top = Math.max(a.top, r.top - pad);
+    xMark.hidden = r.bottom < a.top || r.top > a.bottom;
     xMark.style.left = r.left - pad + 'px';
     xMark.style.top = top + 'px';
     xMark.style.width = r.width + pad * 2 + 'px';
@@ -2552,12 +3171,13 @@
       toast('Prvek je na téhle šířce stránky skrytý (' + xName(el) + ' · ' + xWhere(el) + '). Text upravíte tady v panelu.', 'info');
       return;
     }
+    if (FRAMED && phone()) setOnPage(true);                            // panel přes celou obrazovku by prvek zakryl
     el.scrollIntoView({block: 'center', behavior: 'instant'});
     xHl(el);
   }
 
   if (MODE === 'edit' && bar) {
-    $('#keExtra').onclick = function () { if (xPanelEl()) closeDrawer(); else xPanel({}); };
+    toolOpens('extra', function () { xPanel({}); });
     document.addEventListener('input', function (e) {
       var t = e.target;
       if (!t.classList || !t.classList.contains('ke-xt-field')) return;
@@ -2746,7 +3366,7 @@
       + (part && !lock ? '<div class="ke-float__note">' + kic('layers') + '<span><b>Sdílený text ' + esc(xPartWhat(part.part)) + ':</b> uloží se na '
         + plural(PARTS[part.part] || 0, 'stránce', 'stránkách', 'stránkách') + ' webu' + (hasOwners() ? ', i na zamčených stránkách' : '') + '. Potvrdíte to při uložení.</span></div>' : '')
       + (lock ? '<div class="ke-float__note">' + kic('lock') + '<span>' + esc(its[0].lock) + '</span></div>' : '');
-    document.body.appendChild(f);
+    roof().appendChild(f);
     xPopEl = {el: el, f: f, its: its};
     xPlacePop();
     xDrawMark();
@@ -2768,12 +3388,12 @@
   }
   function xPlacePop() {
     if (!xPopEl) return;
-    var f = xPopEl.f, r = xPopEl.el.getBoundingClientRect();
-    var top = r.top - f.offsetHeight - 10 >= 56 ? r.top - f.offsetHeight - 10 : r.bottom + 10;
-    if (top + f.offsetHeight > innerHeight - 8) top = Math.max(56, Math.min(r.top + 12, innerHeight - f.offsetHeight - 8));
-    f.style.position = 'absolute';
-    f.style.top = top + scrollY + 'px';
-    f.style.left = Math.max(12, Math.min(r.left, innerWidth - f.offsetWidth - 12)) + scrollX + 'px';
+    var f = xPopEl.f, r = xPopEl.el.getBoundingClientRect(), a = area(), min = a.top + 8, h = f.offsetHeight;
+    var top = r.top - h - 10 >= min ? r.top - h - 10 : r.bottom + 10;
+    if (top + h > a.bottom - 8) top = Math.max(min, Math.min(r.top + 12, a.bottom - h - 8));
+    f.style.position = wide ? 'fixed' : 'absolute';
+    f.style.top = top + (wide ? 0 : scrollY) + 'px';
+    f.style.left = Math.max(a.left + 12, Math.min(r.left, a.right - f.offsetWidth - 12)) + (wide ? 0 : scrollX) + 'px';
   }
   function xPopSave() {
     if (!xPopEl) return;
@@ -2799,7 +3419,7 @@
       if (xPending().some(function (it) { return xPopEl.its.indexOf(it) >= 0; })) xPopSave(); else xClosePop(false);
     });
     addEventListener('resize', function () { xPlacePop(); xPlaceTags(); xDrawMark(); });
-    addEventListener('scroll', function () { xPlacePop(); xPlaceTags(); xDrawMark(); }, true);
+    addEventListener('scroll', function (e) { if (!e.target.closest || !e.target.closest('.ke-ui')) { xPlacePop(); xPlaceTags(); xDrawMark(); } }, true);
   }
 
   /* ── skryté bloky: Ukázat odkryje blok na místě s rámem a štítkem, Skrýt ho vrátí ── */
@@ -2853,7 +3473,7 @@
     if (!xTags) {
       xTags = document.createElement('div');
       xTags.className = 'ke-xt-tags';
-      document.body.appendChild(xTags);
+      roof().appendChild(xTags);
       xTags.addEventListener('mousedown', function (e) { e.preventDefault(); });     // fokus zůstane v rozepsaném bloku
       xTags.addEventListener('click', function (e) { var b = e.target.closest('[data-hide]'); if (b) xHide(b.dataset.hide); });
     }
@@ -2867,21 +3487,21 @@
   // u pravého okraje okna se zarovná doprava
   function xPlaceTags() {
     if (!xTags || !xShown.length) return;
-    var fr = cur && cur.float ? cur.float.getBoundingClientRect() : null;
+    var fr = cur && cur.float ? cur.float.getBoundingClientRect() : null, a = area();
     xShown.forEach(function (s) {
       var t = $('[data-tag="' + s.n + '"]', xTags);
       if (!t) return;
-      var r = s.el.getBoundingClientRect(), pad = 5, top = Math.max(52, r.top - pad);
-      t.hidden = r.bottom < 52 || r.top > innerHeight;
+      var r = s.el.getBoundingClientRect(), pad = 5, top = Math.max(a.top + 4, r.top - pad);
+      t.hidden = r.bottom < a.top + 4 || r.top > a.bottom;
       t.style.left = r.left - pad + 'px';
       t.style.top = top + 'px';
       t.style.width = r.width + pad * 2 + 'px';
       t.style.height = Math.max(0, r.bottom + pad - top) + 'px';
       var mine = fr && cur && s.el.contains(cur.el);
       var floatBelow = mine && fr.top >= r.bottom - 2, floatAbove = mine && fr.bottom <= r.top + 2;
-      t.classList.toggle('ke-region--up', floatBelow || (!floatAbove && r.bottom > innerHeight - 60));
+      t.classList.toggle('ke-region--up', floatBelow || (!floatAbove && r.bottom > a.bottom - 60));
       var tab = $('.ke-tab', t);
-      t.classList.toggle('ke-region--end', !!tab && r.left - pad + tab.offsetWidth > innerWidth - 8);
+      t.classList.toggle('ke-region--end', !!tab && r.left - pad + tab.offsetWidth > a.right - 8);
     });
   }
   if (MODE === 'edit' && bar) {
@@ -2903,7 +3523,7 @@
   // Stránka s úpravami (publish.changes): rozdíl proti poslední publikaci po blocích, Vrátit nejnovější úpravy
   function pendGroup(p) {
     var rows = p.items.map(function (it) {
-      var what = it.kind === 'seo' ? 'SEO' : it.kind === 'other' ? 'Mimo texty' : it.tag;
+      var what = it.kind === 'seo' ? 'SEO' : it.kind === 'other' ? 'Mimo texty' : tagText(it.tag);
       var meta = '<b>' + esc(what) + '</b>' + (it.kind === 'block' && it.note ? ' · ' + esc(it.note) : '')
         + (it.edits > 1 ? ' · ' + plural(it.edits, 'úprava', 'úpravy', 'úprav') : '') + byWhom(it.t, it.user);
       var diff = it.diffs.map(function (x) {
@@ -2911,28 +3531,28 @@
       }).join('<br>') + (it.kind === 'other' ? esc(it.note) : '');
       return edRow(meta, diff, it.undo);
     }).concat(p.edits.map(function (c) {
-      var tag = String(c.label || '').split(' · ').slice(1).join(' · ') || 'Úprava';
-      return edRow('<b>' + esc(tag) + '</b>' + byWhom(c.t, c.user),
+      return edRow('<b>' + esc(labelText(c.label) || 'Úprava') + '</b>' + byWhom(c.t, c.user),
         c.before || c.after ? wdiff(c.before, c.after) : 'Úprava celého zdroje stránky.', c.id);
     }));
     var notes = [];
     if (p.via.length) notes.push('Mění ji i úprava sdíleného textu na ' + p.via.map(slugText).map(esc).join(', ') + '.');
     if (p['new']) notes.push('Stránka v poslední publikaci ještě není, celý text je nový.');
     if (p.replace && p.replace.length) notes.push('Mění ji i Najít a nahradit, Zahodit stránku jde až po jeho vrácení.');
-    return '<div class="w-pg"><div class="w-pg__head"><div class="w-pg__name"><a class="w-pg__title" href="' + esc(pageUrl(p.slug, '?e=1')) + '">'
-      + esc(p.name || slugText(p.slug)) + '</a><span class="w-pg__slug">' + esc(slugText(p.slug)) + ' · '
+    return '<div class="w-pg"><div class="w-pg__head">' + tile(p) + '<div class="w-pg__name"><a class="w-pg__title" href="' + esc(pageUrl(p.slug, '?e=1')) + '">'
+      + esc(p.name || slugText(p.slug)) + '</a><span class="w-pg__sub"><span class="w-pg__slug">' + esc(slugText(p.slug)) + '</span> · '
       + (p.count ? plural(p.count, 'úprava', 'úpravy', 'úprav') : 'jen sdílený text') + '</span></div>'
       + '<div class="w-pg__acts"><a class="k-btn k-btn--secondary k-btn--sm" href="' + esc(pageUrl(p.slug, '?e=1')) + '">' + kic('pencil') + 'Upravit</a>'
       + '<button class="k-btn k-btn--ghost k-btn--sm" type="button" data-discard="' + esc(p.slug) + '">' + kic('trash-2') + 'Zahodit úpravy stránky</button></div></div>'
       + (notes.length ? '<p class="w-pg__note">' + notes.join(' ') + '</p>' : '')
       + '<div class="w-eds">' + rows.join('') + '</div></div>';
   }
-  function replaceGroup(reps) {
-    return '<div class="w-pg"><div class="w-pg__head"><div class="w-pg__name"><span class="w-pg__title">Najít a nahradit, menu a patička</span>'
-      + '<span class="w-pg__slug">' + plural(reps.length, 'úprava', 'úpravy', 'úprav') + ' napříč webem</span></div></div>'
-      + '<div class="w-eds">' + reps.map(function (x) {
+  function replaceGroup(g) {
+    return '<div class="w-pg"><div class="w-pg__head">' + tile(g.part) + '<div class="w-pg__name"><span class="w-pg__title">' + esc(g.part.label) + '</span>'
+      + '<span class="w-pg__sub">' + plural(g.items.length, 'úprava', 'úpravy', 'úprav') + '</span></div></div>'
+      + '<div class="w-eds">' + g.items.map(function (x) {
         var pages = x.pages.slice(0, 8).map(slugText).join(', ') + (x.pages.length > 8 ? ' a ' + plural(x.pages.length - 8, 'další', 'další', 'dalších') : '');
-        return edRow((partLabel(x) ? '<b>' + esc(partLabel(x)) + '</b> · ' : '') + '<b>' + plural(x.pages.length, 'stránka', 'stránky', 'stránek') + '</b>' + byWhom(x.t, x.user) + ' · ' + esc(pages), swap(x.before, x.after), x.id);
+        return edRow('<b>' + esc(repLabel(x)) + '</b> · ' + plural(x.pages.length, 'stránka', 'stránky', 'stránek') + byWhom(x.t, x.user) + ' · ' + esc(pages),
+          repDiffs(x, 'w-ed__lab').join('<br>'), x.id);
       }).join('') + '</div></div>';
   }
   function pendRender() {
@@ -2957,7 +3577,7 @@
       $('#wPendMeta').textContent = plural(d.count, 'úprava', 'úpravy', 'úprav') + ' na ' + plural(Object.keys(slugs).length, 'stránce', 'stránkách', 'stránkách')
         + (first ? ' · od ' + when(first) : '');
       body.innerHTML = (d.error ? '<div class="w-pg">' + errNotice(esc(d.error)) + '</div>' : '')
-        + (reps.length ? replaceGroup(reps) : '') + pages.map(pendGroup).join('');
+        + repGroups(reps).map(replaceGroup).join('') + pages.map(pendGroup).join('');
     }, offline);
   }
   // po Vrátit, Zahodit a nahrazení se seznam načte znovu (počty v tabulce a v sidebaru)
@@ -3001,21 +3621,19 @@
       }, function () { u.disabled = false; offline(); });
     });
     pendRender();
-    // kolik objednávek a poptávek čeká na vyřízení (volá se ven, proto až po seznamu a bez hlášek)
-    document.querySelectorAll('[data-count]').forEach(function (n) {
-      api('GET', '/api/' + n.dataset.count + '/count').then(function (r) {
-        if (r.ok && r.body.count) { n.textContent = r.body.count; n.hidden = false; }
-      }, function () {});
-    });
-    // Publikovat z úpravy stránky vede sem s #publikovat; dialog se otevře a kotva z adresy zmizí
-    var pubHash = function () {
-      if (location.hash !== '#publikovat') return;
-      history.replaceState(null, '', location.pathname + location.search);
-      openPublish();
-    };
-    addEventListener('hashchange', pubHash);
-    pubHash();
   }
+
+  // Kolik objednávek a poptávek čeká na vyřízení: štítek u části webu na každé obrazovce. Volá se ven, proto až po
+  // stránce, bez hlášek a s minutovou pamětí, ať se přechod mezi částmi neptá pokaždé znovu.
+  function badge(name, n) {
+    $$('[data-count="' + name + '"]').forEach(function (b) { b.textContent = n || ''; b.hidden = !n; });
+    sess('ke-count-' + name, (n || 0) + ':' + Date.now());
+  }
+  if (OURS) $$('[data-count]').map(function (b) { return b.dataset.count; }).filter(function (x, i, all) { return all.indexOf(x) === i; }).forEach(function (name) {
+    var was = String(sess('ke-count-' + name) || '').split(':');
+    if (was[1] > Date.now() - 60000) { $$('[data-count="' + name + '"]').forEach(function (b) { b.textContent = was[0]; b.hidden = was[0] === '0'; }); return; }
+    api('GET', '/api/' + name + '/count').then(function (r) { if (r.ok) badge(name, r.body.count); }, function () {});
+  });
 
   /* ── celý zdroj ── */
   if (MODE === 'source') {
@@ -3030,7 +3648,7 @@
           out.hidden = true;
           if (b.page) setMeta('ke-page', b.page);
           setCount(b.count);
-          toast(b.unchanged ? 'Beze změny, nic jsem nezapsal.' : warned('Uloženo. Úprava je mezi nepublikovanými úpravami na stránce Web.', b.warnings), 'ok');
+          toast(b.unchanged ? 'Beze změny, nic jsem nezapsal.' : warned('Uloženo. Úprava čeká ve Změnách.', b.warnings), 'ok');
           return;
         }
         out.hidden = false;
@@ -3064,9 +3682,9 @@
       if (e.key === 'Escape' && SHELL.hasAttribute('data-nav-open')) { e.preventDefault(); setNav(false, true); }
     });
     if (window.matchMedia) {
-      var wide = matchMedia('(min-width: 768px)');
-      var onWide = function () { if (wide.matches && SHELL.hasAttribute('data-nav-open')) setNav(false, false); };
-      if (wide.addEventListener) wide.addEventListener('change', onWide);
+      var sideWide = matchMedia('(min-width: 768px)');
+      var onWide = function () { if (sideWide.matches && SHELL.hasAttribute('data-nav-open')) setNav(false, false); };
+      if (sideWide.addEventListener) sideWide.addEventListener('change', onWide);
     }
 
     // Menu ⋯ přes <details class="k-menu">: otevřené jedno, klik mimo, Esc, scroll a změna
@@ -3140,22 +3758,52 @@
 
   /* ── pro další stránky editoru: API, toast, dialogy, ikony; tools = .k-top__tools šasi nabídek ── */
   window.KE = {api: api, toast: toast,
-    dialog: dialog, closeDialog: closeDialog, ask: ask, sheet: sheet, closeSheet: closeSheet, ic: kic, banner: banner, help: help, tip: helpTip,
+    dialog: dialog, closeDialog: closeDialog, ask: ask, sheet: sheet, closeSheet: closeSheet, badge: badge, ic: kic, banner: banner, help: help, tip: helpTip,
     ownersHtml: ownersHtml, ownersGate: ownersGate,
     esc: esc, offline: offline, plural: plural, meta: meta, bar: bar, tools: SHELL ? $('.k-top__tools', SHELL) : null};
 
-  /* ── po znovunačtení: toast a otevřený panel ── */
-  var after = sess('ke-after');
-  if (after) {
-    sess('ke-after', null);
-    try {
-      after = JSON.parse(after);
-      if (after.toast) toast(after.toast, 'ok');
-      if (after.drawer === 'changes') renderChanges();
-      if (after.drawer === 'seo' && $('#keSeo')) renderSeo();
-      if (after.drawer === 'extra' && $('#keExtra')) xPanel({});
-      if (after.drawer === 'find') renderFind();
-      if (after.drawer === 'coll' && COLLS[after.coll]) collOpen(after.coll);
-    } catch (e) { /* nic */ }
+  /* ── po načtení: okno se stránkou, hláška a panel, který má být otevřený ── */
+  // Odkaz s kotvou: #publikovat otevře dialog publikace, #kolekce-<klíč> seznam položek, #kolekce-<klíč>=<id> formulář
+  function openHash() {
+    var h = location.hash, m = /^#kolekce-([\w-]+)(?:=(.+))?$/.exec(h);
+    if (h === '#publikovat' && OURS) {
+      history.replaceState(null, '', location.pathname + location.search);
+      openPublish();
+      return true;
+    }
+    if (MODE !== 'edit' || !m || !COLLS[m[1]]) return false;
+    collOpen(m[1], m[2] ? decodeURIComponent(m[2]) : null);
+    return true;
   }
+  // otevřený panel, který se po znovunačtení stránky zase otevře
+  function drawerState() {
+    return Object.assign({drawer: openDrawer, phone: view.phone, page: onPage}, openDrawer === 'coll' ? {coll: collAt.coll, item: collAt.item, form: formTop()} : {});
+  }
+  if (bar) {
+    if (window.matchMedia && CSS.supports && CSS.supports('selector(:popover-open)') && ROOT.showPopover) {
+      var wideMq = matchMedia(WIDE);
+      setWide(wideMq.matches);
+      if (wideMq.addEventListener) wideMq.addEventListener('change', function () { setWide(wideMq.matches); });
+    } else syncTop();
+    // stránka se po obnovení vrátí na místo (posuvné okno ani zamčenou stránku pod panelem prohlížeč sám nevrátí)
+    addEventListener('pagehide', function () { sess('ke-top', SLUG + ':' + Math.round(pageTop())); });
+    var nav0 = window.performance && performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+    var topWant = String(sess('ke-top') || '').split(':');
+    if (nav0 && nav0.type === 'reload' && topWant[0] === SLUG && +topWant[1]) {
+      setPageTop(+topWant[1]);
+      addEventListener('load', function () { if (Math.abs(pageTop() - topWant[1]) > 2 && pageTop() < topWant[1]) setPageTop(+topWant[1]); }, {once: true});
+    }
+  }
+  addEventListener('hashchange', openHash);
+  var after = null;
+  try { after = JSON.parse(sess('ke-after') || 'null'); } catch (e) { after = null; }
+  sess('ke-after', null);
+  if (after && after.toast) toast(after.toast, 'ok');
+  if (after && after.phone && wide) setView({preview: false, phone: true});
+  if (after && after.drawer === 'changes') renderChanges();
+  else if (after && after.drawer === 'seo' && $('#keSeo')) renderSeo();
+  else if (after && after.drawer === 'extra' && $('#keExtra')) { xPanel({}); if (after.page && phone()) setOnPage(true); }
+  else if (after && after.drawer === 'find') renderFind();
+  else if (after && after.drawer === 'coll' && COLLS[after.coll]) collOpen(after.coll, after.item, {focus: false, form: after.form, page: after.page, stay: true});
+  else if (!openHash() && ITEM && COLLS[ITEM.coll] && !(after && 'drawer' in after)) collOpen(ITEM.coll, ITEM.id, {focus: false});
 })();

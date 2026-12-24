@@ -16,8 +16,13 @@ Kolekci popisuje cms.toml v sekci [collections.<klíč>]:
            type: text, textarea, choice (options = [[hodnota, popisek]]), number (unit = "Kč",
            decimals = 0 až 3), size (tři rozměry v cm); hint = nápověda pod polem; první pole je název
            položky
-  tool   = false                         kolekce bez tlačítka v liště úprav a v seznamu stránek (otevírá ji
-                                         odkaz #kolekce-<klíč>)
+  tool   = false                         kolekce bez vlastní části v rámu editoru (otevírá ji odkaz
+                                         #kolekce-<klíč>)
+  icon   = "shirt"                       ikona části (jméno ze static/icons.svg), bez ní ji vybere frame.py
+  color  = "amber"                       barva části (frame.COLORS), bez ní podle pořadí kolekcí
+  mark   = "data-kus"                    atribut, kterým web značí místa kolekce ve stránkách: na stránce položky
+                                         nese klíč pole (nebo „fotky“), ve výpisech id položky. Editor podle něj
+                                         ukáže, kde na stránce pole je, a otevře položku vedle její stránky.
 
 Číslo (type number) je v datech text s tečkou a bez mezer („2390“, „3.2“), rozměry (type size) tři taková čísla
 s křížkem („62 × 22.5 × 20“), prázdné pole je prázdný text.
@@ -41,10 +46,12 @@ Uložení položky je odtud přesune do repa.
 import base64
 import datetime
 import hashlib
+import html
 import json
 import re
 import subprocess
 import unicodedata
+from collections import Counter
 from pathlib import Path
 
 import jsonsource as J
@@ -57,6 +64,8 @@ MAX_FIELD = 20000                         # znaků v jednom poli
 FORMATS = {"webp": ".webp", "jpeg": ".jpg"}
 PHOTO_KEYS = ("src", "src_male", "w", "h", "alt")
 _NAME = re.compile(r"[0-9a-f]{16}-\d+\.(?:webp|jpg)\Z")
+_WORD = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+_MARK = re.compile(r"data-[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
 class CollectionError(ValueError):
@@ -80,6 +89,11 @@ class Collection:
         if self.media and (not self.media.startswith(source + "/") or self.media == source):
             raise CollectionError("cms.toml [collections.%s]: media musí být podsložka %s/." % (key, source))
         self.tool = d.get("tool", True) is not False
+        self.icon, self.color, self.mark = (d.get(k) or None for k in ("icon", "color", "mark"))
+        if self.icon and not _WORD.fullmatch(str(self.icon)):
+            raise CollectionError("cms.toml [collections.%s]: icon je jméno ikony ze static/icons.svg, ne %r." % (key, self.icon))
+        if self.mark and not _MARK.fullmatch(str(self.mark)):
+            raise CollectionError("cms.toml [collections.%s]: mark je atribut data-…, ne %r." % (key, self.mark))
         self.page = (d.get("page") or "").strip("/") or None
         self.source = (d.get("source") or "").strip("/") or None
         if self.page:
@@ -134,7 +148,7 @@ class Collection:
     def meta(self):
         """Nastavení pro panel editoru."""
         return {"key": self.key, "label": self.label, "item": self.item, "states": self.states,
-                "fields": self.fields, "page": bool(self.page),
+                "fields": self.fields, "page": bool(self.page), "mark": self.mark,
                 "photos": {"max": self.max_photos, "sizes": self.sizes} if self.media else None}
 
 
@@ -206,6 +220,16 @@ def new_id(title, taken):
 
 def live(items):
     return [x for x in items if not x.get("smazano")]
+
+
+def shown_items(editor, coll, gone=False):
+    """Položky pro rám editoru a seznam stránek, gone = i smazané, jejichž stránka na webu ještě stojí. Nečitelný
+    soubor kolekce rám neshodí, chybu řekne až její panel."""
+    try:
+        items = read(editor.root, coll)[1][LIST]
+    except (OSError, ValueError, Fail):
+        return []
+    return items if gone else live(items)
 
 
 def today():
@@ -404,7 +428,79 @@ def panel(editor, key):
     raw, data = read(editor.root, coll)
     items = live(data[LIST])
     counts = {st: sum(1 for x in items if x.get("stav") == st) for st, _ in coll.states}
-    return {"collection": coll.meta(), "v": version(raw), "items": items, "counts": counts}
+    return {"collection": coll.meta(), "v": version(raw), "items": items, "counts": counts,
+            "home": home(editor, coll), "where": pages_of(editor, coll, items)}
+
+
+# ── kde web kolekci ukazuje ──
+_MARKS = {}
+
+
+def marks(editor, coll):
+    """{slug: Counter hodnot atributu mark} stránek, které kolekci ukazují. Stránka se čte znovu jen po změně."""
+    out = {}
+    if not coll.mark:
+        return out
+    rx = re.compile(r'\s%s="([^"]*)"' % re.escape(coll.mark))
+    for slug in editor.registry():
+        f = editor.root / editor.page_rel(slug)
+        try:
+            stamp = f.stat().st_mtime_ns
+        except OSError:
+            continue
+        key = (str(f), coll.mark)
+        if key not in _MARKS or _MARKS[key][0] != stamp:
+            _MARKS[key] = (stamp, Counter(html.unescape(v) for v in rx.findall(f.read_text(encoding="utf-8"))))
+        if _MARKS[key][1]:
+            out[slug] = _MARKS[key][1]
+    return out
+
+
+def home(editor, coll):
+    """Stránka, vedle které se otevírá seznam kolekce: ta, co jich ukazuje nejvíc, jinak úvodní. Položky, které má
+    každá stránka (menu), se nepočítají a při shodě má samostatný výpis přednost před úvodní stránkou."""
+    reg, shown = editor.registry(), marks(editor, coll)
+    ids = {x["id"] for x in shown_items(editor, coll)}
+    least = {i: min(m[i] for m in shown.values()) for i in ids} if len(shown) > 1 else {}
+    own = {slug: sum(m[i] > least.get(i, 0) for i in ids) for slug, m in shown.items()}
+    if ids and len(shown) == 2 and not any(own.values()):       # dvě stránky s týmiž položkami: menu to není
+        own = dict.fromkeys(own, 1)
+    best = min(((-n, slug == "index", len(slug), slug) for slug, n in own.items() if n), default=None)
+    return best[3] if best else "index" if "index" in reg else (sorted(reg) or [""])[0]
+
+
+def pages_of(editor, coll, items):
+    """{id položky: slug stránky, na které je vidět}: vlastní stránka, jinak výpis, který ji ukazuje."""
+    reg, out = editor.registry(), {}
+    shown = {} if coll.page else marks(editor, coll)
+    first = home(editor, coll) if shown else None
+    for x in items:
+        if coll.page:
+            slug = editor.site.page_slug(coll.page_rel(x["id"]))
+        else:
+            on = [s for s, m in shown.items() if x["id"] in m]
+            slug = first if first in on else on[0] if on else None
+        if slug in reg:
+            out[x["id"]] = slug
+    return out
+
+
+def page_photos(editor, coll):
+    """{slug stránky položky: malá verze její hlavní fotky, nebo None}, náhledy v seznamu stránek."""
+    return {editor.site.page_slug(coll.page_rel(x["id"])): _rel(x["fotky"][0]["src_male"]) if x.get("fotky") and not x.get("smazano") else None
+            for x in shown_items(editor, coll, gone=True)}
+
+
+def item_of(editor, slug):
+    """(klíč kolekce, id, název) položky, které stránka patří, jinak None. Smazaná položka v panelu není."""
+    for key, coll in collections(editor.site).items():
+        if not coll.page:
+            continue
+        iid = re.fullmatch(re.escape(coll.page).replace(r"\{id\}", "([^/]+)"), editor.page_rel(slug))
+        for x in shown_items(editor, coll) if iid else ():
+            if x["id"] == iid.group(1):
+                return key, x["id"], x.get(coll.title) or ""
+    return None
 
 
 # ── uložení ──
@@ -442,6 +538,7 @@ def save(editor, key, op, d):
 
     label_item = None
     removed_page = None
+    diffs = None
     if op == "add":
         st = state_ok(d.get("stav") or coll.states[0][0])
         it = clean_item(coll, d.get("item") or {})
@@ -452,7 +549,7 @@ def save(editor, key, op, d):
         new = {"id": iid, "stav": st, "stav_od": today(), "pridano": today()}
         new.update(it)
         top_of(st, new)
-        label_item, verb = new, "Přidat"
+        label_item, what = new, "přidání"
     elif op == "update":
         it = find(d.get("id"))
         upd = clean_item(coll, d.get("item") or {}, it)
@@ -461,7 +558,7 @@ def save(editor, key, op, d):
         if st and st != it.get("stav"):
             it["stav"], it["stav_od"] = state_ok(st), today()
             top_of(st, it)
-        label_item, verb = it, "Upravit"
+        label_item, what = it, "úprava"
     elif op == "state":
         it = find(d.get("id"))
         st = state_ok(d.get("stav"))
@@ -469,7 +566,7 @@ def save(editor, key, op, d):
             return {"ok": True, "unchanged": True}
         it["stav"], it["stav_od"] = st, today()
         top_of(st, it)
-        label_item, verb = it, "Přesunout do %s:" % coll.state_label(st)
+        label_item, what = it, "přesun do %s" % coll.state_label(st)
     elif op == "order":
         st = state_ok(d.get("stav"))
         ids = d.get("ids")
@@ -479,7 +576,7 @@ def save(editor, key, op, d):
         slots = [i for i, x in enumerate(items) if x in cur]
         for i, iid in zip(slots, ids):
             items[i] = by_id[iid]
-        label_item, verb = None, "Pořadí %s" % coll.state_label(st)
+        label_item, what = None, "Pořadí %s" % coll.state_label(st)
     elif op == "delete":
         it = find(d.get("id"))
         page = coll.page_rel(it["id"])
@@ -488,12 +585,14 @@ def save(editor, key, op, d):
         else:
             items.remove(it)
             removed_page = page
-        label_item, verb = it, "Smazat"
+        label_item, what = it, "smazání"
     else:
         raise Fail("Neznámá akce %r." % op, status=400)
 
     if items == old_items:
         return {"ok": True, "unchanged": True}
+    if op in ("update", "state"):
+        diffs = _diffs(coll, next(x for x in old_items if x["id"] == it["id"]), it)
 
     # zápisy: data, manifest, fotky
     new_raw = text_with(raw, items)
@@ -542,7 +641,7 @@ def save(editor, key, op, d):
         writes[rel] = None if html is None else html.encode("utf-8")
 
     title = (label_item or {}).get(coll.title) or ""
-    label = "%s · %s %s" % (coll.label, verb, title) if title else "%s · %s" % (coll.label, verb)
+    label = "%s · %s (%s)" % (coll.label, title, what) if title else "%s · %s" % (coll.label, what)
     before = _summary(coll, old_items, (label_item or {}).get("id"))
     after = _summary(coll, items, (label_item or {}).get("id"))
     with A.write_lock(editor.root):
@@ -551,7 +650,7 @@ def save(editor, key, op, d):
             raise Fail("%s se mezitím změnila. Panel načtu znovu." % coll.label, code="stale", status=409)
         entry = editor.journal.write(writes, slug=None, kind="replace", pages=sorted(s for s in pages),
                                      block=None, part=coll.file, collection=coll.key,
-                                     label=label[:200], before=before, after=after)
+                                     label=label[:200], before=before, after=after, diffs=diffs)
     for x in list(upload_dir(editor).iterdir()) if coll.media else []:
         if coll.media + "/" + x.name in writes:
             x.unlink()
@@ -571,8 +670,31 @@ def _summary(coll, items, iid):
     parts += ["%s %s" % (x[f["key"]].replace(".", ","), f["unit"]) for f in coll.fields
               if f["type"] == "number" and x.get(f["key"])]
     if coll.media:
-        parts.append("%d fotek" % len(x.get("fotky") or []))
+        parts.append(_photo_count(x.get("fotky") or []))
     return " · ".join(p.strip() for p in parts if p)[:300]
+
+
+def _photo_count(photos):
+    n = len(photos)
+    return "%d %s" % (n, "fotka" if n == 1 else "fotky" if 1 < n < 5 else "fotek")
+
+
+def _diffs(coll, old, new):
+    """Co úprava na položce změnila: [{label, before, after}] po polích, pro panel Změny."""
+    def shown(f, x):
+        v = x.get(f["key"]) or ""
+        if f["type"] == "choice":
+            return dict(f["options"]).get(v, v)
+        return ("%s %s" % (v.replace(".", ","), f["unit"])).strip() if f["type"] == "number" and v else v
+    out = [{"label": f["label"], "before": shown(f, old), "after": shown(f, new)} for f in coll.fields]
+    out.append({"label": "Stav", "before": coll.state_label(old.get("stav")), "after": coll.state_label(new.get("stav"))})
+    a, b = old.get("fotky") or [], new.get("fotky") or []
+    if a != b:
+        was, now = [p["src"] for p in a], [p["src"] for p in b]
+        how = ("jiné popisky" if was == now else "jiné pořadí" if sorted(was) == sorted(now)
+               else "vyměněné" if len(was) == len(now) else "")
+        out.append({"label": "Fotky", "before": "" if how else _photo_count(a), "after": how or _photo_count(b)})
+    return [d for d in out if d["before"] != d["after"]]
 
 
 def _manifest_text(raw, old, want):
@@ -627,5 +749,8 @@ def _rebuild(editor, coll, texts, removed_page):
 
 
 def config_metas(site):
-    """Kolekce webu pro editační pohled (meta ke-collections): {klíč: {label, item, tool}}."""
-    return {k: {"label": c.label, "item": c.item, "tool": c.tool} for k, c in collections(site).items()}
+    """Kolekce webu pro editační pohled (meta ke-collections): {klíč: {label, item, tool, mark, places}}.
+    places = hodnoty atributu mark, které na stránce položky značí její pole a fotky (jiná hodnota je id položky)."""
+    return {k: {"label": c.label, "item": c.item, "tool": c.tool, "mark": c.mark,
+                "places": [f["key"] for f in c.fields] + (["fotky"] if c.media else [])}
+            for k, c in collections(site).items()}

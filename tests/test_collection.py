@@ -203,8 +203,8 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(r["items"][0]["fotky"][0]["alt"], "Jasanový stolek")
         page = self.root / "www/kusy/jasanovy-stolek.html"
         html = page.read_text(encoding="utf-8")
-        self.assertIn("<h1>Jasanový stolek</h1>", html)
-        self.assertIn("<p>Druhý odstavec.</p>", html)
+        self.assertIn('<h1 data-kus="nazev">Jasanový stolek</h1>', html)
+        self.assertIn('<p data-kus="popis">Druhý odstavec.</p>', html)
         self.assertIn('<header class="site-header">', html)              # build vyplnil hlavičku
         self.assertIn("/kusy/jasanovy-stolek", (self.root / "www/hotove-kusy.html").read_text(encoding="utf-8"))
         self.assertEqual(self.manifest()["kusy/jasanovy-stolek"]["kind"], "generated")
@@ -218,7 +218,7 @@ class PanelTest(unittest.TestCase):
         self.assertIn("0 souborů aktualizováno", out)                    # editor zapsal, co build napíše
         e = self.ed.journal.unpublished()[-1]
         self.assertEqual((e["kind"], e["collection"]), ("replace", "kusy"))
-        self.assertIn("Přidat Jasanový stolek", e["label"])
+        self.assertEqual(e["label"], "Hotové kusy · Jasanový stolek (přidání)")
         self.ed.undo(e["id"])
         self.assertFalse(page.exists())
         self.assertFalse(foto.exists())

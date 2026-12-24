@@ -41,14 +41,20 @@ def rebase(html, base, slugs):
     return _HREF.sub(fix, html)
 
 
-def preview(src, base="", slugs=(), ui_css=False):
-    """Stránka jak na webu (se skripty webu), jen bez GTM a s tlačítkem zpět do editoru (ui_css =
-    hostitel podává sadu prvků editoru jako <base>/_admin/ui.css)."""
-    css = "".join('<link rel="stylesheet" href="%s/_admin/%s">\n' % (base, f)
-                  for f in (("ui.css",) if ui_css else ()) + ("editor.css",))
-    back = '<a class="ke-ui k-btn k-btn--primary ke-backedit" href="?e=1">Upravit texty</a>\n'
+def _links(styles):
+    return "".join('<link rel="stylesheet" href="%s"%s>\n' % (B._attr(href), ' media="%s"' % B._attr(media) if media else "")
+                   for href, media in styles)
+
+
+def preview(src, base="", slugs=(), styles=()):
+    """Stránka jak na webu (se skripty webu), jen bez GTM a s tlačítkem zpět do editoru. styles = [(adresa, media)]
+    stylů editoru. V rámu editoru tlačítko zmizí, zpátky vede přepínač editoru: stránka mu ohlásí svou adresu,
+    ať po proklikání náhledem otevře k úpravě tu, která je vidět."""
+    back = ('<a class="ke-ui k-btn k-btn--primary ke-backedit" href="?e=1">Upravit texty</a>\n'
+            '<script>if (parent !== self) { document.querySelector(".ke-backedit").remove(); '
+            'parent.postMessage({kePreview: location.pathname}, "*"); }</script>\n')
     html = rebase(strip_gtm(src), base, slugs)
-    return html.replace("</head>", css + "</head>", 1).replace("</body>", back + "</body>", 1)
+    return html.replace("</head>", _links(styles) + "</head>", 1).replace("</body>", back + "</body>", 1)
 
 
 def _details(m):
@@ -59,15 +65,14 @@ def _details(m):
 
 
 def edit_view(src, slug, kind, page_lock=None, prov=None, source="", base="", nonce=None, metas=None, slugs=(),
-              site_css=False, part_lock=None, sprite="", ui_css=False):
+              part_lock=None, sprite="", frame="", styles=(), script=None):
     """page_lock = důvod, proč je zamčená celá stránka (owner bez odemčení…).
     prov = proveniance stránky (generovaná, bloky odemčených oblastí z dat): bloky bez zdroje se zamknou, sdílené
     dostanou data-ke-shared/data-ke-pages/data-ke-file. source = soubor, kam se ukládá.
     base = cesta editoru (admin: /web), nonce = jediný povolený skript (editor.js), metas = další
-    <meta name="ke-…"> pro klienta (role, odemčení), site_css = styly editačního pohledu pro prvky
-    webu (<base>/_admin/site.css, cms.toml [editor] css), part_lock = proč uživatel nesmí měnit sdílené
-    bloky menu a patičky (role), sprite = ikony editoru (id ke-i-…), ui_css = hostitel podává sadu
-    prvků editoru (<base>/_admin/ui.css, tokeny jen v .ke-ui). Zámky bloků dává classify.blocks
+    <meta name="ke-…"> pro klienta (role, odemčení), part_lock = proč uživatel nesmí měnit sdílené
+    bloky menu a patičky (role), sprite = ikony editoru (id ke-i-…), frame = rám editoru (frame.root),
+    styles = [(adresa, media)] stylů editoru, script = adresa editor.js. Zámky bloků dává classify.blocks
     a texty mimo bloky (panel Další texty) classify.attr_nodes, stejně jako report pokrytí
     (cms/coverage.py)."""
     root = B.parse(src)
@@ -80,13 +85,12 @@ def edit_view(src, slug, kind, page_lock=None, prov=None, source="", base="", no
     body = _DETAILS.sub(_details, body)
     meta = ('<meta name="ke-slug" content="%s"><meta name="ke-kind" content="%s">'
             '<meta name="ke-page" content="%s"><meta name="ke-lock" content="%s">'
-            '<meta name="ke-source" content="%s"><meta name="ke-base" content="%s">%s\n'
-            '%s<link rel="stylesheet" href="%s/_admin/editor.css">\n%s'
+            '<meta name="ke-source" content="%s"><meta name="ke-base" content="%s">%s\n%s'
             % (slug, kind, B.page_hash(src), B._attr(page_lock or ""), B._attr(source or ""),
                B._attr(base), "".join('<meta name="%s" content="%s">' % (k, B._attr(str(v)))
-                                       for k, v in (metas or {}).items()),
-               '<link rel="stylesheet" href="%s/_admin/ui.css">\n' % base if ui_css else "", base,
-               '<link rel="stylesheet" href="%s/_admin/site.css">\n' % base if site_css else ""))
-    body = body.replace("</body>", '%s<script src="%s/_admin/editor.js"%s defer></script>\n</body>'
-                        % (sprite + "\n" if sprite else "", base, ' nonce="%s"' % _html.escape(nonce) if nonce else ""), 1)
+                                       for k, v in (metas or {}).items()), _links(styles)))
+    body = body.replace("</body>", '%s%s<script src="%s"%s defer></script>\n</body>'
+                        % (sprite + "\n" if sprite else "", frame + "\n" if frame else "",
+                           _html.escape(script or base + "/_admin/editor.js"),
+                           ' nonce="%s"' % _html.escape(nonce) if nonce else ""), 1)
     return head + meta + body

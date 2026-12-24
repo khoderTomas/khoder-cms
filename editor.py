@@ -60,6 +60,7 @@ from pathlib import Path
 
 import app as W
 import apply as A
+import frame as FR
 import gitsync as G
 import inquiries as IQ
 import login as L
@@ -77,10 +78,13 @@ LOGIN, LOGOUT = "/prihlaseni", "/odhlasit"
 HTML_CT = "text/html; charset=utf-8"
 TEXT_CT = "text/plain; charset=utf-8"
 JSON_CT = "application/json; charset=utf-8"
-CSS = ("tokens.css", "components.css", "editor.css", "host.css")
-PUBLIC_STATIC = ("tokens.css", "components.css", "host.css")      # styly přihlašovací stránky
-LOGIN_CSP = ("default-src 'none'; style-src 'self'; img-src 'self' data:; form-action 'self'; "
+CSS = ("tokens.css", "components.css", "editor.css", "host.css", "frame.css", "brand.css")
+FONT = "fonts/Geist-Variable.woff2"
+LOGIN_CSS = ("tokens.css", "components.css", "host.css", "frame.css", "brand.css")
+PUBLIC_STATIC = LOGIN_CSS + (FONT,)                               # styly a písmo přihlašovací stránky
+LOGIN_CSP = ("default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; "
              "frame-ancestors 'none'; base-uri 'none'")
+CACHE = "private, max-age=31536000, immutable"                    # statika s otiskem v adrese (?v=) a písmo
 OFFLINE = "Server editoru neodpovídá. Zkuste to za chvíli znovu."
 ICON_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 _FILES = {}
@@ -107,11 +111,6 @@ def static_file(name):
         data = f.read_bytes()
         hit = _FILES[f] = (key, data, hashlib.sha1(data).hexdigest()[:10])
     return hit[1], hit[2]
-
-
-def asset(name):
-    """URL statiky s verzí podle obsahu: nové HTML nedostane z cache staré CSS ani JS."""
-    return "/_admin/%s?v=%s" % (name, static_file(name)[1])
 
 
 def icons():
@@ -145,10 +144,15 @@ def plural_minutes(seconds):
 
 
 class Host:
-    """Šasi stránek, ikony a sada prvků editoru pro app.Web: lišta s názvem webu a uživatelem, bez sidebaru."""
+    """Šasi stránek, ikony a sada prvků editoru pro app.Web. Rám s částmi webu je z frame.py."""
+    frame = True
 
     def __init__(self, app):
         self.app = app
+
+    def logout(self):
+        """Adresa odhlášení do rámu; bez přihlášení (lokální režim) žádná."""
+        return LOGOUT if self.app.users and A.actor().get("login") != A.LOCAL["login"] else None
 
     @staticmethod
     def ic(name, size=None, cls=""):
@@ -171,8 +175,8 @@ class Host:
         """Sprite ikon pro úpravu stránky: id s předponou ke-i- (web může mít vlastní #i-…)."""
         return icons().replace('<symbol id="i-', '<symbol id="ke-i-')
 
-    def page(self, title, body, crumbs, metas):
-        return self.app.page(title, body, crumbs, metas)
+    def page(self, title, body, crumbs, metas, web):
+        return self.app.page(title, body, crumbs, metas, web)
 
 
 class Server(ThreadingHTTPServer):
@@ -218,37 +222,32 @@ class App:
         self.code_rev = self._head()
 
     # ── šasi ──
-    def page(self, title, body, crumbs, metas):
-        """Stránka editoru (seznam stránek, zdroj stránky): lišta s názvem webu, drobečky a uživatelem."""
+    def page(self, title, body, crumbs, metas, web):
+        """Stránka editoru v rámu: vlevo části webu, nahoře nástroje, na telefonu hlavička v barvě části a spodní
+        lišta. Která část je otevřená, říká meta ke-part (bez ní Stránky). Drobečky rám nahrazuje."""
         esc = html.escape
-        metas = dict({"ke-offline": OFFLINE}, **metas)
-        cr = []
-        for i, (label, href) in enumerate(crumbs):
-            if i:
-                cr.append('<span class="k-crumb__sep" aria-hidden="true">›</span>')
-            cr.append('<a class="k-crumb__item" href="%s">%s</a>' % (esc(href), esc(label)) if href
-                      else '<span class="k-crumb__current">%s</span>' % esc(label))
-        user = A.actor()
-        who = ""
-        if self.users and user.get("login") != A.LOCAL["login"]:
-            who = ('<div class="h-user"><span class="k-role">%s</span><span class="h-user__name">%s</span>'
-                   '<form method="post" action="%s"><button class="k-btn k-btn--ghost k-btn--sm" type="submit">%s'
-                   'Odhlásit se</button></form></div>'
-                   % (esc(user.get("role") or ""), esc(user.get("name") or user.get("login") or ""), LOGOUT,
-                      ic("log-out")))
+        metas = dict({"ke-offline": OFFLINE, "ke-part": "stranky"}, **metas)
+        user, logout = A.actor(), web.host.logout()
+        who = ('<span class="h-user"><span class="k-role">%s</span><span class="h-user__name">%s</span></span>'
+               % (esc(user.get("role") or ""), esc(user.get("name") or user.get("login") or ""))) if logout else ""
+        end = ('<footer class="ke-who">%s<form method="post" action="%s"><button class="k-btn k-btn--secondary" type="submit">'
+               '%sOdhlásit se</button></form></footer>\n' % (who, LOGOUT, ic("log-out"))) if logout else ""
         return ("<!doctype html>\n<html lang=\"cs\"><head><meta charset=\"utf-8\">"
-                "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-                "<meta name=\"robots\" content=\"noindex, nofollow\"><title>%s</title>%s\n%s</head>\n"
-                "<body class=\"k-app\">\n%s\n"
-                "<div class=\"k-shell k-shell--no-side\" data-theme=\"light\" id=\"shell\">\n"
-                "<header class=\"k-top\">\n  <div class=\"k-top__brand\"><a class=\"h-site\" href=\"/\">%s</a></div>\n"
-                "  <div class=\"k-top__main\">\n    <nav class=\"k-crumb\" aria-label=\"Drobečková navigace\">%s</nav>\n"
-                "    <div class=\"k-top__tools\" id=\"top-tools\">%s</div>\n  </div>\n</header>\n"
-                "<main class=\"k-main\"><div class=\"k-wrap\">\n%s\n</div></main>\n</div>\n"
+                "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">"
+                "<meta name=\"robots\" content=\"noindex, nofollow\"><title>%s</title>%s\n%s%s</head>\n"
+                "<body class=\"k-app ke-app ke-c--%s\">\n%s\n%s\n%s\n"
+                "<div class=\"ke-shell\" id=\"shell\"><main class=\"k-main\"><div class=\"k-wrap\">\n%s\n</div></main>\n%s</div>\n"
                 "<script src=\"%s\" defer></script>\n</body></html>\n"
                 % (esc(title), "".join('<meta name="%s" content="%s">' % (k, esc(v)) for k, v in metas.items()),
-                   "".join('<link rel="stylesheet" href="%s">' % asset(c) for c in CSS), icons(), esc(self.title),
-                   "".join(cr), who, body, asset("editor.js")))
+                   self._styles(CSS), self._favicon(), FR.color_of(web, metas["ke-part"]), icons(), FR.rail(web, metas["ke-part"], logout), FR.top(web, who),
+                   body, end, web._own("editor.js")))
+
+    def _styles(self, names):
+        return "".join('<link rel="stylesheet" href="%s">' % self.web._own(c) for c in names)
+
+    def _favicon(self):
+        href = FR.icon_href(self.web)
+        return '<link rel="icon" href="%s">' % html.escape(href) if href else ""
 
     def login_page(self, dalsi, state=None, login="", left=0):
         """Přihlašovací stránka (karta .k-auth sady). state: None, chyba, brzda (left sekund), odhlaseno."""
@@ -264,8 +263,10 @@ class App:
         bad = ' aria-invalid="true"' if state == "chyba" else ""
         dis = " disabled" if state == "brzda" else ""
         days = L.VALID_S // 86400
+        logo = FR.icon_href(self.web)
+        mark = '<img src="%s" alt="">' % esc(logo) if logo else "<b>%s</b>" % esc(FR.initial(self.title))
         body = """<div class="k-auth">
-  <div class="h-brand">%s</div>
+  <div class="h-brand"><span class="ke-rail__web">%s</span>%s</div>
   <div class="k-auth__card">
     <h1 class="k-auth__title">Přihlášení</h1>
     <p class="k-auth__desc">Editor webu</p>
@@ -284,13 +285,13 @@ class App:
     </form>
     <div class="k-auth__foot">Přihlášení platí %s od posledního otevření editoru.</div>
   </div>
-</div>""" % (esc(self.title), n, LOGIN, esc(safe_next(dalsi)), esc(login), bad, dis, bad, dis, dis,
+</div>""" % (mark, esc(self.title), n, LOGIN, esc(safe_next(dalsi)), esc(login), bad, dis, bad, dis, dis,
              P.plural(days, "den", "dny", "dní"))
         return ("<!doctype html>\n<html lang=\"cs\"><head><meta charset=\"utf-8\">"
                 "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-                "<meta name=\"robots\" content=\"noindex, nofollow\"><title>Přihlášení · %s</title>%s</head>\n"
-                "<body class=\"k-app\">\n%s\n%s\n</body></html>\n"
-                % (esc(self.title), "".join('<link rel="stylesheet" href="%s">' % asset(c) for c in PUBLIC_STATIC),
+                "<meta name=\"robots\" content=\"noindex, nofollow\"><title>Přihlášení · %s</title>%s%s</head>\n"
+                "<body class=\"k-app ke-login\">\n%s\n%s\n</body></html>\n"
+                % (esc(self.title), self._styles(LOGIN_CSS), self._favicon(),
                    icons().replace(' style="display:none"', " hidden", 1), body))
 
     # ── sync checkoutu (jen služba) ──
@@ -403,12 +404,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ct)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Robots-Tag", "noindex, nofollow")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "SAMEORIGIN")
-        self.send_header("Referrer-Policy", "same-origin")
-        for k, v in (headers or {}).items():
+        for k, v in dict({"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "X-Content-Type-Options": "nosniff",
+                          "X-Frame-Options": "SAMEORIGIN", "Referrer-Policy": "same-origin"}, **(headers or {})).items():
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
@@ -431,6 +428,8 @@ class Handler(BaseHTTPRequestHandler):
     def _web(self, method, path, query, raw=b""):
         code, headers, body = self.app.web.handle(method, path, query, raw, self.user, self._ip())
         ct = headers.pop("Content-Type", TEXT_CT)
+        if code == 200 and path.startswith("/_admin/") and ("v" in query or path.startswith("/_admin/fonts/")):
+            headers["Cache-Control"] = CACHE
         return self._send(body, ct, code, headers)
 
     def _json_error(self, msg, code):
@@ -496,9 +495,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send("ok\n", TEXT_CT)
             if path == LOGIN:
                 return self._login_get(q)
-            if path.startswith("/_admin/") and path[len("/_admin/"):] in PUBLIC_STATIC:
-                return self._send(static_file(path[len("/_admin/"):])[0], W.TYPES[".css"])
-            if app.web.public("GET", path):             # soubory webu pro náhled v sandboxu
+            # styly a písmo přihlašovací stránky a soubory webu pro náhled v sandboxu
+            if path.startswith("/_admin/") and path[len("/_admin/"):] in PUBLIC_STATIC or app.web.public("GET", path):
                 self.user = None
                 return self._web("GET", path, q)
             if path == "/favicon.ico":                  # prohlížeč se ptá sám; bez ikony webu nic, ne přihlášení
@@ -506,6 +504,8 @@ class Handler(BaseHTTPRequestHandler):
             if not self._auth_ok():
                 return self._deny(path)
             return self._web("GET", path, q)
+        except ConnectionError:                         # prohlížeč odešel uprostřed odpovědi (Server.handle_error)
+            raise
         except Exception:                               # noqa: BLE001
             traceback.print_exc()
             return self._send("Chyba serveru.", TEXT_CT, 500)

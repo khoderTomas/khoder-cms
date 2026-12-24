@@ -82,7 +82,10 @@ window.KO = function (conf) {
       : '<div class="k-state k-state--row"><span class="k-state__icon">' + ic(calm[0]) + '</span><div><h3 class="k-state__title">' + calm[1] + '</h3>'
         + '<p class="k-state__desc">' + esc(calm[2]) + '</p></div></div>';
   }
-  function waiting(n) { $('#oTodoMeta').textContent = n ? KE.plural(n, 'čeká', 'čekají', 'čeká') + ' na vás' : ''; }
+  function waiting(n) {
+    $('#oTodoMeta').textContent = n ? KE.plural(n, 'čeká', 'čekají', 'čeká') + ' na vás' : '';
+    KE.badge(conf.api.split('/').pop(), n);          // totéž číslo u části webu v rámu
+  }
   function lists(items) {                            // [klíč, popisek, počet]
     $('#oSeg').innerHTML = items.map(function (l) {
       return '<button class="k-seg__opt" type="button" role="radio" aria-checked="' + (String(l[0]) === view.list && !view.q) + '" data-list="' + esc(l[0]) + '">' + esc(l[1])
@@ -219,7 +222,8 @@ window.KO = function (conf) {
       if (o) ACTS[b.dataset.act](b, o);
       return;
     }
-    if (host && host.tagName === 'TR' && !t.closest('a, button')) { open(host.dataset.n); return; }
+    // klik kamkoli do řádku otevře detail, jen označování textu ne
+    if (host && host.dataset.n && !t.closest('a, button') && !String(getSelection())) { open(host.dataset.n); return; }
     if (t.closest('[data-again]')) { load(); return; }
     var l = t.closest('[data-list]'), p = t.closest('[data-page]');
     if (l) { view.list = l.dataset.list; view.q = $('#oSearch').value = ''; view.page = 1; load(); }

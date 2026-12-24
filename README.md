@@ -8,11 +8,11 @@ navzájem, kód nemá cesty webu a v balíčku není jméno konkrétního webu.
 
 ## Stav
 
-Verze 0.7.0 (`CHANGELOG.md`), rozhraní adaptéru 1. Do repa webu se motor převezme a aktualizuje jako
+Verze 0.8.0 (`CHANGELOG.md`), rozhraní adaptéru 1. Do repa webu se motor převezme a aktualizuje jako
 `git subtree` z tagu, postup a co při nové verzi upravit v adaptéru je v `UPGRADING.md`:
 
 ```
-git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.7.0 --squash
+git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.0 --squash
 ```
 
 Ukázkový web je v `example/`: šablona
@@ -28,7 +28,8 @@ knihovna; samotný `deploy.py` stačí s 3.11). Část testů běží jen na Lin
 Zkoušky prodeje, poptávek a měření (`tests/test_shop.py`, `tests/test_inquiries.py`, `tests/test_measurement.py`)
 potřebují PHP 8.3+ (§ Prodej), bez něj se přeskočí.
 
-Licence MIT, viz `LICENSE`.
+Licence MIT, viz `LICENSE`. Editor si podává písmo Geist (licence OFL, `static/fonts/OFL-Geist.txt`) a ikony Lucide
+(licence ISC, `static/icons.svg`).
 
 ## Adaptér webu
 
@@ -105,6 +106,7 @@ Bez adaptéru je web čisté ruční HTML bez buildu a generátoru.
 ```toml
 [editor]
 adapter = "web/cms_adapter.py"     # modul adaptéru (cesta v repu)
+color = "#1E5C46"                  # barva webu, bez ní je editor grafitový (§ Rám editoru)
 journal = ".cms/journal"           # journal úprav (na serveru mimo checkout, CMS_JOURNAL)
 css = "editor-site.css"            # styly editačního pohledu pro prvky webu (/_admin/site.css)
 
@@ -115,6 +117,50 @@ sitemap_file = "www/sitemap.xml"
 deploy_ssh = "web@127.0.0.1"       # ssh cíl s vynuceným příkazem cms-deploy cms (CMS_DEPLOY_SSH přebíjí)
 # deploy = "direct"                # bez ssh: deploy.py z checkoutu editoru rovnou na [deploy.target]
 ```
+
+## Rám editoru
+
+Každá obrazovka editoru má stejný rám s částmi webu (`frame.py`, `static/frame.css`): Stránky, kolekce, Objednávky,
+Poptávky a Měření, každá jen když ji web má. Z každé jde přejít na kteroukoli jinou. Část má svou barvu a ikonu, stejné
+v rámu, v hlavičce panelu, v seznamu stránek i ve Změnách.
+
+| Okno | Kde co je |
+|---|---|
+| od 1100 px s myší | části webu vlevo, nástroje nahoře, stránka webu jako okno vedle panelu |
+| užší nebo dotykové | části webu, Změny a Publikovat ve spodní liště, hlavička v barvě části, stránka přes celou šířku |
+
+V okně vedle panelu si stránka drží šířku celého okna prohlížeče a jen se zmenší, její pravidla podle šířky proto
+platí jako na webu.
+
+```toml
+[editor]
+color = "#1E5C46"                  # barva webu: rám, hlavní tlačítka a odstín ploch
+
+[collections.kusy]
+icon = "package"                   # ikona části, jméno ze static/icons.svg
+color = "amber"                    # blue, amber, mint, coral, pink, lime, violet nebo cyan
+mark = "data-kus"                  # atribut, kterým generátor značí místa kolekce ve stránkách
+```
+
+Všechny čtyři klíče jsou nepovinné. Odstíny z barvy webu počítá `frame.colors()` tak, aby byl text na rámu a na tlačítkách
+čitelný i u světlé barvy. V rohu rámu je ikona webu z hlavičky úvodní stránky, bez ní první písmeno adresy. Kolekce bez
+`icon` a `color` dostane volnou ikonu a barvu.
+
+**Položka vedle své stránky.** Kolekce, která má stránky položek, se upravuje na nich. S atributem `mark` editor ukáže
+i to, kde které pole na stránce je, a klik do stránky otevře pole v panelu. Atribut píše generátor webu:
+
+| Kde | Hodnota atributu |
+|---|---|
+| stránka položky | klíč pole, u fotek `fotky` |
+| karta ve výpisu a místo položky bez vlastní stránky | id položky |
+
+Seznam kolekce se otevírá vedle stránky, na které je jejích položek nejvíc. Bez `mark` je to úvodní stránka a místa na
+stránce se nezvýrazní. Vzor je `example/build/kusy.py`.
+
+**Hostitel s vlastním rámem** (`app.Web` v jiné aplikaci) dostane obsah stránky přes `host.page(title, body, crumbs, metas)`,
+nad ním řádek částí webu a k němu styly a ikony, které v jeho sadě chybí. Kdo chce kreslit rám editoru sám, nastaví na
+hostiteli `frame = True`. Jeho `page()` pak dostane jako pátý parametr `web` a části webu vypíše `frame.rail()`
+a `frame.top()`, vzor je `editor.py`.
 
 ## Kolekce
 
@@ -128,8 +174,9 @@ nic nemaže. Stránka položky smí ležet v podsložce (`kusy/<id>.html`). Klí
 `collection.py`, vzor je `example/cms.toml` a generátor `example/build/kusy.py`.
 
 Pole typu `number` hlídá číslo a jednotku, `size` tři rozměry v centimetrech, `hint` je nápověda pod
-polem. Kolekce bez `media` nemá fotky. S `tool = false` nemá tlačítko v liště úprav a otevírá ji odkaz,
-v ukázce takhle správce mění způsoby dopravy z přehledu objednávek.
+polem. Kolekce bez `media` nemá fotky. S `tool = false` nemá vlastní část v rámu editoru a otevírá ji odkaz,
+v ukázce takhle správce mění způsoby dopravy z přehledu objednávek. Ikonu, barvu a místa na stránce (`icon`, `color`,
+`mark`) popisuje § Rám editoru.
 
 ```toml
 [collections.kusy]
@@ -424,9 +471,9 @@ platbě otevře.
 přihlášení. S `CMS_URL` je to služba za reverse proxy s HTTPS: přihlášení formulářem (`login.py`: soubor
 uživatelů s hashem hesla a rolí, brzda hádání hesel, sezení v SQLite), zápis jen s `X-KE` a Origin
 editoru, sync checkoutu na `origin/main` a restart kódem 10 po změně mimo složku stránek. Šasi a sada
-prvků editoru jsou ve `static/`: `tokens.css`, `components.css`, ikony Lucide `icons.svg` a vrstva
-`host.css`. Proměnné prostředí popisuje hlavička `editor.py`, instalaci na server `INSTALACE.md`
-a soubory `install/`.
+prvků editoru jsou ve `static/`: `tokens.css`, `components.css`, rám `frame.css`, stránka jako okno vedle panelu
+`canvas.css`, seznam stránek `pages.css`, vrstva `host.css` a ikony `icons.svg`. Proměnné prostředí popisuje
+hlavička `editor.py`, instalaci na server `INSTALACE.md` a soubory `install/`.
 
 ```
 python3 cms/editor.py                                    # lokálně, http://127.0.0.1:8765

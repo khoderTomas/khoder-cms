@@ -37,7 +37,7 @@ document.addEventListener('DOMContentLoaded', function () {
     return ko.thumb(src && src.charAt(0) === '/' ? KE.meta('ke-base') + src : src, sm, 'message-square-text');
   }
   function answer(x, long) {
-    return x.email ? {icon: 'send', label: long ? 'Odpovědět e-mailem' : 'Odpovědět', self: true, href: 'mailto:' + encodeURIComponent(x.email).replace('%40', '@')
+    return x.email ? {icon: 'reply', label: long ? 'Odpovědět e-mailem' : 'Odpovědět', self: true, href: 'mailto:' + encodeURIComponent(x.email).replace('%40', '@')
         + '?subject=' + encodeURIComponent('Vaše poptávka' + (x.subject ? ': ' + ko.short(x.subject.name, 60) : ''))}
       : {icon: 'smartphone', label: 'Zavolat', self: true, href: 'tel:' + x.phone};
   }

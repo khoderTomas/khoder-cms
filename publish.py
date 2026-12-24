@@ -118,7 +118,7 @@ def _tail(text, n=12):
 
 
 def _label(e):
-    if e.get("kind") == "replace":
+    if e.get("kind") == "replace" and not e.get("collection"):
         return "Najít a nahradit „%s“" % _cut(e.get("before") or "", 40)
     return e.get("label") or e["id"]
 
@@ -233,7 +233,9 @@ class Publisher:
     def default_message(self, entries):
         slugs, reps = [], []
         for e in entries:
-            if e.get("kind") == "replace":
+            if e.get("collection"):
+                reps.append(_cut(e["label"], 60))
+            elif e.get("kind") == "replace":
                 reps.append("nahrazení „%s“" % _cut(e.get("before") or "", 40))
             elif e.get("slug") and e["slug"] not in slugs:
                 slugs.append(e["slug"])
@@ -244,7 +246,7 @@ class Publisher:
             parts.append("úpravy textů na " + join(["homepage" if s == "index" else "/" + s for s in slugs[:4]])
                          + (" a dalších stránkách" if len(slugs) > 4 else ""))
         if reps:
-            parts.append(join(reps[:2]) + (" a další nahrazení" if len(reps) > 2 else ""))
+            parts.append(join(reps[:2]) + (" a další úpravy" if len(reps) > 2 else ""))
         return "content: " + (" a ".join(parts) if parts else "úpravy textů")
 
     def problems(self, files):
@@ -835,7 +837,7 @@ def page_diff(head, cur):
 
 
 def _entry(e):
-    return {k: e.get(k) for k in ("id", "slug", "label", "before", "after", "t", "block")}
+    return {k: e.get(k) for k in ("id", "slug", "label", "before", "after", "t", "block", "collection", "diffs")}
 
 
 def changes(editor):

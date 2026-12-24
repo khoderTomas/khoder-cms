@@ -19,7 +19,9 @@
 .o-hint, .o-none { margin: 0; padding: 0 20px 16px; color: var(--muted); font-size: var(--text-12-5); }
 .o-none { padding: 20px; font-size: var(--text-13); }
 
-/* ── K vyřízení: každá objednávka je vlastní plocha, červená tam, kde se něco pokazilo nebo běží lhůta ── */
+/* ── K vyřízení: každá objednávka je vlastní plocha v tónu části (--ke-c, bez rámu editoru okrová), červená tam, kde se něco
+   pokazilo nebo běží lhůta ── */
+.o-row, .o-now { --o-tint: color-mix(in oklab, var(--ke-c, var(--tone-warn-icon)) 24%, var(--surface)); }
 .o-todo {
   display: grid;
   grid-template-columns: auto minmax(0, 5fr) minmax(0, 6fr) auto;
@@ -36,16 +38,19 @@
   row-gap: 4px;
   padding: 12px 14px 12px 12px;
   border-radius: var(--radius-shape-10);
-  background: color-mix(in oklab, var(--tone-warn-icon) 10%, var(--surface));
+  background: var(--o-tint);
 }
-.o-row--err { background: color-mix(in oklab, var(--err) 8%, var(--surface)); }
-.o-row--wait { background: var(--surface-2); }
+.o-row[data-n] { cursor: pointer; }
+.o-row--err { --o-tint: color-mix(in oklab, var(--err) 14%, var(--surface)); }
+.o-row--err .o-row__next > b, .o-now--err > b { color: var(--err); }
+.o-row--wait { --o-tint: var(--surface-2); }
+@media (hover: hover) { .o-row[data-n]:hover { background: color-mix(in oklab, var(--o-tint) 94%, var(--ink)); } }
 .o-row > .k-thumb { width: 56px; height: 56px; border-color: transparent; }
 .o-row > .k-thumb--empty { background: color-mix(in oklab, var(--ink) 6%, transparent); color: var(--muted); }
 .o-row .o-open, .o-name { font-size: var(--text-14); font-weight: 600; color: var(--ink); }
 .o-row .o-sub { color: var(--ink-2); }
 .o-row__next { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.o-row__next > b { color: var(--ink); font-size: var(--text-14); font-weight: 600; }
+.o-row__next > b { color: var(--ink); font-size: var(--text-14); font-weight: 600; overflow-wrap: anywhere; }
 .o-row__next > span { color: var(--ink-2); font-size: var(--text-13); line-height: 1.45; overflow-wrap: anywhere; }
 .o-row__acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
@@ -59,9 +64,9 @@
 
 /* ── detail ── */
 .o-sheet .k-drawer__body { padding-top: 16px; }
-.o-now { padding: 14px 16px 16px; border-radius: var(--radius-shape-10); background: color-mix(in oklab, var(--tone-warn-icon) 10%, var(--surface)); }
+.o-now { padding: 14px 16px 16px; border-radius: var(--radius-shape-10); background: var(--o-tint); }
 .o-now:focus { outline: none; }
-.o-now--err { background: color-mix(in oklab, var(--err) 8%, var(--surface)); }
+.o-now--err { background: color-mix(in oklab, var(--err) 14%, var(--surface)); }
 .o-now--wait, .o-now--calm { background: var(--surface-3); }
 .o-now > b { color: var(--ink); font-size: var(--text-15); font-weight: 600; }
 .o-now > p { margin: 4px 0 0; color: var(--ink-2); font-size: var(--text-13); line-height: 1.5; overflow-wrap: anywhere; }

@@ -1,0 +1,72 @@
+/*
+ * pages.css: seznam stránek a zdroj stránky (app.py list_page a source_page) nad tokens.css a components.css, třídy w-.
+ * Stránka si ho načítá sama, platí proto u každého hostitele editoru. Karta Nepublikované úpravy a dialog Publikovat
+ * jsou v editor.css. Barvy jen z tokenů a z barev částí webu (frame.css), bez nich platí náhradní.
+ */
+
+/* ── Hlášky syncu a deploye nad seznamem, hlavička ── */
+.w-notices { display: flex; flex-direction: column; gap: 8px; margin-bottom: var(--space-section); }
+.w-notices:empty { display: none; }
+.w-meta > span { min-width: 0; overflow-wrap: anywhere; }
+
+/* ── Tabulka stránek: náhled položky nebo ikona druhu, řádek s neodeslanými úpravami má vlastní plochu ── */
+.w-list .is-wrap { min-width: clamp(168px, 100cqi - 540px, 280px); }        /* zbytek řádku má do 540 px */
+/* za tabulkou stojí ještě prázdný stav, sada proto rohy posledního řádku neosadí */
+.w-list tbody > tr:last-child > td { border-bottom: 0; }
+.w-list tbody > tr:last-child > td:first-child { border-bottom-left-radius: calc(var(--radius-card) - 1px); }
+.w-list tbody > tr:last-child > td:last-child { border-bottom-right-radius: calc(var(--radius-card) - 1px); }
+.w-list .k-thumb { width: 44px; height: 44px; }
+.w-list .k-thumb--empty { background: color-mix(in oklab, var(--ke-c, var(--faint)) 38%, var(--surface)); color: var(--ke-s, var(--ink-2)); }
+.w-list .k-thumb--empty > .k-ic { width: 20px; height: 20px; stroke-width: 1.8; }
+.w-acts { display: none; justify-content: flex-end; gap: 2px; min-width: calc(3 * var(--h-control-sm) + 4px); }     /* Upravit stojí ve všech řádcích pod sebou */
+.w-acts .k-ibtn { color: var(--ink-2); }
+.w-acts .k-ibtn:hover { background: color-mix(in oklab, var(--ke-c, var(--faint)) 26%, var(--surface)); color: var(--ink); }
+.w-list .k-table__actions > .k-btn { margin-right: 4px; }
+.w-list tbody tr.w-row--pend > td { background: color-mix(in oklab, var(--ke-c, var(--tone-warn-icon)) 16%, var(--surface)); }
+.w-list tbody tr.w-row--pend:hover > td { background: color-mix(in oklab, var(--ke-c, var(--tone-warn-icon)) 24%, var(--surface)); }
+.w-list .w-kind { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-2); }
+.w-list .w-kind > .k-ic { width: 13px; height: 13px; color: var(--muted); }
+.w-pendcell { display: inline-flex; align-items: center; gap: 6px; color: var(--ke-s, var(--tone-warn-ink)); font-weight: 600; }
+.w-open { color: var(--ink); text-decoration: none; font-weight: 500; }
+.w-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.w-open:focus-visible { outline: none; border-radius: 4px; box-shadow: var(--ring); }
+.w-fbar { border-bottom: 0; }
+.w-fbar .w-only { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--ink-2); font-size: var(--text-12-5); }
+/* další akce: do karty, kam se vejdou, ikonami v řádku, jinak nabídka. Rozhoduje šířka karty, hostitel může mít vlastní postranní menu */
+@media (min-width: 640px) { .k-card__table:has(> .w-list) { container-type: inline-size; } }
+@container (min-width: 940px) {
+  .w-acts { display: inline-flex; }
+  .w-list .k-menu { display: none; }
+}
+@container (max-width: 699px) { .w-list .w-col-opt { display: none; } }
+
+/* ── Seznam stránek na telefonu (návrh 0.4.0): karta místo tabulky, klepnutí kamkoli otevře úpravy ── */
+@media (max-width: 639px) {
+  .k-card__table:has(> .w-list) { overflow: visible; }
+  .w-list, .w-list tbody { display: block; width: 100%; }
+  .w-list thead { display: none; }
+  .w-list tbody tr { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; padding: 10px 8px 10px 16px; border-top: 1px solid var(--line-2); }
+  .w-list tbody > tr > td, .w-list tbody > tr > td:is(.is-wrap, :first-child, :last-child) { display: block; height: auto; padding: 0; border: 0; background: none; }
+  .w-list tbody tr.w-row--pend { background: color-mix(in oklab, var(--ke-c, var(--tone-warn-icon)) 16%, var(--surface)); }
+  .w-list .is-wrap { min-width: 0; }
+  .w-list tbody > tr > td.w-col-opt, .w-list .k-table__actions > .k-btn { display: none; }
+  .w-list .k-menu > .k-ibtn { width: 44px; height: 44px; }
+  .w-fbar { padding: 12px 16px; }
+  .w-fbar .w-only { margin-left: 0; }
+  .w-fbar .k-search { flex: 1 0 100%; width: 100%; }
+  .w-fbar .k-seg { max-width: 100%; }
+  .w-fbar .k-seg__opt { flex: 1 1 auto; justify-content: center; padding: 0 7px; font-size: 13px; }
+  .w-list tbody td:nth-child(4) { grid-row: 2; grid-column: 1; padding-left: 56px !important; }
+  .w-list tbody td:nth-child(4):empty { display: none; }
+  .w-list tbody td:last-child { grid-row: 1 / span 2; grid-column: 2; position: relative; z-index: 1; }
+  .w-list tbody td:last-child:has(.k-menu[open]) { z-index: 2; }     /* otevřená nabídka nad tečkami dalších karet */
+  .w-list .w-open { font-size: 15px; }
+  .w-list .w-open::after { content: ""; position: absolute; inset: 0; }
+}
+@media (max-width: 374px) { .w-fbar .k-seg__opt { gap: 4px; padding: 0 5px; } }
+
+/* ── Celý zdroj stránky (jen role admin) ── */
+textarea.k-input.w-src { display: block; width: 100%; min-height: calc(100vh - 210px); padding: 12px 14px; font: var(--text-12) / 1.55 var(--f-mono); white-space: pre; overflow: auto; resize: vertical; tab-size: 2; }
+.w-srclock { margin-bottom: 12px; }
+.w-srcout { margin-top: 12px; }
+.w-srcout ul { margin: 6px 0 0; padding-left: 18px; }

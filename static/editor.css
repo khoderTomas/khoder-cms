@@ -1,7 +1,7 @@
 /*
- * Editor textů (Khoder CMS) v design language: lišta nad stránkou, obrysy bloků, oblast sdílené
- * části (menu, patička), plovoucí lišta úpravy a obsah zásuvek a dialogů. Podoba podle schváleného
- * prototypu B6 (prototype/cms-b6). Barvy jen z tokenů sady, žádný hex ani vlastní proměnné.
+ * Editor webu (Khoder CMS) v design language: obrysy bloků na stránce, oblast sdílené části (menu, patička),
+ * plovoucí lišta úpravy, obsah panelů a dialogů. Rám editoru (části webu, lišta, okno se stránkou, hlavičky
+ * panelů) je ve frame.css. Barvy jen z tokenů sady a rámu, žádný hex.
  *
  * Tokeny sady platí na stránce webu jen v prvcích editoru (.ke-ui): web má proměnné stejných jmen
  * (--ink, --surface, --accent…), proto hostitel podává tokeny a prvky sady s :root přepsaným
@@ -31,60 +31,23 @@ a.ke-ui.k-btn--primary, .ke-ui a.k-btn--primary { color: var(--on-chrome); text-
 a.ke-ui.k-btn, .ke-ui a.k-btn { text-decoration: none; }
 /* odkaz-tlačítko sady (Vrátit v panelu, Odemknout v Najít a nahradit): bez rámu tlačítka prohlížeče */
 .ke-ui button.k-link { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.ke-ui[hidden], .ke-ui [hidden] { display: none !important; }
 
 /* ── Editační pohled: skripty webu neběží, bloky reagují na klik ── */
 [data-ke], [data-ke] * { pointer-events: auto !important; }
-body.ke-edit { padding-top: 48px; }
 
-/* ── Lišta ─────────────────────────────────────────────────── */
-.ke-bar {
-  position: fixed;
-  top: 0;
-  right: 0;
-  left: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 48px;
-  padding: 0 12px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
-}
-.ke-bar .ke-sep { flex: none; width: 1px; height: 20px; margin: 0 4px; background: var(--line); }
-.ke-bar .ke-spacer { flex: 1; min-width: 8px; }
-.ke-bar .ke-pagesel { flex: none; width: 280px; min-width: 0; }
-.ke-bar .ke-pagesel .k-input { width: 100%; font-family: var(--f-mono); font-size: var(--text-12-5); }
-.ke-bar .k-seg, .ke-bar .k-btn { flex: none; }
-.ke-bar .ke-more { display: none; }
-.ke-bar .ke-more .k-pop { right: 0; left: auto; top: calc(100% + 6px); min-width: 220px; }
-@media (max-width: 1023px) {
-  .ke-bar .ke-pagesel { width: 200px; }
-  .ke-bar .ke-tool .ke-lbl { display: none; }
-}
-@media (max-width: 639px) {
-  .ke-bar { gap: 4px; padding: 0 8px; }
-  .ke-bar .ke-back .ke-lbl, .ke-bar .ke-sep, .ke-bar .ke-tool, .ke-bar .ke-pub .ke-lbl { display: none; }
-  .ke-bar .ke-pagesel { flex: 1; width: auto; }
-  .ke-bar .ke-spacer { display: none; }
-  .ke-bar .ke-more { display: block; }
-}
-
-/* Hlášky pod lištou (owner stránka, commity v main, stav editoru) */
-.ke-banners { position: sticky; top: 48px; z-index: 900; display: flex; flex-direction: column; }
-.ke-banners .k-notice { margin: 0; border-width: 0 0 1px; border-radius: 0; }
-.ke-banners .k-notice__body { display: flex; flex-direction: column; gap: 2px; }
-.ke-banners .k-notice__action { display: flex; gap: 6px; align-items: center; }
-
-/* ── Bloky na stránce ──────────────────────────────────────── */
-body.ke-edit [data-ke] { cursor: text; border-radius: 3px; }
-body.ke-edit [data-ke]:hover { outline: 1px dashed var(--ink-2); outline-offset: 3px; }
-body.ke-edit [data-ke][contenteditable="true"] { outline: 2px solid var(--ink) !important; outline-offset: 4px; cursor: text; }
-body.ke-edit [data-ke].ke-draft { outline: 1px dashed var(--ink); outline-offset: 3px; }
+/* ── Bloky na stránce: obrys v barvě části Stránky ─────────── */
+body.ke-edit { --ke-line: oklch(.5 .15 255); --ke-line-off: oklch(.62 .03 255); }
+body.ke-edit [data-ke] { cursor: text; }
+body.ke-edit [data-ke]:hover { outline: 1px dashed var(--ke-line); outline-offset: 3px; }
+body.ke-edit [data-ke][contenteditable="true"] { outline: 2px solid var(--ke-line) !important; outline-offset: 4px; cursor: text; }
+body.ke-edit [data-ke].ke-draft { outline: 1px dashed var(--ke-line); outline-offset: 3px; }
 body.ke-edit [data-ke].ke-saving { opacity: .55; cursor: progress; }
 body.ke-edit [data-ke-lock] { cursor: not-allowed; }
-body.ke-edit [data-ke-lock]:hover { outline: 1px dashed var(--faint); outline-offset: 3px; }
+body.ke-edit [data-ke-lock]:hover { outline: 1px dashed var(--ke-line-off); outline-offset: 3px; }
 body.ke-edit [data-ke-shared]:hover { outline-style: dotted; }
+body.ke-spots [data-ke-lock]:hover { outline: none; }        /* místa z formuláře položky mají vlastní rám (.ke-mark) */
+body.ke-tospot :not(.ke-ui, .ke-ui *) { cursor: pointer; }   /* místo z kolekce: klik otevře formulář, zamčené není */
 
 /* Oblast sdílené části (menu, patička): rám kolem oblasti a štítek s rozsahem změny */
 .ke-region {
@@ -183,16 +146,14 @@ body.ke-edit [data-ke-shared]:hover { outline-style: dotted; }
 .ke-pages__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 16px; max-height: 220px; margin: 8px 0 0; padding: 10px 12px; overflow: auto; border: 1px solid var(--line-2); border-radius: var(--radius-shape-10); list-style: none; }
 .ke-pages__grid li { min-width: 0; overflow: hidden; color: var(--ink-2); font-family: var(--f-mono); font-size: var(--text-12); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .ke-pages__grid li span { color: var(--muted); font-family: var(--f-sans); }
-/* Owner stránky: co čeká na člověka, má plochu a proužek v tónu */
+/* Zamčené stránky: co čeká na člověka, má vlastní plochu */
 .ke-owner {
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 12px 14px;
-  border: 1px solid color-mix(in oklab, var(--tone-warn-icon) 28%, var(--line-2));
   border-radius: var(--radius-shape-10);
-  background: color-mix(in oklab, var(--tone-warn-icon) 8%, var(--surface));
-  box-shadow: inset 3px 0 0 var(--tone-warn-icon);
+  background: color-mix(in oklab, var(--tone-warn-icon) 14%, var(--surface));
   color: var(--ink-2);
   font-size: var(--text-13);
 }
@@ -204,9 +165,123 @@ body.ke-edit [data-ke-shared]:hover { outline-style: dotted; }
 .ke-check-note > .k-ic { margin-top: 1px; }
 .ke-list { margin: 0; padding: 8px 12px 8px 28px; border-radius: var(--radius-xs); background: var(--surface-2); color: var(--ink-2); font-size: var(--text-13); }
 
+/* ── Publikovat a nepublikované úpravy (třídy w-): dialog se otevírá na každé obrazovce, karta v seznamu stránek ── */
+/* Hláška s tónem: celá plocha, ne jen ikona */
+.k-notice.w-tone--warn {
+  border-color: color-mix(in oklab, var(--tone-warn-icon) 28%, var(--line-2));
+  background: color-mix(in oklab, var(--tone-warn-icon) 12%, var(--surface));
+  color: var(--ink-2);
+}
+.k-notice.w-tone--err {
+  border-color: color-mix(in oklab, var(--err) 26%, var(--line-2));
+  background: color-mix(in oklab, var(--err) 9%, var(--surface));
+  color: var(--ink-2);
+}
+.k-notice.w-tone--ok {
+  border-color: color-mix(in oklab, var(--ok) 24%, var(--line-2));
+  background: color-mix(in oklab, var(--ok) 6%, var(--surface));
+  color: var(--ink-2);
+}
+.k-notice.w-top { align-items: flex-start; }
+.k-notice.w-top > .k-ic { margin-top: 2px; }
+:is(.w-notices, .ke-banners) .k-notice__x { color: var(--ink-2); }
+.w-commits { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
+.w-commits li { display: flex; gap: 8px; min-width: 0; }
+.w-commits .k-mono { flex: none; color: var(--muted); }
+.w-commits span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.w-commits .w-who { flex: none; color: var(--muted); }
+@media (max-width: 639px) {
+  /* tlačítka pod text, vedle něj by ho zmáčkla; křížek zůstává vpravo nahoře */
+  .w-notices .k-notice { flex-wrap: wrap; align-items: flex-start; }
+  .w-notices .k-notice > .k-ic { margin-top: 2px; }
+  .w-notices .k-notice > span, .w-notices .k-notice__body { flex: 1 1 0; min-width: 0; }
+  .w-notices .k-notice__action { flex: 1 0 100%; gap: 8px; margin: 2px 0 0; }
+  .w-notices .k-notice__action > .k-btn { flex: 1 1 auto; }
+  .w-commits li { flex-wrap: wrap; column-gap: 8px; row-gap: 0; }
+  .w-commits span:last-child { flex-basis: 100%; }
+  .w-commits li + li { margin-top: 4px; }
+}
+
+/* Karta Nepublikované úpravy: skupina = stránka, v ní úpravy s rozdílem po slovech */
+.w-pend .k-card__head { flex-wrap: wrap; }
+.w-pg { padding: 12px 20px 14px; border-top: 1px solid var(--line-2); }
+.w-pg:first-of-type { border-top: 0; }
+.w-pg__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.w-pg__name { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 240px; }
+.w-pg__title { color: var(--ink); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.w-pg__title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.w-pg__slug { color: var(--muted); font-family: var(--f-mono); font-size: var(--text-12); overflow-wrap: anywhere; }
+.w-pg__sub { color: var(--muted); font-size: var(--text-12-5); }
+.w-pg__acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.w-eds { display: flex; flex-direction: column; margin-top: 8px; }
+.w-ed { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 8px 0; border-top: 1px dashed var(--line-2); }
+.w-ed:first-child { border-top: 0; }
+.w-ed__meta { color: var(--muted); font-size: var(--text-12); }
+.w-ed__meta b { color: var(--ink-2); font-weight: 600; }
+.w-ed__diff { grid-column: 1; color: var(--ink); font-size: var(--text-13); line-height: 1.55; overflow-wrap: anywhere; }
+.w-ed__act { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.w-diff del { padding: 0 2px; border-radius: 3px; background: var(--err-soft); color: var(--err); text-decoration: line-through; }
+.w-diff ins { padding: 0 2px; border-radius: 3px; background: var(--ok-soft); color: var(--ok); text-decoration: none; }
+.w-ed--hit { margin: 0 -10px; padding: 8px 10px; border-radius: var(--radius-control); background: color-mix(in oklab, var(--err) 9%, var(--surface)); border-top-color: transparent; }
+.w-hit { display: flex; align-items: center; gap: 4px; color: var(--err); font-size: var(--text-12); font-weight: 500; }
+.w-hit > .k-ic { width: 13px; height: 13px; }
+.w-hit { margin-top: 4px; }
+.w-ed__lab { color: var(--muted); font-size: var(--text-12); }
+.w-pg__note { margin: 6px 0 0; color: var(--muted); font-size: var(--text-12-5); }
+
+@media (max-width: 639px) {
+  .w-ed { grid-template-columns: minmax(0, 1fr); }
+  .w-ed__act { grid-column: 1; grid-row: auto; justify-self: start; }
+}
+
+/* Dialog Publikovat */
+.w-dlg { display: flex; flex-direction: column; gap: 14px; }
+.w-dlg .k-field { gap: 6px; }
+.w-sum { display: flex; flex-direction: column; border: 1px solid var(--line-2); border-radius: var(--radius-shape-10); }
+.w-sum__row { display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--line-2); }
+.w-sum__row:first-child { border-top: 0; }
+.w-sum__page { flex: 1; min-width: 0; color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
+.w-sum__page .w-pg__slug { display: block; font-weight: 400; }
+.w-sum__n { flex: none; color: var(--ink-2); font-size: var(--text-12-5); white-space: nowrap; }
+.w-steps { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line-2); border-radius: var(--radius-shape-10); }
+.w-step { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 2px 10px; align-items: start; padding: 9px 12px; border-top: 1px solid var(--line-2); }
+.w-step:first-child { border-top: 0; }
+.w-step > .k-ic { margin-top: 1px; color: var(--faint); }
+.w-step__label { color: var(--ink-2); font-weight: 500; }
+.w-step__t { color: var(--muted); font-size: var(--text-12); font-variant-numeric: tabular-nums; }
+.w-step__detail { grid-column: 2 / -1; color: var(--muted); font-size: var(--text-12-5); overflow-wrap: anywhere; white-space: pre-line; }
+.w-step--done > .k-ic { color: var(--ok); }
+.w-step--done .w-step__label { color: var(--ink); }
+.w-step--run { background: var(--surface-2); }
+.w-step--run > .k-ic { color: var(--ink); animation: w-spin 0.9s linear infinite; }
+.w-step--run .w-step__label { color: var(--ink); font-weight: 600; }
+.w-step--err { background: color-mix(in oklab, var(--err) 9%, var(--surface)); }
+.w-step--err > .k-ic { color: var(--err); }
+.w-step--err .w-step__label { color: var(--err); font-weight: 600; }
+.w-step--err .w-step__detail { color: var(--ink-2); }
+@keyframes w-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .w-step--run > .k-ic { animation: none; } }
+.w-who-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: var(--muted); font-size: var(--text-12-5); }
+.w-who-line > .k-ic { width: 14px; height: 14px; }
+.w-links { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.w-links a { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
+.w-links a > .k-ic { width: 13px; height: 13px; color: var(--muted); }
+.w-raw { margin: 0; padding: 10px 12px; border-radius: var(--radius-control); background: var(--surface-2); color: var(--ink-2); font: var(--text-12) / 1.5 var(--f-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.w-det > summary { color: var(--ink-2); font-size: var(--text-12-5); cursor: pointer; }
+.w-det[open] > summary { margin-bottom: 6px; }
+.k-dialog__foot .k-btn .k-btn__count { margin-left: 2px; }
+/* dialog vyšší než obrazovka: tlačítka drží dole. Na telefonu je poznámka nad nimi a tlačítka přes celou šířku */
+.k-dialog:has(> .k-dialog__body > .w-dlg) > .k-dialog__foot { position: sticky; bottom: 0; background: var(--surface); }
+@media (max-width: 639px) {
+  .k-dialog:has(> .k-dialog__body > .w-dlg) { max-height: calc(100dvh - 32px); }
+  .k-dialog:has(> .k-dialog__body > .w-dlg) > .k-dialog__foot { flex-wrap: wrap; }
+  .k-dialog:has(> .k-dialog__body > .w-dlg) > .k-dialog__foot > .k-dialog__note { flex: 1 0 100%; }
+  .k-dialog:has(> .k-dialog__body > .w-dlg) > .k-dialog__foot > .k-btn { flex: 1 1 auto; }
+}
+
 /* ── Zásuvky SEO, Najít a nahradit a Změny ── */
-.ke-sheet.k-drawer { top: 48px; z-index: 1050; }
-.k-app .ke-sheet.k-drawer { top: var(--k-top-h); }
+.ke-sheet.k-drawer { z-index: 1050; }
+.k-app:not(.ke-app) .ke-sheet.k-drawer { top: var(--k-top-h); }
 .ke-sheet .k-drawer__body { display: flex; flex-direction: column; gap: 16px; }
 .ke-sheet .k-field { gap: 4px; }
 .ke-sheet .k-field__label { display: flex; justify-content: space-between; gap: 8px; }
@@ -227,8 +302,11 @@ body.ke-edit [data-ke-shared]:hover { outline-style: dotted; }
 .ke-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--muted); font-size: var(--text-12-5); }
 .ke-meta b { color: var(--ink); font-weight: 600; }
 .ke-page { display: flex; flex-direction: column; gap: 12px; }
-.ke-page-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--text-12-5); }
-.ke-page-head b { color: var(--ink); font-family: var(--f-mono); font-size: var(--text-13); font-weight: 600; }
+.ke-page-head { display: flex; align-items: center; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.ke-page-head > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; color: var(--muted); font-size: var(--text-12-5); overflow-wrap: anywhere; }
+.ke-page-head b { color: var(--ink); font-size: var(--text-14); font-weight: 600; }
+.ke-tile { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: color-mix(in oklab, var(--ke-c, var(--faint)) 38%, var(--surface)); color: var(--ke-s, var(--ink-2)); }
+.ke-tile > .k-ic { width: 19px; height: 19px; stroke-width: 1.8; }
 .ke-sheet a:not(.k-btn) { color: var(--ink); }
 /* Najít a nahradit: soubory s výskyty se zaškrtávají, pod cestou ukázka a kam text jde */
 #keFound { display: flex; flex-direction: column; gap: 12px; transition: opacity var(--dur-2) var(--easing-standard); }
@@ -249,14 +327,14 @@ body.ke-edit [data-ke-shared]:hover { outline-style: dotted; }
 /* ── Další texty stránky (B7): cíle na stránce, rám prvku, panel, popover a odkryté bloky ── */
 /* obrázek, pole formuláře a text v SVG s texty mimo bloky (data-ke-a z view.edit_view) */
 body.ke-edit :is(img, input, textarea, text, tspan)[data-ke-a] { cursor: pointer; }
-body.ke-edit :is(img, input, textarea)[data-ke-a]:hover { outline: 1px dashed var(--ink-2); outline-offset: 3px; }
-body.ke-edit :is(img, input, textarea)[data-ke-a][data-ke-alock]:hover { outline-color: var(--faint); }
+body.ke-edit :is(img, input, textarea)[data-ke-a]:hover { outline: 1px dashed var(--ke-line); outline-offset: 3px; }
+body.ke-edit :is(img, input, textarea)[data-ke-a][data-ke-alock]:hover { outline-color: var(--ke-line-off); }
 body.ke-edit :is(text, tspan)[data-ke-a]:hover { text-decoration: underline dashed; text-underline-offset: 3px; }
 body.ke-edit :is(input, textarea)[data-ke-a] { caret-color: transparent; }
 /* rám prvku s popoverem nebo řádku panelu: překryv nad stránkou (.ke-region), obrys na prvku by ořízl obal s overflow: hidden */
-.ke-region.ke-xt-mark { z-index: 995; border: 2px solid var(--ink); }
+.ke-region.ke-xt-mark { z-index: 995; border: 2px solid var(--ke-line); }
 /* odkrytý skrytý blok: rám jako u bloku, štítek je .ke-region s .ke-tab (u pravého okraje zarovnaný doprava) */
-body.ke-edit .ke-xt-shown { outline: 1px dashed var(--ink); outline-offset: 3px; }
+body.ke-edit .ke-xt-shown { outline: 1px dashed var(--ke-line); outline-offset: 3px; }
 .ke-region--end .ke-tab { right: -1px; left: auto; }
 
 /* panel (zásuvka .ke-sheet) */
@@ -279,7 +357,7 @@ body.ke-edit .ke-xt-shown { outline: 1px dashed var(--ink); outline-offset: 3px;
   border-radius: var(--radius-xs);
 }
 .ke-xt-row:hover, .ke-xt-row--focus { background: var(--surface-2); }
-.ke-xt-row--changed { box-shadow: inset 2px 0 0 var(--ink); }
+.ke-xt-row--changed, .ke-xt-row--changed:hover { background: color-mix(in oklab, var(--ke-c, var(--accent)) 22%, var(--surface)); }
 .ke-xt-thumb { margin-top: 2px; }
 img.ke-xt-thumb { padding: 2px; background: var(--surface-3); object-fit: contain; }
 .ke-xt-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -330,7 +408,7 @@ textarea.k-input.ke-xt-field { min-height: 0; padding: 5px 10px; line-height: 20
 /* ── Panel SEO (B12, prototyp prototype/cms-b12, varianta A): oddíly, texty JSON-LD, O vás ── */
 .ke-seo-sheet .k-drawer__body { position: relative; gap: 14px; padding-top: 14px; }
 .ke-seo-sheet .k-notice { margin: 0; }
-.ke-seo-tabs { flex: none; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }
+.ke-seo-tabs { flex: none; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }        /* v rámu editoru přepínač, frame.css */
 .ke-seo-tabs .k-tab { flex: none; height: 42px; gap: 6px; padding: 0 8px; }
 .ke-seo-sec { display: flex; flex-direction: column; gap: 12px; }
 .ke-seo-group { display: flex; flex-direction: column; gap: 4px; }
@@ -340,7 +418,7 @@ textarea.k-input.ke-xt-field { min-height: 0; padding: 5px 10px; line-height: 20
 .ke-seo-group__head .ke-h3 > .k-ic { align-self: center; color: var(--muted); }
 .ke-seo-group > .ke-hint { margin-bottom: 2px; }
 .ke-seo-row { display: flex; flex-direction: column; gap: 5px; margin: 0 -8px; padding: 6px 8px; border-radius: var(--radius-xs); }
-.ke-seo-row--changed { box-shadow: inset 2px 0 0 var(--ink); }
+.ke-seo-row--changed { background: color-mix(in oklab, var(--ke-c, var(--accent)) 22%, var(--surface)); }
 .ke-seo-lab { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .ke-seo-lab > .k-ic { flex: none; align-self: center; color: var(--muted); }
 .ke-seo-lab label { flex: none; color: var(--ink-2); font-size: var(--text-12-5); font-weight: 500; }
@@ -365,64 +443,111 @@ textarea.k-input.ke-seo-field { min-height: 0; padding: 5px 10px; line-height: 2
 /* Náhled stránky se skripty webu: tlačítko zpět do úprav (písmo systému, náhled je v sandboxu) */
 .ke-backedit.k-btn { position: fixed; right: 16px; bottom: 16px; z-index: 9999; font-family: system-ui, sans-serif; box-shadow: var(--shadow-pop); }
 
-/* panel kolekce (0.3.0, cms/collection.py): seznam podle stavu a formulář položky s fotkami */
-.ke-co-sheet.k-drawer { width: 480px; }
-.ke-co-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.ke-co-seg { flex: none; }
+/* ── Kolekce (cms/collection.py): seznam položek podle stavu, řádek otevře položku na její stránce ── */
+.ke-co-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .ke-co-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.ke-co-row {
-  display: grid;
-  grid-template-columns: 14px 40px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 6px;
-  margin: 0 -6px;
-  border-radius: var(--radius-xs);
-}
-.ke-co-row--plain { grid-template-columns: 14px minmax(0, 1fr) auto; }   /* kolekce bez fotek */
-.ke-co-num { max-width: 220px; }
-.ke-co-row + .ke-co-row { border-top: 1px solid var(--line-2); }
-.ke-co-row:hover { background: var(--surface-2); }
+.ke-co-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 12px; margin: 0 -8px; padding: 7px 8px; border-radius: 12px; cursor: pointer; }
+.ke-co-row--plain { grid-template-columns: minmax(0, 1fr) auto; padding-block: 10px; }        /* kolekce bez fotek */
+.ke-co-row:is(:hover, :focus-within) { background: color-mix(in oklab, var(--ke-c) 20%, var(--surface)); }
 .ke-co-row.is-drag { opacity: .5; }
-.ke-co-grip { color: var(--faint); font-size: 12px; letter-spacing: -2px; cursor: grab; user-select: none; }
-.ke-co-thumb { width: 40px; height: 40px; }
+.ke-co-list--drag .ke-co-row { position: relative; margin-left: -14px; padding-left: 14px; }
+.ke-co-grip { position: absolute; inset: 0 auto 0 -1px; display: grid; place-items: center; color: var(--muted); cursor: grab; }   /* v okraji panelu, fotka drží s nadpisem */
+.ke-co-grip > .k-ic { width: 16px; height: 16px; }
+.ke-co-row:hover > .ke-co-grip { color: var(--ink); }
+.ke-co-thumb { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 11px; background: var(--surface-3); color: var(--muted); object-fit: cover; }
 .ke-co-open {
-  display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 0; border: 0; background: none;
+  display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; min-height: 36px; margin: 0; padding: 0; border: 0; background: none;
   color: var(--ink); font: inherit; text-align: left; cursor: pointer;
 }
-.ke-co-open b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.ke-co-open span { overflow: hidden; color: var(--muted); font-size: var(--text-12); text-overflow: ellipsis; white-space: nowrap; }
-.ke-co-open:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius-xs); }
-.ke-co-move { display: flex; gap: 2px; }
-.ke-co-back { display: inline-flex; align-self: flex-start; align-items: center; gap: 4px; }
-.ke-co-phs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
-.ke-co-ph { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.ke-co-ph > img, .ke-co-ph > .k-thumb, .ke-co-drop {
-  width: 100%; height: auto; aspect-ratio: 1; border: 1px solid var(--line-2); border-radius: var(--radius-control);
-  background: var(--surface-3); object-fit: cover;
+.ke-co-open b { display: -webkit-box; overflow: hidden; font-size: 15px; font-weight: 600; line-height: 1.3; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ke-co-open span { overflow: hidden; color: var(--ink-2); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.ke-co-open:focus-visible { outline: 2px solid var(--ke-s); outline-offset: 3px; border-radius: 6px; }
+.ke-co-move { display: flex; }
+.ke-ib { display: grid; place-items: center; width: 32px; height: 32px; margin: 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-2); cursor: pointer; }
+.ke-ib > .k-ic { width: 18px; height: 18px; stroke-width: 2; }
+.ke-ib:not(:disabled):hover { background: var(--line-2); color: var(--ink); }
+.ke-ib:focus-visible { outline: 2px solid var(--ke-s); outline-offset: -2px; }
+.ke-ib:disabled { opacity: .3; cursor: default; }
+
+/* ── Formulář položky: stav, fotky v řádcích, název a texty s popiskem nad polem, krátké údaje v řádcích ── */
+.ke-co-sheet .k-drawer__body { gap: 18px; }
+.ke-co-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.ke-co-lab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; color: var(--ink); font-weight: 600; }
+.ke-co-lab em { color: var(--ink-2); font-size: 13px; font-style: normal; font-weight: 400; }
+:is(.ke-co-lab, .ke-co-r > label) > i { color: var(--err); font-style: normal; }
+.ke-co-f { display: flex; flex-direction: column; gap: 6px; }
+.ke-co-rows { display: grid; grid-template-columns: fit-content(128px) minmax(0, 1fr); align-items: center; gap: 8px 12px; }
+.ke-co-r { display: contents; }
+.ke-co-r > label { min-width: 88px; color: var(--ink); font-weight: 600; }
+:is(.ke-co-f, .ke-co-r) > small { color: var(--ink-2); font-size: 13px; line-height: 1.4; }
+.ke-co-r > small { grid-column: 2; margin-top: -4px; }
+.ke-in {
+  display: block; box-sizing: border-box; width: 100%; min-height: 40px; margin: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); box-shadow: none; color: var(--ink); font: 400 14px/1.45 var(--f-sans); resize: none; field-sizing: content;
 }
-.ke-co-ph[draggable="true"] > img { cursor: grab; }
-.ke-co-main { position: absolute; top: 6px; left: 6px; }
-.ke-co-phx { position: absolute; top: 4px; right: 4px; background: var(--surface); }
-.ke-co-alt { width: 100%; }
-.ke-co-phcap { color: var(--muted); font-size: var(--text-12); }
-.ke-co-drop {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  border-style: dashed; color: var(--muted); font-size: var(--text-12-5); cursor: pointer;
-}
-.ke-co-drop:hover { color: var(--ink); border-color: var(--ink); }
-.ke-co-drop:focus-within { box-shadow: var(--ring); }
-.ke-co-ph.is-busy .k-ic { animation: ke-co-spin 1s linear infinite; }
+textarea.ke-in { overflow: hidden; }
+textarea.ke-in:not([data-line]) { min-height: 81px; }
+.ke-in::placeholder { color: var(--muted); opacity: 1; }
+.ke-in:hover { border-color: var(--line-3); }
+.ke-in:focus, .ke-in--unit:focus-within { outline: 0; border-color: var(--ke-s); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ke-c) 55%, transparent); }
+.ke-in--title { min-height: 46px; font-size: 17px; font-weight: 600; }
+.ke-in--unit { display: flex; align-items: center; gap: 8px; padding-block: 0; }
+.ke-in--unit > input { flex: 1; min-width: 0; margin: 0; padding: 9px 0; border: 0; outline: 0; background: none; box-shadow: none; color: inherit; font: inherit; }
+.ke-in--unit > span { color: var(--ink-2); }
+.ke-pick { position: relative; display: block; }
+.ke-pick > select { appearance: none; padding-right: 36px; field-sizing: fixed; cursor: pointer; }
+.ke-pick > .k-ic { position: absolute; top: 50%; right: 12px; width: 16px; height: 16px; margin-top: -8px; stroke-width: 2; color: var(--ink-2); pointer-events: none; }
+
+.ke-co-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+.ke-co-h > b { color: var(--ink); font-weight: 600; }
+.ke-co-h > span { color: var(--ink-2); font-size: 13px; }
+.ke-co-h > .ke-co-count { margin-left: auto; }
+.ke-co-phs { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ke-co-ph { display: grid; grid-template-columns: 78px minmax(0, 1fr); align-items: stretch; gap: 12px; }
+.ke-co-pic { display: block; width: 78px; height: 78px; border-radius: 12px; background: var(--surface-3); object-fit: cover; }
+.ke-co-pic[draggable="true"] { cursor: grab; }
+.ke-co-ph.is-busy { align-items: center; }
+.is-busy > .ke-co-pic { display: grid; place-items: center; color: var(--muted); }
+.is-busy .k-ic { animation: ke-co-spin 1s linear infinite; }
 @keyframes ke-co-spin { to { transform: rotate(360deg); } }
-.ke-co-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.ke-co-foot .ke-spacer { flex: 1; }
-@media (max-width: 639px) {
-  .ke-co-sheet.k-drawer { width: 100vw; }
-  .ke-co-phs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ke-co-grip { display: none; }
-  .ke-co-row { grid-template-columns: 40px minmax(0, 1fr) auto; }
-  .ke-co-row--plain { grid-template-columns: minmax(0, 1fr) auto; }
+.ke-co-phb { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+.ke-co-phbar { display: flex; align-items: center; gap: 2px; height: 32px; }
+.ke-co-phbar > :first-child { margin-right: auto; }
+.ke-co-phis { display: inline-flex; align-items: center; gap: 6px; color: var(--ke-s); font-weight: 600; white-space: nowrap; }
+.ke-co-phis > .k-ic { width: 16px; height: 16px; fill: currentColor; }
+.ke-co-phmain {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; margin: 0; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
+  color: var(--ink); font: 500 13px/1 var(--f-sans); white-space: nowrap; cursor: pointer;
 }
+.ke-co-phmain > .k-ic { width: 15px; height: 15px; stroke-width: 2; }
+.ke-co-phmain:hover { border-color: var(--line-3); background: var(--surface-2); }
+.ke-co-phmain:focus-visible { outline: 2px solid var(--ke-s); outline-offset: 1px; }
+.ke-co-add {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 9px; height: 46px; margin-top: 12px; border-radius: 10px;
+  background: var(--ke-canvas); color: var(--ke-brand); font-weight: 600; cursor: pointer;
+}
+.ke-co-phs:empty + .ke-co-add { margin-top: 0; }
+.ke-co-add > .k-ic { width: 18px; height: 18px; stroke-width: 2; }
+.ke-co-add:hover { background: var(--ke-canvas-2); }
+.ke-co-add:focus-within { outline: 2px solid var(--ke-s); outline-offset: 2px; }
+.ke-co-add > input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.k-drawer__foot.ke-co-foot { justify-content: flex-start; background: var(--surface); }
+:is(.ke-co-foot, .ke-co-end) > .k-btn { height: 40px; padding: 0 18px; font-size: 14px; }
+:is(.ke-co-foot, .ke-co-end) > .k-btn--secondary { padding: 0 16px; }
+.ke-co-foot > .ke-spacer { flex: 1; }
+.ke-co-del { display: inline-flex; align-items: center; gap: 7px; height: 40px; margin: 0; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--err); font: 500 14px/1 var(--f-sans); white-space: nowrap; cursor: pointer; }
+.ke-co-del > .k-ic { width: 17px; height: 17px; stroke-width: 2; }
+.ke-co-del:hover { background: var(--err-soft); }
+.ke-co-del:focus-visible { outline: 2px solid var(--err); outline-offset: -2px; }
+.ke-co-end { display: none; }
+
+/* Místa na stránce, která formulář plní: rám v barvě části, místo vybraného pole má výplň a štítek */
+.ke-marks { position: absolute; top: 0; left: 0; z-index: 980; width: 0; height: 0; transform-origin: 0 0; pointer-events: none; }
+.ke-mark { position: absolute; box-sizing: border-box; border: 2px solid var(--ke-c); border-radius: 8px; box-shadow: 0 0 0 1px rgb(36 18 58 / .16); }
+.ke-mark > b { position: absolute; bottom: 100%; left: -3px; display: none; height: 24px; padding: 0 9px; border-radius: 7px 7px 7px 0; background: var(--ke-c); color: var(--ke-on); font: 650 12.5px/24px var(--f-sans); white-space: nowrap; }
+.ke-mark--in > b { top: -3px; bottom: auto; border-radius: 7px 0 7px 0; }
+.ke-mark.is-on { border-width: 3px; background: color-mix(in oklab, var(--ke-c) 20%, transparent); box-shadow: 0 0 0 1px var(--ke-s); }
+.ke-mark.is-on > b { display: block; }
 
 /* ── Dotyk a telefon (návrh 0.4.0) ──────────────────────────── */
 /* Dotyk: ovládání aspoň 44 px (Apple HIG), pole 16 px (iOS jinak při psaní stránku přiblíží), bez klávesových zkratek */
@@ -430,63 +555,50 @@ textarea.k-input.ke-seo-field { min-height: 0; padding: 5px 10px; line-height: 2
   .ke-ui, .k-app { --h-control: 44px; --h-control-sm: 44px; --h-control-xs: 44px; }
   .ke-ui .k-input, .ke-ui select.k-input, .ke-ui textarea.k-input, .k-app .k-input, .k-search > input { font-size: 16px !important; }
   .w-fbar .w-only { min-height: 44px; }
-  /* řádky seznamů, odkazy zpět, víceřádková pole a zaškrtávátka: cíl na klepnutí aspoň 44 px */
-  .ke-co-open { min-height: 44px; justify-content: center; }
-  .ke-co-back, .ke-bar .ke-back { min-height: 44px; min-width: 44px; }
-  textarea.k-input.ke-xt-field { min-height: 44px; padding-top: 11px; padding-bottom: 11px; }
-  .ke-ui label:has(> .k-check), .k-app label:has(> .k-check) { min-height: 44px; }
+  /* řádky seznamů, víceřádková pole a zaškrtávátka: cíl na klepnutí aspoň 44 px */
+  textarea.k-input:is(.ke-xt-field, .ke-seo-field) { min-height: 44px; padding-top: 11px; padding-bottom: 11px; }
+  .ke-ui label:has(> .k-check), .k-app label:has(> .k-check), .ke-xt-locked > summary { min-height: 44px; }
+  .ke-ui .k-choice { padding: 3px 0; }
   .ke-ui .k-kbd, .k-app .k-kbd { display: none; }
   .ke-ui .k-opt, .k-app .k-opt { height: 44px; }
+  .ke-float .ke-fmt { width: 44px; padding: 0; font-size: 17px; }
   .ke-seo-tabs .k-tab { height: 44px; }
   .k-search { height: 46px; }                     /* pole uvnitř rámečku 44 px */
   .ke-hit { min-height: 44px; align-items: center; }
-  .ke-bar { height: 60px; }
-  body.ke-edit { padding-top: 60px; }
-  .ke-banners { top: 60px; }
-  .ke-sheet.k-drawer { top: 60px; }
+  .w-links a { min-height: 44px; }
+  :is(.w-notices, .ke-banners) .k-notice__x { align-items: center; justify-content: center; width: 44px; height: 44px; margin: -12px -12px -12px 0; }
+  /* kolekce */
+  .ke-co-open { min-height: 44px; }
+  .ke-ib { width: 44px; height: 44px; }
+  .ke-ib + .ke-ib { margin-left: -4px; }
+  .ke-in { min-height: 46px; padding: 11px 12px; font-size: 16px; }
+  .ke-in--title { min-height: 50px; font-size: 18px; }
+  .ke-in--unit { padding-block: 0; }
+  .ke-in--unit > input { padding: 11px 0; }
+  .ke-co-ph { grid-template-columns: 92px minmax(0, 1fr); }
+  .ke-co-pic { width: 92px; height: 0; min-height: 100%; }              /* náhled vysoký jako řádek s popisem */
+  .is-busy > .ke-co-pic { height: 92px; }
+  .ke-co-phb { gap: 6px; }
+  .ke-co-phbar { height: 44px; }
+  .ke-co-phmain { height: 44px; font-size: 14.5px; }
+  .ke-co-phmain > .k-ic { display: none; }
+  .ke-co-add { height: 52px; font-size: 16px; }
+  .ke-co-lab, .ke-co-h > b, .ke-co-r > label { font-size: 16px; }
+  .ke-co-lab em, .ke-co-h > span, :is(.ke-co-f, .ke-co-r) > small, .ke-co-sheet .ke-hint { font-size: 14.5px; }
+  :is(.ke-co-foot, .ke-co-end) > :is(.k-btn, .ke-co-del) { height: 48px; font-size: 16px; }
   /* co jde upravit, je vidět i bez myši: obrys v barvě textu bloku (na fotce světlý, na světlé ploše tmavý) */
   body.ke-edit [data-ke]:not([contenteditable="true"]):not([data-ke-lock]) { outline: 1.5px dashed color-mix(in srgb, currentColor 55%, transparent); outline-offset: 4px; }
   body.ke-edit [data-ke][contenteditable="true"] { outline: 2px solid currentColor !important; }
 }
-/* fotky položky kolekce: šipky a Hlavní pod fotkou (myš i dotyk) */
-/* spodní lišta jen na telefonu (styl v @media max-width 639px), jinde skrytá */
-.ke-dock { display: none; }
-.ke-co-phbar { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.ke-co-phis { color: var(--muted); font-size: var(--text-12); }
-/* výběr stránky ukazuje název, ne adresu: písmo rozhraní místo neproporcionálního */
-.ke-bar .ke-pagesel .k-input { font-family: inherit; }
 
 @media (max-width: 639px) {
-  /* nahoře jen zpět, stránka a režim; nástroje a Publikovat dole */
-  .ke-bar .ke-more, .ke-bar .ke-pub { display: none; }
-  .ke-dock {
-    position: fixed; right: 0; bottom: 0; left: 0; z-index: 1000;
-    display: flex; align-items: stretch; gap: 2px;
-    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
-    background: var(--surface); border-top: 1px solid var(--line);
-  }
-  .ke-dock > * { flex: 1 1 0; min-width: 0; }
-  .ke-dock__btn {
-    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-    width: 100%; height: 54px; padding: 0 2px; border: 0; border-radius: var(--radius-control);
-    background: none; color: var(--ink-2); font: inherit; font-size: 11.5px; font-weight: 500; line-height: 1.1; cursor: pointer; list-style: none;
-  }
-  .ke-dock__btn::-webkit-details-marker { display: none; }
-  .ke-dock__btn .k-ic { width: 22px; height: 22px; }
-  .ke-dock__lbl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ke-dock__btn--pub { background: var(--ink); color: var(--on-chrome); }
-  .ke-dock__count {
-    position: absolute; top: 3px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
-    background: var(--ink); color: var(--on-chrome); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center;
-  }
-  .ke-dock__count:is(:empty, [data-zero]) { display: none; }
-  .ke-dock__more { display: block; }
-  .ke-dock__more > .k-pop { right: 0; left: auto; min-width: 220px; }
-  body.ke-edit { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
-  /* panely mezi horní a spodní lištou; s klávesnicí až k ní */
-  .ke-sheet.k-drawer { bottom: calc(67px + env(safe-area-inset-bottom)); width: 100vw; }
-  body.ke-kb .ke-dock, body.ke-editing .ke-dock { display: none; }
-  body.ke-kb .ke-sheet.k-drawer { bottom: var(--ke-kb, 0px); }
+  /* formulář položky: Uložit je v hlavičce a na konci formuláře, kde je i Smazat, patička tu není */
+  .ke-co-sheet .k-drawer__body { gap: 20px; }
+  .ke-co-sheet .ke-co-foot { display: none; }
+  .ke-co-end { display: flex; flex-direction: column; gap: 10px; }
+  .ke-co-end > .ke-co-del { justify-content: center; }
+  /* panel s klávesnicí: začíná, kde viditelná část, a končí nad klávesnicí */
+  body.ke-kb .ke-sheet.k-drawer { top: var(--ke-vvtop, 0px); bottom: var(--ke-kb, 0px); }
   /* Khoder CMS 0.4.3, úprava textu: lišta úprav nahradí horní lištu ve stejné výšce, stránka se nepohne. Dole nad
      klávesnicí nesedí: prohlížeče tam kreslí vlastní průhledná tlačítka a lišta nad nimi visela uprostřed stránky.
      --ke-vvtop = kde s klávesnicí začíná viditelná část. Když ji prst posouvá, lišta na chvíli zmizí (ke-pan), ať neposkakuje. */
@@ -497,14 +609,12 @@ textarea.k-input.ke-seo-field { min-height: 0; padding: 5px 10px; line-height: 2
   body.ke-pan .ke-float.ke-float--touch { opacity: 0; transition-duration: .06s; }
   .ke-float--touch .ke-float__row { order: -1; }                   /* poznámka až pod tlačítky */
   .ke-float--touch .ke-float__row { flex-wrap: nowrap; }
-  .ke-float--touch .ke-fmt { width: 44px; padding: 0; font-size: 17px; }
   body.ke-editing { padding-bottom: 140px; }
   body.ke-editing.ke-kb { padding-bottom: calc(var(--ke-kb, 0px) + 60px); }      /* i konec patičky jde vysunout nad klávesnici */
   /* Khoder CMS 0.4.2: s klávesnicí by horní lišta ujížděla (iOS posouvá viditelnou část po stránce), proto se schová.
      Při úpravě textu je na jejím místě lišta úprav, panel se posadí na začátek viditelné části. */
   body.ke-editing .ke-bar, body.ke-kb .ke-bar { visibility: hidden; }
   body.ke-editing .ke-banners, body.ke-kb .ke-banners { position: static; }
-  body.ke-kb .ke-sheet.k-drawer { top: var(--ke-vvtop, 0px); }
   /* poznámka v liště úprav na jeden řádek, klepnutí ji rozbalí */
   .ke-float--touch .ke-float__note { align-items: center; padding: 4px 8px; }
   .ke-float--touch .ke-float__note > .k-ic { margin-top: 0; }
@@ -514,15 +624,10 @@ textarea.k-input.ke-seo-field { min-height: 0; padding: 5px 10px; line-height: 2
   .ke-float--touch.ke-float--under { height: 60px; }
   .ke-float--under > * { flex: none; }
   .ke-float--under .ke-float__note { transform: translateY(var(--ke-note, 0px)); border: 1px solid var(--line); box-shadow: var(--shadow-pop); }
-  /* formulář v panelu s klávesnicí: patička s Uložit a Smazat nejede nad klávesnicí, zůstane na konci formuláře */
-  body.ke-kb .ke-co-foot { position: static; }
   /* Khoder CMS 0.4.3: Chrome na iOS kreslí nad klávesnici průhlednou lištu s vlastními tlačítky a z viditelné části ji
      odečte. Panel končí nad ní a jeho plocha pokračuje až za klávesnici, ať mezi tlačítky neprosvítá web. */
   body.ke-kb .ke-sheet.k-drawer::after {
     content: ""; position: absolute; top: 100%; right: 0; left: 0; height: var(--ke-kb, 0px); background: var(--surface);
   }
   body.ke-kb .ke-sheet .k-drawer__body { padding-bottom: 72px; }      /* i poslední pole a Uložit jde vysunout nad tlačítka */
-  /* formulář položky: Uložit pořád po ruce */
-  .ke-co-foot { position: sticky; bottom: -16px; z-index: 2; margin: 0 -20px -16px; padding: 10px 20px 16px; background: var(--surface); border-top: 1px solid var(--line-2); }
-  .ke-co-foot + .ke-hint { display: none; }
 }

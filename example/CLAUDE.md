@@ -141,7 +141,8 @@ python cms/deploy.py deploy --dry-run    co by se nasadilo (z commitu na origin/
 - Kolekce Hotové kusy (`[collections.kusy]` v `cms.toml`): kusy přidává, mění a maže správce v panelu
   editoru, fotky ukládá do `www/foto/kusy/`. Stránky kusů a výpis jsou generované (`build/kusy.py`),
   ručně je neupravujte. Kus se `"smazano"` v `content/kusy.json` nemažte: jeho stránka už je na webu
-  a generátor z ní dělá stránku „už není v nabídce“ s noindex.
+  a generátor z ní dělá stránku „už není v nabídce“ s noindex. Atribut `data-kus` nechte i při změně vzhledu
+  stránky kusu nebo karty, editor podle něj ukáže, kde které pole je.
 - Stránka s `"kind": "owner"` v `content/pages.json` (tady ochrana osobních údajů a obchodní podmínky) je
   v editoru zamčená, dokud ji admin neodemkne. V kódu se upravuje normálně. Obchodní podmínky ukázky jsou
   vzor, pro svůj web si je nechte zkontrolovat.

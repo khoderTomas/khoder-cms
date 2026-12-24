@@ -1,5 +1,5 @@
 <?php
-// Khoder CMS 0.7.0: nastavení webu pro prodej. Píše ho build z cms.toml, ručně se neupravuje.
+// Khoder CMS 0.8.0: nastavení webu pro prodej. Píše ho build z cms.toml, ručně se neupravuje.
 return [
     'root' => '..',
     'url' => 'https://www.example.com',

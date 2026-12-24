@@ -9,7 +9,7 @@ Příkazy se pouštějí z kořene repa webu s čistým pracovním stromem. Tag 
 ## První převzetí
 
 ```
-git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.7.0 --squash
+git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.0 --squash
 ```
 
 Web podle ukázky pak nastaví skill `nastaveni-webu` (`example/.claude/skills/`).
@@ -20,7 +20,7 @@ Web podle ukázky pak nastaví skill `nastaveni-webu` (`example/.claude/skills/`
    v tomhle souboru jejich oddíly.
 2. Stáhněte novou verzi:
    ```
-   git subtree pull --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.7.0 --squash
+   git subtree pull --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.0 --squash
    ```
 3. Upravte adaptér podle oddílů verzí. Pak musí projít `python build/build.py` (končí `BUILD OK`)
    a `python cms/coverage.py`.
@@ -41,6 +41,36 @@ Editor a `coverage.py` ho při startu porovnají s číslem motoru (`CONTRACT` v
 Když nesedí, skončí chybou „Adaptér … je napsaný pro rozhraní …“. Upravte adaptér podle oddílů
 verzí níž a teprve potom číslo zvyšte. Číslo bez úpravy adaptéru nepřepisujte, kontrola by pak nic
 nechránila.
+
+## 0.8.0
+
+Rozhraní 1 beze změny, adaptér se neupravuje. Po `git subtree pull` na `v0.8.0` má editor novou podobu hned: rám je
+grafitový a kolekce dostanou ikonu a barvu podle pořadí.
+
+**Web s prodejem, poptávkami nebo měřením** musí po aktualizaci pustit `python build/build.py`, commit a plný deploy:
+`web.php` modulů nese verzi motoru a kontrola buildu by hlásila starou kopii. Nastavení na serveru se nemění.
+
+Co nastavit v `cms.toml`, vzor je `cms/example/cms.toml` a popis README § Rám editoru:
+
+1. **Barva webu:** `[editor] color = "#rrggbb"`. Odstíny rámu, tlačítek a ploch z ní dopočítá motor.
+2. **Ikona a barva kolekce:** `icon` a `color` v `[collections.<klíč>]`, nepovinné.
+3. **Místa na stránce:** `mark = "data-kus"` a stejný atribut v generátoru (`example/build/kusy.py`). Na stránce položky
+   nese klíč pole nebo `fotky`, na kartě ve výpisu id položky. Po úpravě generátoru pusťte build, commit a plný deploy.
+
+**Styl editačního pohledu** (`[editor] css`): na počítači leží štítky a rámy editoru v `#keRoot`, ne přímo v `<body>`.
+Pravidlo `body > .ke-region` proto přepište na `body .ke-region`. Stránka tam začíná hned pod adresou, `--ke-top` je 0.
+
+**Kdo hostí editor ve vlastním serveru** (`app.Web`):
+
+- `host.page()` se nemění. Obsah stránky začíná řádkem částí webu a nese si styly i ikony, které hostitel nemá. Kopii
+  tříd `w-*` ve vlastním CSS smažte, styl seznamu stránek je v `static/pages.css`.
+- Náhled se otevírá v `<iframe>` uvnitř editoru. Hlavičku `X-Frame-Options` proto posílejte `SAMEORIGIN`, ne `DENY`,
+  a `Content-Security-Policy` nechte tu, kterou vrátí `Web.handle()`.
+- Statika má v adrese otisk obsahu (`_admin/editor.js?v=…`). Testy, které porovnávají celou značku `<script>`, upravte.
+  Odpověď na adresu s `v` jde uložit do cache natrvalo.
+
+Po nasazení ověřte na telefonu: spodní lišta přepíná mezi částmi webu, stránka pod otevřeným panelem stojí a položka
+kolekce má záložky Formulář a Na stránce.
 
 ## 0.7.0
 

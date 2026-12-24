@@ -277,7 +277,7 @@ class Measurement(WP.Part):
     # ── co je zapnuté ──
     @property
     def on(self):
-        """Měří web? Bez kontejneru zůstanou stránky beze změny."""
+        """Měří web? Bez kontejneru zůstanou stránky beze změny, i s Tag Managerem, který už mají."""
         return bool(self.settings.get("container"))
 
     def platforms(self):
@@ -317,16 +317,17 @@ class Measurement(WP.Part):
 
     def inject(self, html, *a, **k):
         """Stránka s blokem měření, opakovaně beze změny. Blok nahradí dosavadní vložení GTM, nebo se vloží na začátek
-        hlavičky, aby byl skript před ostatními skripty stránky. Web bez kontejneru blok nemá. Google dává svůj kód se
-        stejnými komentáři: vedle bloku měření zůstane a ohlásí ho check()."""
+        hlavičky, aby byl skript před ostatními skripty stránky. Google dává svůj kód se stejnými komentáři: vedle bloku
+        měření zůstane a ohlásí ho check(). Web bez kontejneru blok nemá a jeho dosavadní GTM běží dál, dokud správce
+        nevyplní identifikátory."""
+        own = lambda x: 'data-mereni="page"' in x.group()                                           # noqa: E731
+        if not self.on:
+            return self.for_purposes(BLOCK_RE.sub(lambda x: "" if own(x) else x.group(), html))
         html = self.for_purposes(NOSCRIPT_RE.sub("", html))
-        block = self.head(*a, **k) if self.on else ""
-        found = list(BLOCK_RE.finditer(html))
+        block, found = self.head(*a, **k), list(BLOCK_RE.finditer(html))
         if found:
-            m = next((x for x in found if 'data-mereni="page"' in x.group()), found[0])
+            m = next(filter(own, found), found[0])
             return html[:m.start()] + block + html[m.end():]
-        if not block:
-            return html
         end = max((m.end() for m in HEAD_RE.finditer(html[:html.find("</head>")])), default=None)
         if end is None:
             raise MeasurementError("Stránka nemá <head>, měření není kam vložit.")

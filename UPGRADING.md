@@ -70,8 +70,10 @@ Měření na stávajícím webu, vzor je ukázka v `cms/example/`:
 7. **Formulář** nese `data-mereni-form="<název>"` a skript webu po odpovědi serveru pošle událost `form:sent`, při chybě
    `form:error` (`example/www/assets/poptavka.js`). Číslo poptávky bere z `lead_id` v odpovědi.
 8. **Adaptér.** `overlay` přijme soubor nastavení měření (`example/build/cms_adapter.py`).
-9. **Vlastní Tag Manager, `gtag.js` a jiné měřicí kódy** ze stránek odeberte, build druhé vložení odmítne. Když web už
-   měří, publikujte nový kontejner a nový web krátce po sobě a starší značky, které měří totéž, v kontejneru smažte.
+9. **Vlastní Tag Manager, `gtag.js` a jiné měřicí kódy** ze stránek odeberte, build druhé vložení odmítne. Kód Tag
+   Manageru v komentářích od Googlu nahradí blok měření sám, až správce vyplní identifikátory, do té doby web měří po
+   staru. Když web už měří, publikujte nový kontejner a nový web krátce po sobě a starší značky, které měří totéž,
+   v kontejneru smažte.
 10. **Plný deploy**, identifikátory, kontejner a zkouška (`INSTALACE.md` § 8, kroky 6 až 8). Publikovat z editoru skripty
     ani PHP nenasadí.
 

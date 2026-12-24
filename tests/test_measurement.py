@@ -955,8 +955,16 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <!-- End Google Tag Manager -->
 """
         own = ME.BLOCK_RE.search(page).group()
-        old = m.inject(page.replace(own, code), "home")                         # web, který měřil sám: blok kód nahradí
-        self.assertEqual((m.check(old), "GTM-STARY12" in old), ([], False))
+        off = self.site(container=None, ga4=None, google_ads=None)
+        bare = off.inject(page, "home")
+        frame = """<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-STARY12"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+"""
+        web = bare.replace("</head>", code + "</head>").replace("</body>", frame + "</body>")
+        self.assertEqual((off.inject(web, "home"), web.count("GTM-STARY12")), (web, 2))      # dokud správce nevyplní ID, měří web po staru
+        new = m.inject(web, "home")                                             # potom blok starý kód nahradí
+        self.assertEqual((m.check(new), "GTM-STARY12" in new, new.count('data-mereni="page"')), ([], False, 1))
         for bad in (page.replace(own, own + code), page.replace(own, code + own), page.replace("</head>", code + "</head>")):
             built = m.inject(bad, "home")
             self.assertEqual((built.count('data-mereni="page"'), m.inject(built, "home")), (1, built))

@@ -946,14 +946,8 @@
       api('POST', '/api/undo', {id: u.dataset.undo}).then(function (r) {
         if (!r.ok) { u.disabled = false; return toast(r.body.error, 'err'); }
         setCount(r.body.count);
-        if (u.dataset.slug === SLUG && MODE === 'edit' && !cur && !unsaved()) {
-          sess('ke-after', JSON.stringify({toast: 'Vráceno.', drawer: 'changes'}));
-          location.reload();
-          return;
-        }
-        toast(u.dataset.slug === SLUG ? 'Vráceno. Stránka se načte znovu po uložení rozepsaného textu.' : 'Vráceno.', 'ok');
-        if (u.dataset.slug === SLUG) needReload = true;
-        renderChanges();
+        if (SLUG && u.dataset.slug === SLUG) reloadPage('Vráceno.'); else toast('Vráceno.', 'ok');
+        if (!leaving && openDrawer === 'changes') renderChanges();
       }, function () { u.disabled = false; offline(); });
     };
   }
@@ -975,13 +969,8 @@
         var msg = 'Zahozeno: ' + plural(d.discarded, 'úprava', 'úpravy', 'úprav')
           + (d.pages.length > 1 ? ' na ' + plural(d.pages.length, 'stránce', 'stránkách', 'stránkách') : '') + '.';
         if (MODE === 'list') { reloadWith(msg); return; }
-        if (MODE === 'edit' && d.pages.indexOf(SLUG) >= 0) {
-          sess('ke-after', JSON.stringify({toast: msg, drawer: 'changes'}));
-          location.reload();
-          return;
-        }
-        toast(msg, 'ok');
-        if (openDrawer === 'changes') renderChanges();
+        if (d.pages.indexOf(SLUG) >= 0) reloadPage(msg); else toast(msg, 'ok');
+        if (!leaving && openDrawer === 'changes') renderChanges();
         return;
       }
       if (d.details && d.details.length) { failDialog(d); return; }
@@ -1073,7 +1062,7 @@
   // První požadavek vrátí shrnutí zkušebního buildu s tokenem, druhý (po potvrzení) zapisuje;
   // owners = v dialogu zaškrtnuté, že sdílená část mění i owner stránky.
   function runReplace(token, owners) {
-    var btn = sheetEl && $('#keRun', sheetEl);
+    var mine = sheetEl, btn = mine && $('#keRun', mine);
     if (openDrawer !== 'find' || !found || !btn || btn.disabled) return;
     if (cur || writing()) { toast(msgUnsaved(), 'info'); return; }
     if (normQ($('#keQ', sheetEl).value) !== found.query) { runFind(); return; }
@@ -1085,7 +1074,7 @@
       btn.disabled = false;
       btn.innerHTML = label;
       var d = r.body;
-      if (r.ok && d.confirm) { confirmReplace(d); return; }
+      if (r.ok && d.confirm) { if (sheetEl === mine) confirmReplace(d); return; }      // z panelu se mezitím odešlo: nic se nenahrazuje
       if (r.ok && d.unchanged) { toast('Nahrazení nic nemění, nic jsem nezapsal.', 'info'); return; }
       if (r.ok && d.ok) {
         setCount(d.count);
@@ -1095,13 +1084,8 @@
           + '. V nepublikovaných úpravách je to jedna úprava.';
         msg = warned(msg, d.warnings);
         if (MODE === 'list') { reloadWith(msg); return; }
-        if (MODE === 'edit' && d.pages.indexOf(SLUG) >= 0) {
-          sess('ke-after', JSON.stringify({toast: msg, drawer: 'changes'}));
-          location.reload();
-          return;
-        }
-        toast(msg, 'ok');
-        renderChanges();
+        if (d.pages.indexOf(SLUG) >= 0) reloadPage(msg, sheetEl === mine && 'changes'); else toast(msg, 'ok');
+        if (!leaving && sheetEl === mine) renderChanges();
         return;
       }
       if (d.code === 'stale') { toast(d.error, 'err'); runFind(); return; }
@@ -1157,33 +1141,34 @@
       gone: function () { spotsOff(); if (/^#kolekce-/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); }}, o));
   }
   // Otevře seznam kolekce, nebo formulář položky. o: focus false = fokus nechat, kde je, form = posun formuláře po uložení,
-  // stay = stránku neposouvat, page = na telefonu ukázat stránku, spot = pole, na které skočit.
+  // stay = stránku neposouvat, page = na telefonu ukázat stránku, spot = pole, na které skočit, go = položku otevřít na
+  // její stránce (klik na kartu).
   function collOpen(key, itemId, o) {
-    var own = itemId && ITEM && ITEM.coll === key && ITEM.id === itemId;
+    var own = itemId && ITEM && ITEM.coll === key && ITEM.id === itemId, my = ++collSeq;
     o = o || {};
     // panel hned, obsah až dorazí: na telefonu by jinak nejdřív problikla stránka
     collSheet(key, own ? ITEM.name : itemId ? 'Načítám…' : COLLS[key].label, {focus: o.focus, up: itemId ? collToList(key) : collUp(key)})
       .innerHTML = '<div class="ke-empty">Načítám…</div>';
     collAt = {coll: key, item: itemId || null};
-    var mine = sheetEl;
-    collLoad(key, function () {
-      if (sheetEl !== mine) return;
-      var it = itemId && coll.items.filter(function (x) { return x.id === itemId; })[0];
-      if (it) collEdit(it, o); else collList(o);
-    });
-  }
-  function collLoad(key, then) {
-    var my = ++collSeq;
     collBusy = true;
-    api('GET', '/api/collection?key=' + encodeURIComponent(key)).then(function (r) {
-      if (my !== collSeq) return;                       // mezitím se otevřelo něco jiného, platí poslední
+    // coll patří panelu, který si o data řekl: když ho mezitím vystřídal jiný, ten si svoje data i rozepsaný text nechá
+    var mine = sheetEl, got = function (show) {
+      if (my !== collSeq) return;                       // mezitím se otevřela jiná kolekce, platí poslední
       collBusy = false;
-      if (!r.ok) { closeSheet(true); failDialog(r.body); return; }
-      coll = {key: key, meta: r.body.collection, v: r.body.v, items: r.body.items, counts: r.body.counts, where: r.body.where || {},
-              tab: sess('ke-coll-tab-' + key) || r.body.collection.states[0][0], edit: null};
-      then();
+      if (sheetEl === mine) show();
       maybeReload();
-    }, function () { if (my !== collSeq) return; collBusy = false; closeSheet(true); offline(); });
+    };
+    api('GET', '/api/collection?key=' + encodeURIComponent(key)).then(function (r) {
+      got(function () {
+        if (!r.ok) { closeSheet(true); failDialog(r.body); return; }
+        coll = {key: key, meta: r.body.collection, v: r.body.v, items: r.body.items, counts: r.body.counts, where: r.body.where || {},
+                tab: sess('ke-coll-tab-' + key) || r.body.collection.states[0][0], edit: null};
+        var it = itemId && coll.items.filter(function (x) { return x.id === itemId; })[0];
+        if (it && o.go) { collGo(it.id); return; }
+        if (it) collEdit(it, o); else collList(o);
+        if (o.go) toast('Tahle položka už v části ' + COLLS[key].label + ' není.', 'info');
+      });
+    }, function () { got(function () { closeSheet(true); offline(); }); });
   }
   // Data otevřeného panelu změnil někdo jinde: text uložený na stránce, nebo druhý člověk (to řekne odmítnuté uložení,
   // why = jeho věta, hint = co dál). Načtou se do panelu a rozepsaný formulář v něm zůstane.
@@ -1764,11 +1749,7 @@
     }
     var x = spotItem(e.target);
     if (!x) return false;
-    leave(function () {
-      collLoad(x.key, function () {
-        if (coll.items.some(function (it) { return it.id === x.id; })) collGo(x.id); else toast('Tahle položka už v části ' + COLLS[x.key].label + ' není.', 'info');
-      });
-    });
+    leave(function () { collOpen(x.key, x.id, {go: true}); });
     return true;
   }
   // tooltip u místa z kolekce: null = místo není z kolekce, '' = bez tooltipu (rám se štítkem už na stránce je)
@@ -2469,8 +2450,9 @@
       t.disabled = true;
       api('POST', '/api/undo', {id: t.dataset.undo}).then(function (r) {
         if (!r.ok) { t.disabled = false; toast(r.body.error, 'err'); return; }
-        pubDirty = true;
         setCount(r.body.count);
+        if (!pubDlg) { reloadPage('Vráceno.'); return; }      // mezitím zavřený dialog se sám znovu neotevře
+        pubDirty = true;
         toast('Vráceno, střet ověřuji znovu.', 'ok');
         openPublish();
       }, function () { t.disabled = false; offline(); });
@@ -2828,12 +2810,23 @@
   }
 
   // Stránka se v editoru změnila (Vrátit během editace, formulář uložený při zavírání): načíst znovu, až nic neběží.
-  function maybeReload() {
+  // Otevřený panel se po načtení otevře zase, panel = místo něj jiný.
+  function maybeReload(panel) {
     if (!needReload || leaving || collBusy || saving || cur || $$('.ke-saving').length || dlgEl || unsaved()) return;
     leaving = true;
-    sess('ke-after', JSON.stringify(Object.assign(drawerState(), typeof needReload === 'string' ? {toast: needReload} : {})));
+    sess('ke-after', JSON.stringify(Object.assign(drawerState(), panel ? {drawer: panel} : {}, typeof needReload === 'string' ? {toast: needReload} : {})));
     hold(sheetEl);                                         // co by se napsalo teď, by s načtením zmizelo
     location.reload();
+  }
+  // Vrátit, Zahodit i Nahradit mohou změnit právě otevřenou stránku. Rozepsaný text se napřed nechá uložit.
+  function reloadPage(msg, panel) {
+    if (cur || unsaved()) {
+      needReload = true;
+      toast(msg + ' Stránka se načte znovu po uložení rozepsaného textu.', 'ok');
+      return;
+    }
+    needReload = msg;
+    maybeReload(panel);
   }
 
   // owners = v dialogu sdílené změny zaškrtnuté, že se mění i owner stránky

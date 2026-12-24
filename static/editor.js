@@ -1164,7 +1164,11 @@
         coll = {key: key, meta: r.body.collection, v: r.body.v, items: r.body.items, counts: r.body.counts, where: r.body.where || {},
                 tab: sess('ke-coll-tab-' + key) || r.body.collection.states[0][0], edit: null};
         var it = itemId && coll.items.filter(function (x) { return x.id === itemId; })[0];
-        if (it && o.go) { collGo(it.id); return; }
+        if (it && o.go && !own && coll.where[itemId]) {
+          go(collUrl(coll.where[itemId], itemId));
+          if (!leaving && sheetEl === mine) collList(o);      // odchodu brání text, který správce mezitím začal psát ve stránce
+          return;
+        }
         if (it) collEdit(it, o); else collList(o);
         if (o.go) toast('Tahle položka už v části ' + COLLS[key].label + ' není.', 'info');
       });
@@ -1198,9 +1202,10 @@
   }
   function collToList(key) { return {label: COLLS[key].label, run: function () { collBack(key); }}; }
   // Položka se upravuje na své stránce. Kolekce bez stránek (fotky webu) tam, kde se ukazuje, a co na webu není, rovnou tady.
+  function collUrl(slug, id) { return pageUrl(slug, '?e=1') + (coll.meta.page ? '' : '#kolekce-' + coll.key + '=' + id); }
   function collGo(id) {
     var slug = coll.where[id], own = ITEM && ITEM.coll === coll.key && ITEM.id === id;
-    if (slug && !own) go(pageUrl(slug, '?e=1') + (coll.meta.page ? '' : '#kolekce-' + coll.key + '=' + id));
+    if (slug && !own) go(collUrl(slug, id));
     else leave(function () { collEdit(coll.items.filter(function (x) { return x.id === id; })[0]); });
   }
   function collItems(st) { return coll.items.filter(function (x) { return x.stav === st; }); }
@@ -1592,7 +1597,7 @@
       if (!next && (gone || (slug && slug !== SLUG))) {            // smazaná položka stránku nemá, nová se otevře na své
         leaving = true;
         sess('ke-after', JSON.stringify({toast: text, drawer: 'coll', coll: key, item: item}));
-        location.href = gone ? COLLS[key].href : pageUrl(slug, '?e=1') + (coll.meta.page ? '' : '#kolekce-' + key + '=' + id);
+        location.href = gone ? COLLS[key].href : collUrl(slug, id);
         return;
       }
       free();
@@ -2818,11 +2823,13 @@
     hold(sheetEl);                                         // co by se napsalo teď, by s načtením zmizelo
     location.reload();
   }
-  // Vrátit, Zahodit i Nahradit mohou změnit právě otevřenou stránku. Rozepsaný text se napřed nechá uložit.
+  // Vrátit, Zahodit i Nahradit mohou změnit právě otevřenou stránku. Rozepsaný text se napřed nechá uložit, rozepsaný
+  // zdroj stránky nejde: server ho nad jinou verzí odmítne.
   function reloadPage(msg, panel) {
     if (cur || unsaved()) {
       needReload = true;
-      toast(msg + ' Stránka se načte znovu po uložení rozepsaného textu.', 'ok');
+      if (MODE === 'source') toast(msg + ' Stránka je teď jiná a rozepsaný zdroj do ní uložit nepůjde. Zkopírujte si ho a načtěte ji znovu.', 'err');
+      else toast(msg + ' Stránka se načte znovu po uložení rozepsaného textu.', 'ok');
       return;
     }
     needReload = msg;
@@ -3986,7 +3993,11 @@
   var after = null;
   try { after = JSON.parse(sess('ke-after') || 'null'); } catch (e) { after = null; }
   sess('ke-after', null);
+  // Stránka, která v úpravách není (vrácené přidání, smazal ji někdo jiný), skončí na výpisu (app.py, _gone)
+  var lost = new URLSearchParams(location.search).get('neni');
+  if (lost) history.replaceState(history.state, '', location.pathname + location.search.replace(/[?&]neni=[^&]*/, '') + location.hash);
   if (after && after.toast) toast(after.toast, 'ok');
+  else if (lost) toast('Stránka ' + slugText(lost) + ' v editoru není.', 'info');
   if (after && after.phone && wide) setView({preview: false, phone: true});
   if (after && after.drawer === 'changes') renderChanges();
   else if (after && after.drawer === 'seo' && $('#keSeo')) renderSeo();

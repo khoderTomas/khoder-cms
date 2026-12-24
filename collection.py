@@ -491,15 +491,19 @@ def page_photos(editor, coll):
             for x in shown_items(editor, coll, gone=True)}
 
 
+def of_page(editor, slug):
+    """[(kolekce, id položky)] podle adresy stránky. Položka sama už být nemusí (smazaná, vrácené přidání)."""
+    found = ((c, re.fullmatch(re.escape(c.page).replace(r"\{id\}", "([^/]+)"), editor.page_rel(slug)))
+             for c in collections(editor.site).values() if c.page)
+    return [(c, m.group(1)) for c, m in found if m]
+
+
 def item_of(editor, slug):
     """(klíč kolekce, id, název) položky, které stránka patří, jinak None. Smazaná položka v panelu není."""
-    for key, coll in collections(editor.site).items():
-        if not coll.page:
-            continue
-        iid = re.fullmatch(re.escape(coll.page).replace(r"\{id\}", "([^/]+)"), editor.page_rel(slug))
-        for x in shown_items(editor, coll) if iid else ():
-            if x["id"] == iid.group(1):
-                return key, x["id"], x.get(coll.title) or ""
+    for coll, iid in of_page(editor, slug):
+        for x in shown_items(editor, coll):
+            if x["id"] == iid:
+                return coll.key, iid, x.get(coll.title) or ""
     return None
 
 

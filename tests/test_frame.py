@@ -246,6 +246,38 @@ class HomeTest(Case):
         self.assertNotIn('<meta name="ke-item"', self.html(web, "/kontakt?e=1"))
 
 
+class GoneTest(Case):
+    """Adresa úpravy stránky, která v úpravách není (vrácené přidání, smazal ji někdo jiný): správce neskončí mimo editor."""
+
+    def gone(self, web, path):
+        st, headers, _ = self.get(web, path)
+        self.assertEqual(st, 303, path)
+        return headers["Location"]
+
+    def test_undone_item_leads_to_its_listing(self):
+        w = self.site().web
+        hosted = W.Web(w.editor, w.publisher, PlainHost(), base="/web", check_drift=False)
+        r = self.save(w, "add", stav="k-mani", item={"fields": {"nazev": "Nová lavice"}})
+        page = "/" + r["where"][r["id"]]
+        self.assertIn('<meta name="ke-item"', self.html(w, page + "?e=1"))
+        self.assertEqual(self.post(w, "undo", id=r["entry"])[0], 200)
+        for web in (w, hosted):
+            self.assertEqual(self.gone(web, page + "?e=1"), web.base + "/hotove-kusy?e=1&neni=kusy/nova-lavice#kolekce-kusy")
+            self.assertEqual(self.get(web, page)[0], 404)       # náhled bez editoru
+
+    def test_other_page_leads_to_the_list(self):
+        w = self.site().web
+        for web in (w, W.Web(w.editor, w.publisher, PlainHost(), base="/web", check_drift=False)):
+            for q in ("e=1", "src=1"):
+                self.assertEqual(self.gone(web, "/stara?" + q), web.base + "/?neni=stara")
+            self.assertEqual(self.get(web, "/stara")[0], 404)
+
+    def test_address_does_not_get_into_the_header_as_it_is(self):
+        web = self.site().web
+        for path, name in (("/složka/čaj", "slo%C5%BEka/%C4%8Daj"), ("/a\r\nSet-Cookie: x=1&y#z", "a%0D%0ASet-Cookie%3A%20x%3D1%26y%23z")):
+            self.assertEqual(self.gone(web, path + "?e=1"), "/?neni=" + name)
+
+
 class ListTest(Case):
     """Seznam stránek: pořadí a náhledy."""
 

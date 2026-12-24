@@ -10,6 +10,7 @@ GET  /                 seznam stránek (šasi hostitele)
      /<slug>           náhled se skripty webu, CSP sandbox: skripty webu nevidí API ani přihlášení
      /<slug>?e=1       úpravy textů, CSP pouští jen editor.js (nonce)
      /<slug>?src=1     celý zdroj stránky (jen role admin)
+                       stránka, která v úpravách není → 303 na výpis její kolekce, jinak na seznam stránek
      /_admin/<soubor>  statika editoru, /_admin/site.css styly editačního pohledu webu (cms.toml [editor] css),
                        /_admin/brand.css barvy editoru z barvy webu ([editor] color, frame.py)
      /<soubor>         soubory webu ze složky stránek (ne HTML stránky) bez přihlášení: náhled v sandboxu je
@@ -41,6 +42,7 @@ import secrets
 import subprocess
 import time
 import traceback
+import urllib.parse
 from pathlib import Path
 
 import adapter as AD
@@ -324,7 +326,17 @@ class Web:
         if sub.startswith("/assets/") and self.site:
             # .png a část médií je jen na serveru (P01), editor si je vezme z webu
             return self._out(302, TEXT, "", {"Location": self.site + sub})
+        if "e" in q or "src" in q:
+            return self._gone(slug)
         return self._out(404, TEXT, "Nenalezeno.")
+
+    def _gone(self, slug):
+        """Upravovaná stránka v úpravách není: vrátilo se přidání položky, nebo ji smazal někdo jiný. Místo holé chyby
+        výpis její kolekce, u jiné stránky seznam stránek. Která to byla, řekne tam editor podle neni=."""
+        own = CO.of_page(self.editor, slug)
+        url, _, anchor = (FR.collection_href(self, own[0][0]) if own else self.base + "/").partition("#")
+        url = urllib.parse.quote(url, safe="/?=&") + ("&" if "?" in url else "?") + "neni=" + urllib.parse.quote(slug[:200])
+        return self._out(303, TEXT, "", {"Location": url + ("#" + anchor if anchor else "")})
 
     def _made(self, name):
         """Styl, který není soubor ve static/: sada prvků hostitele, barvy webu a styl editačního pohledu webu."""

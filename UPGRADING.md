@@ -70,6 +70,8 @@ Pravidlo `body > .ke-region` proto přepište na `body .ke-region`. Stránka tam
   `app.frame_login()`. Náhled běží v sandboxu, a když web přejde na další stránku skriptem, prohlížeč cookie nepošle.
 - Statika má v adrese otisk obsahu (`_admin/editor.js?v=…`). Testy, které porovnávají celou značku `<script>`, upravte.
   Odpověď na adresu s `v` jde uložit do cache natrvalo.
+- Úprava stránky, která v editoru není (`?e=1`, `?src=1`), vrací `303` na výpis její kolekce nebo na seznam stránek, dosud
+  `404`. Hlavičku `Location` z `Web.handle()` proto předejte prohlížeči.
 
 Po nasazení ověřte na telefonu: spodní lišta přepíná mezi částmi webu, stránka pod otevřeným panelem stojí a položka
 kolekce má záložky Formulář a Na stránce.

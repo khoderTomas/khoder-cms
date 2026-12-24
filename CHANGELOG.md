@@ -21,7 +21,9 @@ Nová podoba editoru. Rozhraní adaptéru 1 beze změny, barvu webu a ikony kole
   vypíšou, která pole a fotky se změnily.
 - Na neuložené změny ve formuláři, v SEO, v Dalších textech a ve zdroji stránky se editor zeptá, než panel zavře, přejde
   jinam nebo publikuje. Když položku nebo SEO mezitím uloží někdo jiný, rozepsaný text zůstane a jde uložit znovu.
-  Zůstane i tehdy, když otevřenou stránku změní Vrátit, Zahodit nebo Nahradit: načte se až po jeho uložení.
+  Zůstane i tehdy, když otevřenou stránku změní Vrátit, Zahodit nebo Nahradit: načte se až po uložení formuláře.
+- Úprava stránky, která už v editoru není (vrácené přidání položky, smazal ji někdo jiný), otevře výpis její kolekce nebo
+  seznam stránek a řekne to. Dosud zbylo jen „Nenalezeno.“ bez cesty zpět.
 - Seznam stránek ukazuje u položek kolekcí jejich fotku, u ostatních stránek ikonu druhu, a co jde se stránkou udělat.
 - Kartu objednávky a poptávky otevře klik kamkoli, nejen na jméno.
 - Hostitel, který má vlastní rám, dostane od motoru řádek částí webu, ikony, které jeho sada nemá, a styl seznamu stránek.

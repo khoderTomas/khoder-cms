@@ -174,6 +174,19 @@ class ServiceTest(ServerCase):
         self.assertIn('name="dalsi" value="/"', body)
         self.assertIn("www.example.com", body)                    # název webu z cms.toml
 
+    def test_without_login_the_frame_asks_the_editor_for_the_page(self):
+        frame = {"Sec-Fetch-Dest": "iframe"}                      # web v náhledu přešel jinam sám, přihlášení s ním nejde
+        r, body = self.c.req("GET", "/kontakt?a=1", headers=frame)
+        self.assertEqual((r.status, r.getheader("Location")), (401, None))
+        self.assertIn("{keLogin: ", body)
+        self.assertIn("frame-ancestors 'self'", r.getheader("Content-Security-Policy"))
+        r, body = self.c.req("GET", "/api/status", headers=frame)
+        self.assertEqual((r.status, list(json.loads(body))), (401, ["error"]))
+        self.c.login("jana", "heslo-jany-123")
+        r, body = self.c.req("GET", "/kontakt?a=1", headers=frame)
+        self.assertEqual(r.status, 200)
+        self.assertNotIn("{keLogin: ", body)
+
     def test_login_logout_and_session_cookie(self):
         r, body = self.c.req("POST", E.LOGIN, {"username": "jana", "password": "heslo-jany-123"})
         self.assertEqual(r.status, 403)                           # bez Origin ani Sec-Fetch-Site
@@ -276,51 +289,58 @@ class StaticTest(unittest.TestCase):
         ui = re.sub(r"/\*.*?\*/", "", E.Host.ui_css(), flags=re.S)     # /_admin/ui.css: tokeny pod .ke-ui
         self.assertTrue(any("--k-icon-check:" in b for b in re.findall(r"\.ke-ui \{(.*?)\n\}", ui, re.S)))
 
-    def test_touch_and_phone_rules(self):
+    PHONE = "@media (max-width: 639px) {\n  /* formulář položky"        # blok telefonu v editor.css
+
+    def phone(self):
+        """Jen pravidla telefonu, jinde by vadila."""
         css = (E.STATIC / "editor.css").read_text(encoding="utf-8")
-        touch = css[css.index("@media (pointer: coarse)"):]
-        for rule in ("--h-control: 44px", "font-size: 16px", ".k-kbd { display: none; }", ".ke-bar { height: 60px; }",
-                     "body.ke-edit [data-ke]"):
+        start = css.index(self.PHONE)
+        return css[start:css.index("\n}", start)]
+
+    def test_touch_and_phone_rules(self):
+        css, frame = ((E.STATIC / n).read_text(encoding="utf-8") for n in ("editor.css", "frame.css"))
+        touch = css[css.index("@media (pointer: coarse)"):css.index(self.PHONE)]
+        for rule in ("--h-control: 44px", "font-size: 16px", ".k-kbd { display: none; }", "body.ke-edit [data-ke]",
+                     ".ke-ib { width: 44px; height: 44px; }"):
             self.assertIn(rule, touch)
-        self.assertIn(".ke-dock { display: none; }", css[:css.index("@media (max-width: 639px) {\n  /* nahoře")])   # mimo telefon skrytá
-        phone = css[css.index("@media (max-width: 639px) {\n  /* nahoře"):]
-        for rule in (".ke-dock {", "body.ke-kb", ".ke-float.ke-float--touch", "var(--ke-kb, 0px)", ".ke-co-foot {"):
+        phone = self.phone()
+        for rule in ("body.ke-kb", ".ke-float.ke-float--touch", "var(--ke-kb, 0px)", ".ke-co-sheet .ke-co-foot { display: none; }",
+                     ".ke-co-end { display: flex;"):              # Uložit je v hlavičce formuláře a na jeho konci
             self.assertIn(rule, phone)
-        self.assertIn(".w-list .w-open::after", (E.STATIC / "host.css").read_text(encoding="utf-8"))
+        self.assertIn(".w-list .w-open::after", (E.STATIC / "pages.css").read_text(encoding="utf-8"))
         js = (E.STATIC / "editor.js").read_text(encoding="utf-8")
-        for code in ("ke-dock", "visualViewport", "--ke-kb", "ke-float--touch", "data-phmv", "data-phmain",
+        for code in ("ke-rail", "visualViewport", "--ke-kb", "ke-float--touch", "data-phmv", "data-phmain",
                      "matchMedia('(pointer: coarse)')", "jpeg([0.8, 0.7, 0.6])"):
             self.assertIn(code, js)
         self.assertNotIn("ppc-audit", js)                         # příklad odkazu obecný, ne z jednoho webu
+        # hlavička úprav a spodní lišta rámu: stejně vysoké, jako kolik pro ně stránka nechává místa
+        self.assertRegex(frame, r"\n\.ke-bar \{[^}]*position: fixed; top: 0;[^}]*height: 60px;")
+        self.assertRegex(frame, r"\n\.ke-rail \{[^}]*position: fixed; right: 0; bottom: 0; left: 0;")
+        self.assertIn("body.ke-edit { padding-top: 60px; padding-bottom: calc(66px + env(safe-area-inset-bottom)); }", frame)
 
     def test_phone_keyboard(self):
         # 0.4.2: s klávesnicí se stránka nepřiblíží, horní lišta zmizí a stránka jede za kurzorem
-        css = (E.STATIC / "editor.css").read_text(encoding="utf-8")
-        start = css.index("@media (max-width: 639px) {\n  /* nahoře")
-        phone = css[start:css.index("\n}", start)]                # jen blok telefonu, jinde by pravidla vadila
+        phone = self.phone()
         for rule in ("body.ke-editing .ke-bar, body.ke-kb .ke-bar { visibility: hidden; }",
-                     "body.ke-kb .ke-sheet.k-drawer { top: var(--ke-vvtop, 0px); }",
-                     "body.ke-kb .ke-co-foot { position: static; }", ".ke-float__note.is-open"):
+                     "body.ke-kb .ke-sheet.k-drawer { top: var(--ke-vvtop, 0px); bottom: var(--ke-kb, 0px); }", ".ke-float__note.is-open"):
             self.assertIn(rule, phone)
+        self.assertIn("body:is(.ke-kb, .ke-editing) .ke-rail { display: none; }", (E.STATIC / "frame.css").read_text(encoding="utf-8"))
         js = (E.STATIC / "editor.js").read_text(encoding="utf-8")
         self.assertIn("if (MODE === 'edit' && ios()) {", js)      # viewport se mění jen v úpravě stránky a jen na iOS
         for code in ("maximum-scale=1", "function revealCaret()", "'--ke-vvtop'", "requestAnimationFrame(kbd)",
                      "addEventListener('selectionchange'",
                      "addEventListener('touchmove', function () { panned = true; }", "if (cur && !panned) revealCaret();",
-                     "if (cur.fixed) return;", "bar.getBoundingClientRect().top > -1 ? v.offsetTop : 0", "h > 80 && (v.scale < 1.05 || writing)"):
+                     "if (cur.fixed) return;", "bar.getBoundingClientRect().top > -1 ? v.offsetTop : 0", "h > 80 && (v.scale < 1.05 || typing)"):
             self.assertIn(code, js)
 
     def test_phone_edit_bar_on_top(self):
         # 0.4.3: nad klávesnici kreslí Chrome na iOS vlastní tlačítka, lišta úprav je proto nahoře místo horní lišty
-        css = (E.STATIC / "editor.css").read_text(encoding="utf-8")
-        start = css.index("@media (max-width: 639px) {\n  /* nahoře")
-        phone = css[start:css.index("\n}", start)]
+        phone = self.phone()
         rules = re.findall(r"\n  \.ke-float\.ke-float--touch \{(.*?)\}", phone, re.S)
         self.assertEqual(len(rules), 1)                           # druhé pravidlo by polohu lišty přebilo
-        for decl in ("position: fixed", "top: var(--ke-vvtop, 0px)", "bottom: auto", "min-height: 60px"):
+        for decl in ("position: fixed", "top: var(--ke-vvtop, 0px)", "bottom: auto", "min-height: 60px"):      # vysoká jako hlavička, stránka se nepohne
             self.assertIn(decl, rules[0])
         self.assertNotIn("--ke-kb", rules[0])
-        self.assertIn(".ke-bar { height: 60px; }", css)           # stejně vysoká jako horní lišta, stránka se nepohne
         for rule in ("body.ke-pan .ke-float.ke-float--touch { opacity: 0;",
                      "body.ke-editing.ke-kb { padding-bottom: calc(var(--ke-kb, 0px) + 60px); }",      # místo pod patičkou
                      ".ke-float--touch.ke-float--under { height: 60px; }", "transform: translateY(var(--ke-note, 0px))",

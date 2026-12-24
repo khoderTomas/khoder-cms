@@ -17,6 +17,7 @@ kind = "local"                       # local: path · rsync: dest, ssh · sftp: 
 path = "/var/www/example"
 
 [editor]
+color = "#1E5C46"                    # barva webu: rám editoru, hlavní tlačítka a odstín ploch
 adapter = "build/cms_adapter.py"
 journal = ".cms/journal"             # journal úprav editoru (na serveru mimo checkout, CMS_JOURNAL)
 
@@ -29,6 +30,9 @@ file = "content/kusy.json"
 media = "www/foto/kusy"
 page = "www/kusy/{id}.html"
 source = "build/kusy.py"
+icon = "package"                     # ikona a barva části Hotové kusy v rámu editoru, bez nich je vybere motor
+color = "amber"
+mark = "data-kus"                    # atribut, kterým build/kusy.py značí kusy ve výpisu a pole na stránce kusu
 states = [["k-mani", "K mání"], ["prodano", "Prodané"]]
 photos = { max = 6, sizes = [1600, 800] }
 fields = [

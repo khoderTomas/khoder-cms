@@ -1,0 +1,53 @@
+/*
+ * canvas.css: úprava stránky na širokém okně s myší. Stránka webu stojí jako zmenšené okno vedle panelu, takže je
+ * pořád vidět celá a při úpravě kousku ukazuje jeho stránku. Načítá se jen s podmínkou frame.WIDE.
+ *
+ * Zmenšuje se <html> (transform), stránka si proto drží šířku celého okna prohlížeče a její podmínky podle šířky
+ * i jednotky vw platí jako na webu. Posouvá se <body>. Prvky editoru leží v #keRoot ve vrchní vrstvě prohlížeče
+ * (popover), kam zmenšení nesahá. Polohu okna (--ke-cx, --ke-cy, --ke-k) počítá layout() v editor.js.
+ * Prohlížeč bez popoveru má stránku přes celou šířku, viz frame.css.
+ */
+@supports selector(:popover-open) {
+  html {
+    position: fixed !important; top: var(--ke-cy, 112px); left: var(--ke-cx, 116px);
+    width: 100vw; height: calc((100vh - var(--ke-cy, 112px)) / var(--ke-k, .9)); margin: 0 !important; padding: 0 !important;
+    overflow: hidden !important; transform: scale(var(--ke-k, .9)) !important; transform-origin: 0 0 !important;
+  }
+  html body {
+    position: relative; box-sizing: border-box; height: 100% !important; min-height: 0 !important; max-height: none !important;
+    margin: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; overflow: hidden auto !important;
+  }
+  #keRoot {
+    position: fixed; inset: 0; width: auto; max-width: none; height: auto; max-height: none; margin: 0; padding: 0;
+    overflow: visible; border: 0; background: none; pointer-events: none;
+  }
+  #keRoot:not(:popover-open) { display: none !important; }              /* než skript okno rozloží, rám neproblikne */
+  #keRoot > * { position: fixed; }
+  :where(#keRoot > *) { pointer-events: auto; }                         /* bez váhy: rámy, tooltip a obal hlášek klik pouští dál (editor.css) */
+
+  /* rám okna: stín, zaoblené rohy a kolem barva plátna. Leží nad stránkou, kliky pouští */
+  #keRoot > .ke-canvas {
+    display: block; bottom: 0; z-index: 996; border-radius: 12px 12px 0 0; pointer-events: none;
+    box-shadow: 0 1px 2px rgb(33 23 43 / .08), 0 12px 32px -8px rgb(33 23 43 / .22), 0 0 0 60px var(--ke-canvas);
+  }
+  /* pruh nad oknem: hlášky, adresa stránky a velikost */
+  #keRoot > .ke-stage { display: block; top: 60px; right: 0; z-index: 997; padding: 0 20px; background: var(--ke-canvas); }
+  .ke-stage__row { display: flex; align-items: center; gap: 12px; height: 52px; }
+  .ke-addr { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink-2); font-weight: 500; text-decoration: none; }
+  .ke-addr > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ke-addr b { color: var(--ink); font-weight: 600; }
+  .ke-addr > .k-ic { flex: none; width: 15px; height: 15px; }
+  a.ke-addr:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+  a.ke-addr:focus-visible { outline: 2px solid var(--ke-brand); outline-offset: 4px; border-radius: 4px; }
+  .ke-stage__note { flex: none; margin-left: auto; color: var(--ink-2); font-size: 13px; }
+  .ke-stage .ke-seg { background: color-mix(in oklab, var(--ke-brand) 20%, #fff); }
+  .ke-stage .ke-seg button { justify-content: center; width: 40px; padding: 0; color: var(--ke-on); }
+
+  /* náhled a telefon: uložená stránka ve vlastním rámu místo stránky v úpravách */
+  #keRoot > .ke-cover { display: block; right: 0; bottom: 0; z-index: 996; overflow: hidden; background: var(--ke-canvas); }
+  .ke-cover iframe {
+    position: absolute; top: 0; left: 20px; display: block; max-width: none; border: 0; border-radius: 12px 12px 0 0; background: #fff;
+    box-shadow: 0 1px 2px rgb(33 23 43 / .08), 0 12px 32px -8px rgb(33 23 43 / .22); transform-origin: 0 0;
+  }
+  .ke-cover--phone iframe { left: 50%; width: 390px; height: 100%; margin-left: -195px; border-radius: 22px 22px 0 0; }
+}

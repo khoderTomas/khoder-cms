@@ -90,7 +90,7 @@ document.addEventListener('DOMContentLoaded', function () {
         + (acts ? '<div class="k-notice__action">' + acts.replace('%', key) + '</div>' : '') : null, 'k-notice k-notice--warn o-tone');
     };
     note('sold', 'Na webu jsou pořád v nabídce prodané kusy:', sold.length ? sold : wait, sold.length ? '' : ' Zmizí, až úpravy publikujete.',
-      sold.length ? off : KE.meta('ke-publish') === '1' ? '<a class="k-btn k-btn--secondary k-btn--sm" href="' + esc(BASE) + '/#publikovat">' + ic('send') + 'Publikovat</a>' : '');
+      sold.length ? off : KE.meta('ke-publish') === '1' ? '<a class="k-btn k-btn--secondary k-btn--sm" href="' + esc(BASE) + '/#publikovat">' + ic('cloud-upload') + 'Publikovat</a>' : '');
     note('again', 'Na webu jsou v nabídce kusy, které se už jednou prodaly:', again, ' Koupit je teď nejde.',
       off + '<button class="k-btn k-btn--secondary k-btn--sm" type="button" data-again-sell>Vrátit do prodeje</button>');
   }

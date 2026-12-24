@@ -164,7 +164,7 @@ document.addEventListener('DOMContentLoaded', function () {
       return '<button class="k-seg__opt" type="button" role="radio" aria-checked="' + (only === x[0]) + '" data-only="' + x[0] + '">' + x[1] + ' <span class="k-seg__count">' + c + '</span></button>';
     }).join('');
     return card('conv', 'Konverze', 'posledních ' + srv.days + ' dní',
-      (n ? '<div class="m-cover"><p>Google Analytics zná ' + pct(t.sent, n) + NB + '% konverzí</p><ul class="m-key">' + key + '</ul>' + days(srv.by_day) + '</div>' : '')
+      (n ? '<div class="m-cover"><p>Google Analytics zná ' + pct(t.sent || 0, n) + NB + '% konverzí</p><ul class="m-key">' + key + '</ul>' + days(srv.by_day) + '</div>' : '')
       + '<div class="k-fbar k-fbar--card"><div class="k-seg" role="radiogroup" aria-label="Které konverze">' + seg + '</div></div>'
       + '<div class="k-card__table"><table class="k-table m-list"><thead><tr><th>Kdy</th><th>Co</th><th class="is-num">Hodnota</th><th class="m-opt">Odkud přišel</th><th>Google Analytics</th></tr></thead><tbody>'
       + shown.map(function (x) {
@@ -493,7 +493,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var bad = data.pages.problems;
     $('#mNotices').innerHTML = (bad.length ? notice('err', 'circle-alert', 'Stránky nesedí s plánem měření',
       bad.slice(0, 3).map(function (x) { return esc(x.page) + ': ' + esc(x.text); }).join('<br>') + (bad.length > 3 ? '<br>a ' + many(bad.length - 3, 'další', 'další', 'dalších') : '')) : '')
-      + (data.pending ? notice('warn', 'send', 'Nastavení je uložené, na webu ještě není', 'Měřit podle něj začne po publikaci.',
+      + (data.pending ? notice('warn', 'cloud-upload', 'Nastavení je uložené, na webu ještě není', 'Měřit podle něj začne po publikaci.',
         PUBLISH ? '<a class="k-btn k-btn--secondary k-btn--sm" href="' + esc(BASE) + '/#publikovat">Publikovat</a>' : '') : '');
   }
   function go(name) { tab = name; history.replaceState(null, '', '#' + name); draw(); }

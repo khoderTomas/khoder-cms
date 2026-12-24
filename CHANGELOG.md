@@ -4,6 +4,34 @@ Verze se řídí [sémantickým verzováním](https://semver.org/lang/cs/). Do v
 verze (0.x.0) změnit rozhraní adaptéru nebo `cms.toml`. Co pak v adaptéru upravit, píše `UPGRADING.md`.
 Opravná verze (0.x.y) rozhraní nemění.
 
+## 0.8.0 (2026-12-24)
+
+Nová podoba editoru. Rozhraní adaptéru 1 beze změny, barvu webu a ikony kolekcí nastaví `cms.toml`.
+
+- Každá obrazovka má stejný rám s částmi webu: Stránky, kolekce, Objednávky, Poptávky a Měření. Z každé jde přejít na
+  kteroukoli jinou, na telefonu spodní lištou. Část má svou barvu a ikonu, rám má barvu webu (`[editor] color`).
+- Položka kolekce se upravuje vedle své stránky, ne nad stránkou, ze které ji správce otevřel. Když generátor webu
+  místa na stránce označí (`mark`), ukáže pole formuláře, kam se píše, a klik do stránky to pole otevře.
+- Na počítači stojí stránka webu jako okno vedle panelu, takže je při úpravě pořád vidět celá její šířka. Ve stejném okně se
+  otevře náhled i stránka ve velikosti telefonu.
+- Na telefonu má položka kolekce záložky Formulář a Na stránce, panel Další texty záložky Texty a Na stránce. Ukázat na
+  stránce tam opravdu ukáže prvek, dosud ho panel zakryl. Stránka pod otevřeným panelem se neposouvá.
+- SEO, Další texty a Najít a nahradit jsou u stránky vidět rovnou, nabídka Další zmizela.
+- Změny a Publikovat jdou otevřít na každé obrazovce. Změny jsou rozdělené podle částí webu a u položky kolekce
+  vypíšou, která pole a fotky se změnily.
+- Na neuložené změny ve formuláři, v SEO, v Dalších textech a ve zdroji stránky se editor zeptá, než panel zavře, přejde
+  jinam nebo publikuje. Když položku nebo SEO mezitím uloží někdo jiný, rozepsaný text zůstane a jde uložit znovu.
+  Zůstane i tehdy, když otevřenou stránku změní Vrátit, Zahodit nebo Nahradit: načte se až po uložení formuláře.
+- Úprava stránky, která už v editoru není (vrácené přidání položky, smazal ji někdo jiný), otevře výpis její kolekce nebo
+  seznam stránek a řekne to. Dosud zbylo jen „Nenalezeno.“ bez cesty zpět.
+- Seznam stránek ukazuje u položek kolekcí jejich fotku, u ostatních stránek ikonu druhu, a co jde se stránkou udělat.
+- Kartu objednávky a poptávky otevře klik kamkoli, nejen na jméno.
+- Hostitel, který má vlastní rám, dostane od motoru řádek částí webu, ikony, které jeho sada nemá, a styl seznamu stránek.
+- Editor má písmo Geist (licence OFL) a další ikony Lucide, obojí podává sám. Prohlížeč si statiku editoru
+  pamatuje, dokud se nezmění.
+- Opraveno: panel Měření psal „zná NaN % konverzí“, dokud do Google Analytics žádná neodešla. V náhledu se načtou i písma
+  webu. Když prohlížeč odejde uprostřed odpovědi, server už do logu nepíše chybu.
+
 ## 0.7.0 (2026-12-24)
 
 Měření webu, nepovinný modul. Rozhraní adaptéru 1 beze změny, web bez `[measurement]` se nemění a PHP nepotřebuje.

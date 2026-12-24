@@ -10,7 +10,9 @@ GET  /                 seznam stránek (šasi hostitele)
      /<slug>           náhled se skripty webu, CSP sandbox: skripty webu nevidí API ani přihlášení
      /<slug>?e=1       úpravy textů, CSP pouští jen editor.js (nonce)
      /<slug>?src=1     celý zdroj stránky (jen role admin)
-     /_admin/<soubor>  statika editoru, /_admin/site.css styly editačního pohledu webu (cms.toml [editor] css)
+                       stránka, která v úpravách není → 303 na výpis její kolekce, jinak na seznam stránek
+     /_admin/<soubor>  statika editoru, /_admin/site.css styly editačního pohledu webu (cms.toml [editor] css),
+                       /_admin/brand.css barvy editoru z barvy webu ([editor] color, frame.py)
      /<soubor>         soubory webu ze složky stránek (ne HTML stránky) bez přihlášení: náhled v sandboxu je
                        načítá bez přihlašovacích údajů; chybějící /assets/* → 302 na web
      /api/pages | status | journal | changes | source | seo | find | publish/preview | publish/status
@@ -30,6 +32,7 @@ POST /api/save | attrs | undo | discard | unlock | lock | source | seo | replace
       orders = akce s objednávkou, orders/sold a orders/release navíc přesunou kus v kolekci;
       inquiries = akce s poptávkou)
 """
+import base64
 import collections
 import hashlib
 import html
@@ -39,6 +42,7 @@ import secrets
 import subprocess
 import time
 import traceback
+import urllib.parse
 from pathlib import Path
 
 import adapter as AD
@@ -46,6 +50,7 @@ import apply as A
 import blocks as B
 import buildlock
 import collection as CO
+import frame as FR
 import inquiries as IQ
 import measurement as ME
 import measuring as MG
@@ -67,18 +72,38 @@ TYPES = {".html": HTML, ".css": "text/css; charset=utf-8", ".js": "text/javascri
 KINDS = {"handbuilt": "běžná", "generated": "ze šablony", "owner": "zamčená"}
 WRITES = {"save", "attrs", "undo", "discard", "source", "seo", "replace", "collection", "orders/sold", "orders/release",
           "measurement/settings"}
-ORDERS, INQUIRIES, MEASURING = "/_objednavky", "/_poptavky", "/_mereni"
+ORDERS, INQUIRIES, MEASURING = FR.ORDERS, FR.INQUIRIES, FR.MEASURING
 MEASURE_OPS = {"key", "test", "forgotten"}        # akce správy měření (measurement/sprava.php)
 # akce správy prodeje (shop/sprava.php)
 ORDER_OPS = {"status", "head", "notes", "shipment", "email", "problem", "withdrawal"}
 # Poptávky píše kdokoli z internetu: ve stránce s nimi běží jen skripty ze souborů, vložený text se nespustí
 INQUIRIES_CSP = "script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
-# Náhled: skripty webu běží v sandboxu bez allow-same-origin, takže API editoru nečtou a nezapíšou
+# Náhled: skripty webu běží v sandboxu bez allow-same-origin, takže API editoru nečtou a nezapíšou. Totéž platí pro
+# soubory webu mimo pages.json, které umí spustit skript, když je stránka vloží do <iframe> nebo je někdo otevře.
 SANDBOX = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms"
-# Editační pohled: jen editor.js (nonce), styly a písma webu, obrázky i z webu (chybějící /assets → 302)
+ACTIVE = {".html", ".svg", ".xml"}
+# Přejde-li web v náhledu na jinou stránku sám (skriptem, formulářem), prohlížeč s ní cookie přihlášení nepošle: jde to
+# ze sandboxu bez původu. Místo přihlašovací stránky dostane rám tenhle skript a stránku načte editor (editor.js).
+# Adresu v rámu napřed změní: na tutéž s #… by prohlížeč jen posunul prázdnou stránku a nic nenačetl.
+_ASK_EDITOR = ("var page = location.pathname + location.search + location.hash; history.replaceState(null, '', location.pathname + '?'); "
+               "parent.postMessage({keLogin: page}, location.origin)")
+FRAME_CSP = ("default-src 'none'; script-src 'sha256-%s'; frame-ancestors 'self'; base-uri 'none'"
+             % base64.b64encode(hashlib.sha256(_ASK_EDITOR.encode("utf-8")).digest()).decode("ascii"))
+# Editační pohled: jen editor.js (nonce), styly a písma webu, obrázky i z webu (chybějící /assets → 302), v rámu jen
+# náhled téhož editoru, formulář jen odhlášení, když ho rám má ('self'), jinak žádný ('none')
 EDIT_CSP = ("default-src 'self'; script-src 'nonce-%s'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
             "font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' https:; "
-            "connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
+            "connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action '%s'")
+
+
+SYMBOL = re.compile(r'<symbol id="(?:ke-)?i-([a-z0-9-]+)".*?</symbol>', re.S)      # ikona ve spritu, jméno bez předpony
+
+
+def frame_login():
+    """(status, hlavičky, tělo) pro stránku, o kterou bez přihlášení žádá rám editoru (Sec-Fetch-Dest: iframe).
+    Posílá ji ten, kdo dělá přihlášení, jinde místo ní přesměruje na přihlašovací stránku."""
+    return Web._out(401, HTML, '<!doctype html><meta charset="utf-8"><title>Náhled</title><script>%s</script>' % _ASK_EDITOR,
+                    {"Content-Security-Policy": FRAME_CSP})
 
 
 def git_dates(root, source="dist"):
@@ -120,6 +145,13 @@ def short_name(title, slug):
     return re.split(r"\s+[|·—–]\s+|\s+-\s+", title or "")[0] or "/" + slug
 
 
+def page_look(slug, kind, marks):
+    """(fotka nebo None, ikona, barva části) stránky v seznamu a ve Změnách; marks = frame.page_marks()."""
+    if slug == "index" or kind == "owner":
+        return None, "house" if slug == "index" else "lock", "blue"
+    return marks.get(slug) or (None, "layers" if kind == "generated" else "file-text", "blue")
+
+
 def cz_date(iso):
     if not iso:
         return ""
@@ -138,7 +170,9 @@ def hhmm(epoch):
 
 
 class Web:
-    """editor = apply.Editor, publisher = publish.Publisher, host = šasi a ikony hostitele.
+    """editor = apply.Editor, publisher = publish.Publisher, host = šasi a ikony hostitele (host.frame = pravda, když
+    stránky kreslí v rámu editoru z frame.py, jeho page() pak dostane navíc tenhle web; jinak editor nad obsah
+    přidá jen řádek částí webu).
     base = cesta ("" nebo "/web"), site = adresa webu (redirect chybějících assetů, výchozí z cms.toml),
     publish = jde tady publikovat (vývojový editor ne), publish_url = kde se publikuje, když tady ne,
     offline = hláška, když server neodpovídá (výchozí obecná v editor.js),
@@ -149,6 +183,7 @@ class Web:
     def __init__(self, editor, publisher, host, base="", site=None, publish=True, publish_url=None,
                  static_dir=None, check_drift=True, offline=None, shop=None, inquiries=None, measure=None):
         self.editor, self.publisher, self.host = editor, publisher, host
+        self.framed = bool(getattr(host, "frame", False))
         self.base = base.rstrip("/")
         self.site = (editor.site.url if site is None else site).rstrip("/")
         self.publish = publish
@@ -161,6 +196,10 @@ class Web:
         self.root = editor.root
         self.static = Path(static_dir) if static_dir else Path(__file__).resolve().parent / "static"
         self.messages = editor.journal.recover()
+        try:
+            FR.web_color(editor.site.config)
+        except ValueError as e:
+            self.messages = list(self.messages) + ["%s Rám editoru je zatím grafitový." % e]
         self.drift = {"state": "running" if check_drift else "off", "problems": []}
         self.sync = None                  # stav syncu hostitele: {"blocked", "commits", "head", "checked"}
 
@@ -189,6 +228,10 @@ class Web:
             return False
         f = self._dist_path(rel)
         return f is not None and f.suffix.lower() in TYPES and f.suffix.lower() != ".html"
+
+    def file(self, rel):
+        """Soubor webu ze složky stránek, nebo None."""
+        return self._dist_path(rel)
 
     def _dist_path(self, rel):
         base = self.editor.dist.resolve()
@@ -261,12 +304,10 @@ class Web:
             name = "%s-plan-%d.json" % (m.settings["container"], m.plan["version"])
             return self._out(200, JSON, json.dumps(TM.container(m), ensure_ascii=False, indent=2) + "\n",
                              {"Content-Disposition": 'attachment; filename="%s"' % name})
-        if sub == "/_admin/ui.css" and hasattr(self.host, "ui_css"):
-            return self._out(200, TYPES[".css"], self.host.ui_css().encode("utf-8"))
-        if sub == "/_admin/site.css" and self.editor.site.css_rel:
-            f = self.root / self.editor.site.css_rel
-            return self._out(200, TYPES[".css"], f.read_bytes()) if f.is_file() else self._out(404, TEXT, "Nenalezeno.")
         if sub.startswith("/_admin/"):
+            made = self._made(sub[8:])
+            if made is not None:
+                return self._out(200, TYPES[".css"], made)
             base = self.static.resolve()
             f = (base / sub[8:]).resolve()
             if base not in f.parents or not f.is_file():
@@ -277,12 +318,36 @@ class Web:
         if slug and slug in self.editor.registry():         # slug smí mít podsložku (stránka položky kolekce)
             return self._page(slug, q)
         f = self._dist_path(sub.lstrip("/"))
-        if f is not None:
-            return self._out(200, TYPES.get(f.suffix.lower(), "application/octet-stream"), f.read_bytes())
+        if f is not None:                                   # náhled běží v sandboxu bez původu a písma chtějí svolení (CORS)
+            ext, headers = f.suffix.lower(), {"Access-Control-Allow-Origin": "*"}
+            if ext in ACTIVE:
+                headers["Content-Security-Policy"] = SANDBOX
+            return self._out(200, TYPES.get(ext, "application/octet-stream"), f.read_bytes(), headers)
         if sub.startswith("/assets/") and self.site:
             # .png a část médií je jen na serveru (P01), editor si je vezme z webu
             return self._out(302, TEXT, "", {"Location": self.site + sub})
+        if "e" in q or "src" in q:
+            return self._gone(slug)
         return self._out(404, TEXT, "Nenalezeno.")
+
+    def _gone(self, slug):
+        """Upravovaná stránka v úpravách není: vrátilo se přidání položky, nebo ji smazal někdo jiný. Místo holé chyby
+        výpis její kolekce, u jiné stránky seznam stránek. Která to byla, řekne tam editor podle neni=."""
+        own = CO.of_page(self.editor, slug)
+        url, _, anchor = (FR.collection_href(self, own[0][0]) if own else self.base + "/").partition("#")
+        url = urllib.parse.quote(url, safe="/?=&") + ("&" if "?" in url else "?") + "neni=" + urllib.parse.quote(slug[:200])
+        return self._out(303, TEXT, "", {"Location": url + ("#" + anchor if anchor else "")})
+
+    def _made(self, name):
+        """Styl, který není soubor ve static/: sada prvků hostitele, barvy webu a styl editačního pohledu webu."""
+        if name == "ui.css" and hasattr(self.host, "ui_css"):
+            return self.host.ui_css().encode("utf-8")
+        if name in ("brand.css", "brand-ui.css"):
+            return FR.brand_css(self.editor.site.config, ":root" if name == "brand.css" else ".ke-ui").encode("utf-8")
+        if name == "site.css" and self.editor.site.css_rel:
+            f = self.root / self.editor.site.css_rel
+            return f.read_bytes() if f.is_file() else None
+        return None
 
     def _page(self, slug, q):
         ed = self.editor
@@ -302,18 +367,30 @@ class Web:
             metas = {"ke-role": role, "ke-until": hhmm(until) if until else "",
                      "ke-publish": "1" if self.publish else "0", "ke-path": ed.page_rel(slug),
                      "ke-title-suffix": AD.RULES.title_suffix, "ke-parts": json.dumps(parts),
-                     "ke-menu": json.dumps(AD.RULES.menu),
-                     "ke-collections": json.dumps(CO.config_metas(ed.site), ensure_ascii=False)}
+                     "ke-menu": json.dumps(AD.RULES.menu), "ke-site": self.site,
+                     "ke-collections": json.dumps(FR.collection_metas(self), ensure_ascii=False)}
+            item = CO.item_of(ed, slug)                 # stránka položky kolekce otevře i její formulář
+            if item:
+                metas["ke-item"] = json.dumps(dict(zip(("coll", "id", "name"), item)), ensure_ascii=False)
             if self.offline:
                 metas["ke-offline"] = self.offline
+            part = FR.collection_metas(self)[item[0]]["part"] if item else "stranky"
             page = V.edit_view(src, slug, kind, lock, prov, ed.script_rel(slug) if kind == "generated" else ed.page_rel(slug),
                                base=self.base, nonce=nonce, metas=metas, slugs=slugs,
-                               site_css=bool(ed.site.css_rel), part_lock=None if role == "admin" else A.LOCK_PART_ROLE,
-                               sprite=self.host.sprite() if hasattr(self.host, "sprite") else "",
-                               ui_css=hasattr(self.host, "ui_css"))
-            return self._out(200, HTML, page, {"Content-Security-Policy": EDIT_CSP % nonce})
-        return self._out(200, HTML, V.preview(src, self.base, slugs, ui_css=hasattr(self.host, "ui_css")),
+                               part_lock=None if role == "admin" else A.LOCK_PART_ROLE,
+                               sprite=(self.host.sprite() if hasattr(self.host, "sprite") else "") + self._more_icons("ke-i-"),
+                               frame=FR.root(self, part), styles=self._styles(), script=self._own("editor.js"))
+            return self._out(200, HTML, page, {"Content-Security-Policy": EDIT_CSP % (nonce, "self" if FR.logout(self) else "none")})
+        return self._out(200, HTML, V.preview(src, self.base, slugs, styles=self._styles(preview=True)),
                          {"Content-Security-Policy": SANDBOX})
+
+    def _styles(self, preview=False):
+        """Styly nad stránkou webu: [(adresa, media)]. Plátno (stránka zmenšená vedle panelu) jen na širokém okně s myší."""
+        names = [("ui.css", None)] if hasattr(self.host, "ui_css") else []
+        names += [("editor.css", None), ("frame.css", None), ("brand-ui.css", None)]
+        if not preview:
+            names += [("canvas.css", FR.WIDE)] + ([("site.css", None)] if self._made("site.css") is not None else [])
+        return [(self._own(n), media) for n, media in names]
 
     def _api_get(self, name, q):
         ed = self.editor
@@ -534,7 +611,7 @@ class Web:
         pending = collections.Counter(s for e in ed.journal.unpublished()
                                       for s in ((e.get("pages") or []) if e.get("kind") == "replace" else [e.get("slug")]))
         out = []
-        for s, v in sorted(reg.items()):
+        for s, v in sorted(reg.items(), key=lambda x: (x[0] != "index", x[0] == "404", x[0])):      # úvodní první, chybová poslední
             title = page_title(self.root / ed.page_rel(s))
             out.append({"slug": s, "kind": v["kind"], "title": title, "name": short_name(title, s),
                         "date": dates.get(ed.page_rel(s)), "pending": pending.get(s, 0)})
@@ -548,17 +625,21 @@ class Web:
         return out
 
     def changes(self):
-        """Panel Změny (publish.changes) a k úpravám jméno stránky a kdo je udělal."""
+        """Panel Změny (publish.changes) a k úpravám jméno stránky a kdo je udělal. Stránka nese ikonu a barvu,
+        jakou má v seznamu stránek, úprava kolekce svou část (part)."""
         ch = P.changes(self.editor)
         users = {e["id"]: e.get("user") for e in self.editor.journal.unpublished()}
+        marks, look, colls = FR.page_marks(self), FR.looks(self.editor.site), CO.collections(self.editor.site)
         for p in ch["pages"]:
             p["name"] = short_name(page_title(self.root / self.editor.page_rel(p["slug"])), p["slug"])
+            p["icon"], p["color"] = page_look(p["slug"], p["kind"], marks)[1:]
             for it in p["items"]:
                 it["user"] = users.get(it.get("undo"))
             for e in p["edits"]:
                 e["user"] = users.get(e["id"])
         for x in ch["replaces"]:
-            x["user"] = users.get(x["id"])
+            x["user"], c = users.get(x["id"]), colls.get(x["collection"])
+            x["part"] = {"label": c.label, "icon": look[c.key][0], "color": look[c.key][1]} if c else None
         return ch
 
     def preview(self):
@@ -583,13 +664,32 @@ class Web:
                 "sync": self.sync, "redeploy": self.publisher.redeploy_info(), "last": last}
 
     # ── stránky ──
+    def _host_page(self, part, title, body, crumbs, metas):
+        """Stránka v šasi hostitele. part = část webu, pod kterou patří. Hostitel s vlastním rámem (admin) dostane
+        nad obsah řádek částí webu, aby se dalo přejít odkudkoli kamkoli."""
+        metas = dict({"ke-base": self.base, "ke-role": A.actor()["role"], "ke-publish": "1" if self.publish else "0",
+                      "ke-publish-url": self.publish_url or "", "ke-part": part}, **metas)
+        if not self.framed:
+            body = ('<link rel="stylesheet" href="%s">\n%s<div class="ke-hosted ke-c--%s">\n%s%s\n</div>'
+                    % (self._own("frame.css"), self._more_icons("i-"), FR.color_of(self, part), FR.links(self, part), body))
+            return self.host.page(title, body, crumbs, metas)
+        return self.host.page(title, body, crumbs, metas, self)          # rám kreslí hostitel z částí tohohle webu
+
+    def _more_icons(self, prefix):
+        """Druhý sprite s ikonami motoru, které hostitel ve svém (host.sprite) nemá: o ikonách nové verze motoru neví.
+        prefix = i- na stránce hostitele, ke-i- nad stránkou webu."""
+        has = set(SYMBOL.findall(self.host.sprite())) if hasattr(self.host, "sprite") else set()
+        new = [m.group(0) for m in SYMBOL.finditer((self.static / "icons.svg").read_text(encoding="utf-8")) if m.group(1) not in has]
+        return ('<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="display:none">%s</svg>\n'
+                % "".join(new).replace('<symbol id="i-', '<symbol id="' + prefix) if new else "")
+
     def list_page(self):
-        """Seznam stránek (prototyp A4, varianta B): hlavička s Publikovat, hlášky (plní editor.js),
-        karta Nepublikované úpravy (editor.js z /api/changes) a tabulka stránek."""
+        """Seznam stránek: hlavička, hlášky (plní editor.js), karta Nepublikované úpravy (editor.js z /api/changes)
+        a tabulka stránek. Nástroje celého webu nese rám editoru, u hostitele s vlastním rámem hlavička."""
         esc, ic = html.escape, self.host.ic
         pages = self.pages()
         total = sum(p["pending"] for p in pages)
-        rows = []
+        rows, marks = [], FR.page_marks(self)
         for p in pages:
             s = p["slug"]
             go = "%s/%s?e=1" % (self.base, s)
@@ -598,20 +698,26 @@ class Web:
                          else '<span class="w-kind">%s</span>' % kind)
             pend = ('<span class="w-pendcell">%s</span>' % P.plural(p["pending"], "úprava", "úpravy", "úprav")
                     if p["pending"] else "")
-            src = ('<a class="k-opt" role="menuitem" href="%s/%s?src=1">%sZdroj stránky</a>' % (self.base, s, ic("file-text"))
-                   if p["kind"] != "generated" and A.actor()["role"] == "admin" else "")
-            menu = ('<details class="k-menu"><summary class="k-ibtn" aria-label="Další akce se stránkou /%s">%s</summary>'
-                    '<div class="k-pop" role="menu"><a class="k-opt" role="menuitem" href="%s/%s">%sNáhled</a>%s'
-                    '<a class="k-opt" role="menuitem" href="%s/%s" target="_blank" rel="noopener">%sOtevřít na webu</a>'
-                    '</div></details>' % (esc(s), ic("ellipsis"), self.base, s, ic("eye"), src,
-                                          esc(self.site), "" if s == "index" else esc(s), ic("external-link")))
-            rows.append('<tr data-kind="%s" data-q="%s"%s><td class="is-wrap"><div class="k-entity"><div>'
+            # další akce: na počítači ikony v řádku, na telefonu nabídka
+            acts = [("%s/%s" % (self.base, s), "eye", "Náhled", "")]
+            if p["kind"] != "generated" and A.actor()["role"] == "admin":
+                acts.append(("%s/%s?src=1" % (self.base, s), "file-code", "Zdroj stránky", ""))
+            acts.append(("%s/%s" % (self.site, "" if s == "index" else s), "external-link", "Otevřít na webu", ' target="_blank" rel="noopener"'))
+            menu = ('<span class="w-acts">%s</span><details class="k-menu"><summary class="k-ibtn" aria-label="Další akce se stránkou /%s">%s</summary>'
+                    '<div class="k-pop" role="menu">%s</div></details>'
+                    % ("".join('<a class="k-ibtn" href="%s" title="%s" aria-label="%s /%s"%s>%s</a>' % (esc(h), t, t, esc(s), x, ic(i)) for h, i, t, x in acts),
+                       esc(s), ic("ellipsis"),
+                       "".join('<a class="k-opt" role="menuitem" href="%s"%s>%s%s</a>' % (esc(h), x, ic(i), t) for h, i, t, x in acts)))
+            photo, icon, color = page_look(s, p["kind"], marks)
+            thumb = ('<img class="k-thumb" src="%s/%s" alt="" loading="lazy">' % (self.base, esc(photo)) if photo
+                     else '<span class="k-thumb k-thumb--empty ke-c--%s">%s</span>' % (color, ic(icon)))
+            rows.append('<tr data-kind="%s" data-q="%s"%s><td class="is-wrap"><div class="k-entity">%s<div>'
                         '<a class="w-open" href="%s">%s</a><div class="k-entity__meta"><span class="k-mono">/%s</span></div>'
                         '</div></div></td><td class="w-col-opt">%s</td><td class="w-col-opt">%s</td><td>%s</td>'
                         '<td><div class="k-table__actions"><a class="k-btn k-btn--secondary k-btn--sm" href="%s">%sUpravit</a>%s'
                         '</div></td></tr>'
                         % (p["kind"], esc(("%s %s %s" % (s, p["name"], p["title"])).lower()),
-                           ' class="w-row--pend"' if p["pending"] else "", go, esc(p["name"]),
+                           ' class="w-row--pend"' if p["pending"] else "", thumb, go, esc(p["name"]),
                            esc("" if s == "index" else s), kind_html, cz_date(p["date"]), pend, go, ic("pencil"), menu))
         counts = collections.Counter(p["kind"] for p in pages)
         seg = "".join('<button class="k-seg__opt" type="button" role="radio" aria-checked="%s" data-kind="%s">%s '
@@ -620,7 +726,7 @@ class Web:
                       for k, label in (("", "Vše"), ("handbuilt", "Běžné"), ("generated", "Ze šablony"), ("owner", "Zamčené")))
         last = self.editor.journal.last_published()
         meta = ['<span><b>%s</b></span>' % P.plural(len(pages), "stránka", "stránky", "stránek")]
-        if self.site:
+        if self.site and not self.framed:               # v rámu editoru ji má horní lišta, na telefonu řádek nástrojů
             meta.append('<span>%s</span>' % esc(self.site.split("//", 1)[-1]))
         if not self.publish:
             meta.append('<span>vývojový editor, publikuje se z %s</span>'
@@ -628,58 +734,50 @@ class Web:
         elif last:
             meta.append('<span>publikováno naposledy %s%s</span>'
                         % (cz_time(last["t"]), ", " + esc(last["by"]) if last.get("by") else ""))
-        reg = self.editor.registry()
-        home = "index" if "index" in reg else (sorted(reg) or [""])[0]
-        colls = "".join('<a class="k-btn k-btn--secondary" href="%s/%s?e=1#kolekce-%s">%s%s</a>'
-                        % (self.base, home, esc(k), ic("package"), esc(c["label"]))
-                        for k, c in CO.config_metas(self.editor.site).items() if c["tool"])
-        if self.selling:
-            colls += self._inbox(ORDERS, "receipt", "Objednávky", "orders" if self.shop else "")
-        if self.has_inquiries and self._sees_inquiries():
-            colls += self._inbox(INQUIRIES, "inbox", "Poptávky", "inquiries" if self.inquiries else "")
-        if self.measured():
-            colls += self._inbox(MEASURING, "chart-line", "Měření", "")
-        pub = ('<button class="k-btn k-btn--primary" type="button" id="kePublish"%s>%sPublikovat'
-               '<span class="k-btn__count" id="keCount"%s>%d</span></button>'
-               % ("" if self.publish and total else " disabled", ic("send"), "" if total else " hidden", total))
-        body = ('<div class="k-page-head"><div class="k-page-head__text"><h1 class="k-h1">Web</h1>'
-                '<div class="k-meta w-meta">%s</div></div>'
-                '<div class="k-page-head__actions">%s<button class="k-btn k-btn--secondary" type="button" id="keFind">%s'
-                'Najít a nahradit</button>%s</div></div>\n'
+        if self.framed:
+            tools = ('<div class="ke-toolrow ke-compact"><button class="ke-tool" type="button" data-tool="keFind">%sNajít a nahradit</button>%s</div>'
+                     % (ic("replace"), '<a class="ke-tool" href="%s/" target="_blank" rel="noopener">%sOtevřít web</a>'
+                        % (esc(self.site), ic("external-link")) if self.site else ""))
+            acts = ""
+        else:
+            tools = ""
+            acts = ('<div class="k-page-head__actions"><button class="k-btn k-btn--secondary" type="button" id="keFind">%sNajít a nahradit</button>'
+                    '<button class="k-btn k-btn--primary" type="button" id="kePublish"%s>%sPublikovat'
+                    '<span class="k-btn__count" id="keCount"%s>%d</span></button></div>'
+                    % (ic("replace"), "" if self.publish and total else " disabled", ic("cloud-upload"), "" if total else " hidden", total))
+        body = ('<link rel="stylesheet" href="%s">\n<div class="k-page-head"><div class="k-page-head__text"><h1 class="k-h1">%s</h1>'
+                '<div class="k-meta w-meta">%s</div></div>%s</div>\n%s'
                 '<div class="w-notices" id="wNotices"></div>\n'
                 '<div class="k-stack">\n<section class="k-card w-pend" id="wPend" aria-labelledby="h-pend"%s>'
                 '<div class="k-card__head k-card__head--bd"><h2 class="k-card__title" id="h-pend">Nepublikované úpravy</h2>'
-                '<span class="k-card__meta" id="wPendMeta"></span></div><div id="wPendBody"></div>'
+                '<span class="k-card__meta" id="wPendMeta"></span></div>'
+                '<div id="wPendBody"><div class="k-state k-state--row"><p class="k-state__desc">Načítám úpravy…</p></div></div>'
                 '<div class="k-card__foot"><span class="k-card__foot-label">Vrátit jde vždy nejnovější úpravu souboru. '
                 'Zahodit vrátí stránku do stavu poslední publikace.</span></div></section>\n'
                 '<section class="k-card" aria-labelledby="h-pages"><div class="k-card__head k-card__head--bd">'
-                '<h2 class="k-card__title" id="h-pages">Stránky</h2><span class="k-card__meta">klik na název otevře úpravy textů</span></div>'
+                '<h2 class="k-card__title" id="h-pages">%s</h2><span class="k-card__meta">klik na název otevře úpravy textů</span></div>'
                 '<div class="k-fbar k-fbar--card w-fbar"><label class="k-search">%s<input id="keSearch" type="search" '
                 'placeholder="Hledat podle adresy nebo názvu" aria-label="Hledat stránku" autocomplete="off"></label>'
                 '<div class="k-seg" role="radiogroup" aria-label="Druh stránky">%s</div>'
                 '<label class="w-only"><input class="k-check" type="checkbox" id="keOnly"%s>Jen s úpravami</label></div>'
                 '<div class="k-card__table"><table class="k-table w-list"><thead><tr><th>Stránka</th>'
-                '<th class="w-col-opt">Druh</th><th class="w-col-opt">Naposledy v gitu</th><th>Nepublikováno</th>'
+                '<th class="w-col-opt">Druh</th><th class="w-col-opt">Poslední změna</th><th>Nepublikováno</th>'
                 '<th class="is-num"><span class="k-sr">Akce</span></th></tr></thead>\n<tbody>\n%s\n</tbody></table></div>'
                 '<div class="k-state k-state--row" id="keNone" hidden><p class="k-state__desc">Nic nenalezeno.</p></div>'
                 '</section>\n</div>'
-                % ("".join(x if i == 0 else '<span class="k-meta__dv"></span>' + x for i, x in enumerate(meta)),
-                   colls, ic("search"), pub, "" if total else " hidden", ic("search"), seg, "" if total else " disabled",
-                   "\n".join(rows)))
-        metas = {"ke-mode": "list", "ke-base": self.base, "ke-role": A.actor()["role"],
-                 "ke-publish": "1" if self.publish else "0", "ke-publish-url": self.publish_url or ""}
-        return self.host.page("Web · editor textů", body, [("Web", None)], metas)
+                % (self._own("pages.css"), "Stránky" if self.framed else "Web",
+                   "".join(x if i == 0 else '<span class="k-meta__dv"></span>' + x for i, x in enumerate(meta)),
+                   acts, tools, "" if total else " hidden", "Všechny stránky" if self.framed else "Stránky", ic("search"), seg,
+                   "" if total else " disabled", "\n".join(rows)))
+        return self._host_page("stranky", "Stránky · editor webu" if self.framed else "Web · editor textů", body, [("Web", None)],
+                               {"ke-mode": "list"})
 
     # ── stránky objednávek a poptávek ──
-    def _inbox(self, path, icon, label, count):
-        """Tlačítko na přehled v seznamu stránek. count = API s počtem, co čeká na vyřízení, doplní ho editor.js."""
-        return ('<a class="k-btn k-btn--secondary" href="%s%s">%s%s%s</a>'
-                % (self.base, path, self.host.ic(icon), label,
-                   '<span class="k-btn__count" data-count="%s" hidden></span>' % count if count else ""))
-
     def _own(self, name):
         """Adresa vlastní statiky s otiskem, hostitel ji smí držet v cache."""
-        return "%s/_admin/%s?v=%s" % (self.base, name, hashlib.sha1((self.static / name).read_bytes()).hexdigest()[:10])
+        made = self._made(name)
+        data = (self.static / name).read_bytes() if made is None else made
+        return "%s/_admin/%s?v=%s" % (self.base, name, hashlib.sha1(data).hexdigest()[:10])
 
     def _cards(self, every, what, which, search, script):
         """Karty K vyřízení a všechno ostatní, naplní je script nad overview.js."""
@@ -708,15 +806,14 @@ class Web:
                 '<a class="k-btn k-btn--secondary" href="%s/%s?e=1#kolekce-%s">%s%s</a></div></div>\n'
                 % (self._own("orders.css"), self.base, esc(s.pages["order"]), esc(s.delivery.key), ic("sliders-horizontal"),
                    esc(s.delivery.label)))
-        metas = {"ke-mode": "orders", "ke-base": self.base, "ke-role": A.actor()["role"],
-                 "ke-publish": "1" if self.publish else "0", "ke-sold": s.collection.state_label(s.sold)}
+        metas = {"ke-mode": "orders", "ke-sold": s.collection.state_label(s.sold)}
         if self.shop is None:
             body = head + self._off("Přehled objednávek tu ještě není zapnutý", "Objednávky chodí e-mailem dál. Pro správce webu: "
                                     "editor potřebuje v proměnné CMS_SHOP_TOKEN stejný token, jaký má prodej na serveru webu.")
         else:
             body = head + self._cards("Všechny objednávky", "Hledat objednávku", "Které objednávky",
                                       "Číslo, jméno, e-mail nebo telefon", "orders.js")
-        return self.host.page("Objednávky · editor webu", body, [("Web", self.base + "/"), ("Objednávky", None)], metas)
+        return self._host_page("objednavky", "Objednávky · editor webu", body, [("Web", self.base + "/"), ("Objednávky", None)], metas)
 
     # ── poptávky ──
     def _sees_inquiries(self):
@@ -749,15 +846,15 @@ class Web:
         else:
             self._source()                           # cizí role skončí tady
             body = head + self._cards("Všechny poptávky", "Hledat poptávku", "Které poptávky", "Hledat", "inquiries.js")
-        metas = {"ke-mode": "inquiries", "ke-base": self.base, "ke-role": A.actor()["role"], "ke-publish": "1" if self.publish else "0"}
-        return self.host.page("Poptávky · editor webu", body, [("Web", self.base + "/"), ("Poptávky", None)], metas)
+        return self._host_page("poptavky", "Poptávky · editor webu", body, [("Web", self.base + "/"), ("Poptávky", None)],
+                               {"ke-mode": "inquiries"})
 
     def measurement_page(self):
         """Panel Měření: kostra stránky, obsah má static/measurement.js."""
         esc, ic = html.escape, self.host.ic
         tabs = "".join('<button class="k-tab" type="button" role="tab" data-tab="%s" aria-selected="%s">%s%s</button>'
                        % (k, "true" if not i else "false", ic(icon), label)
-                       for i, (k, icon, label) in enumerate((("prehled", "chart-line", "Přehled"), ("udalosti", "list-checks", "Události"),
+                       for i, (k, icon, label) in enumerate((("prehled", "chart-column", "Přehled"), ("udalosti", "list-checks", "Události"),
                                                              ("nastaveni", "sliders-horizontal", "Nastavení"))))
         body = ('<link rel="stylesheet" href="%s">\n<div class="k-page-head"><div class="k-page-head__text"><h1 class="k-h1">Měření</h1></div>'
                 '<div class="k-page-head__actions"><a class="k-btn k-btn--secondary" href="%s/?mereni=ladeni" target="_blank" rel="noopener">'
@@ -765,17 +862,16 @@ class Web:
                 '<div class="m-notices" id="mNotices"></div>\n<div id="mBody"><section class="k-card"><div class="m-load">'
                 '<span class="k-skel k-skel--block"></span></div></section></div>\n<script src="%s" defer></script>'
                 % (self._own("measurement.css"), esc(self.site), ic("mouse-pointer-click"), tabs, self._own("measurement.js")))
-        metas = {"ke-mode": "measurement", "ke-base": self.base, "ke-role": A.actor()["role"], "ke-publish": "1" if self.publish else "0",
-                 "ke-orders": self.base + ORDERS if self.shop else "",
+        metas = {"ke-mode": "measurement", "ke-orders": self.base + ORDERS if self.shop else "",
                  "ke-inquiries": self.base + INQUIRIES if self.has_inquiries and self.inquiries and self._sees_inquiries() else ""}
-        return self.host.page("Měření · editor webu", body, [("Web", self.base + "/"), ("Měření", None)], metas)
+        return self._host_page("mereni", "Měření · editor webu", body, [("Web", self.base + "/"), ("Měření", None)], metas)
 
     def source_page(self, slug):
         ed = self.editor
         src = ed.read_page(slug)
         lock = ed.source_lock(slug) or ""
         esc = html.escape
-        body = ('<div class="k-page-head"><div class="k-page-head__text"><h1 class="k-h1">Zdroj /%s</h1>'
+        body = ('<link rel="stylesheet" href="%s">\n<div class="k-page-head"><div class="k-page-head__text"><h1 class="k-h1">Zdroj /%s</h1>'
                 '<p class="k-lead">%s. Uložení projde stejnou kontrolou jako úprava textu (build stránky a kontrola) '
                 'a objeví se v nepublikovaných úpravách.</p></div>'
                 '<div class="k-page-head__actions"><a class="k-btn k-btn--secondary" href="%s/%s?e=1">Zpět do úprav</a>'
@@ -783,10 +879,8 @@ class Web:
                 '</button></div></div>\n'
                 '%s<textarea id="keSrc" class="k-input w-src" spellcheck="false"%s>\n%s</textarea>\n'
                 '<div id="keSrcOut" class="k-notice k-notice--err w-tone--err w-srcout" hidden></div>'
-                % (esc(slug), esc(ed.page_rel(slug)), self.base, esc(slug), " disabled" if lock else "",
+                % (self._own("pages.css"), esc(slug), esc(ed.page_rel(slug)), self.base, esc(slug), " disabled" if lock else "",
                    '<div class="k-notice w-srclock">%s<span>%s</span></div>' % (self.host.ic("lock"), esc(lock)) if lock else "",
                    " readonly" if lock else "", esc(src)))
-        return self.host.page("Zdroj /%s · editor textů" % slug, body,
-                              [("Web", self.base + "/"), ("Zdroj /%s" % slug, None)],
-                              {"ke-mode": "source", "ke-slug": slug, "ke-kind": ed.kind(slug), "ke-base": self.base,
-                               "ke-page": B.page_hash(src), "ke-lock": lock, "ke-role": A.actor()["role"]})
+        return self._host_page("stranky", "Zdroj /%s · editor textů" % slug, body, [("Web", self.base + "/"), ("Zdroj /%s" % slug, None)],
+                               {"ke-mode": "source", "ke-slug": slug, "ke-kind": ed.kind(slug), "ke-page": B.page_hash(src), "ke-lock": lock})

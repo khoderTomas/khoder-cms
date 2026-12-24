@@ -19,6 +19,8 @@ Nová podoba editoru. Rozhraní adaptéru 1 beze změny, barvu webu a ikony kole
 - SEO, Další texty a Najít a nahradit jsou u stránky vidět rovnou, nabídka Další zmizela.
 - Změny a Publikovat jdou otevřít na každé obrazovce. Změny jsou rozdělené podle částí webu a u položky kolekce
   vypíšou, která pole a fotky se změnily.
+- Na neuložené změny ve formuláři, v SEO, v Dalších textech a ve zdroji stránky se editor zeptá, než panel zavře, přejde
+  jinam nebo publikuje. Když položku nebo SEO mezitím uloží někdo jiný, rozepsaný text zůstane a jde uložit znovu.
 - Seznam stránek ukazuje u položek kolekcí jejich fotku, u ostatních stránek ikonu druhu, a co jde se stránkou udělat.
 - Kartu objednávky a poptávky otevře klik kamkoli, nejen na jméno.
 - Hostitel, který má vlastní rám, dostane od motoru řádek částí webu, ikony, které jeho sada nemá, a styl seznamu stránek.

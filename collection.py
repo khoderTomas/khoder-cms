@@ -512,7 +512,7 @@ def save(editor, key, op, d):
     coll = get(site, key)
     raw, data = read(editor.root, coll)
     if d.get("v") != version(raw):
-        raise Fail("%s se mezitím změnila. Panel načtu znovu." % coll.label, code="stale", status=409)
+        raise Fail("%s: data se mezitím změnila." % coll.label, code="stale", status=409)
     items = [dict(x) for x in data[LIST]]
     by_id = {x.get("id"): x for x in items}
     reg = site.registry()
@@ -521,7 +521,7 @@ def save(editor, key, op, d):
     def find(iid):
         x = by_id.get(iid)
         if x is None or x.get("smazano"):
-            raise Fail("%s už v kolekci není. Panel načtu znovu." % coll.item.capitalize(), code="stale", status=409)
+            raise Fail("%s už v kolekci není." % coll.item.capitalize(), code="stale", status=409)
         return x
 
     def state_ok(st):
@@ -572,7 +572,7 @@ def save(editor, key, op, d):
         ids = d.get("ids")
         cur = [x for x in items if x.get("stav") == st and not x.get("smazano")]
         if not isinstance(ids, list) or sorted(ids) != sorted(x["id"] for x in cur):
-            raise Fail("Pořadí se mezitím změnilo. Panel načtu znovu.", code="stale", status=409)
+            raise Fail("Pořadí se mezitím změnilo.", code="stale", status=409)
         slots = [i for i, x in enumerate(items) if x in cur]
         for i, iid in zip(slots, ids):
             items[i] = by_id[iid]
@@ -647,7 +647,7 @@ def save(editor, key, op, d):
     with A.write_lock(editor.root):
         cur, _ = read(editor.root, coll)
         if version(cur) != d.get("v"):
-            raise Fail("%s se mezitím změnila. Panel načtu znovu." % coll.label, code="stale", status=409)
+            raise Fail("%s: data se mezitím změnila." % coll.label, code="stale", status=409)
         entry = editor.journal.write(writes, slug=None, kind="replace", pages=sorted(s for s in pages),
                                      block=None, part=coll.file, collection=coll.key,
                                      label=label[:200], before=before, after=after, diffs=diffs)

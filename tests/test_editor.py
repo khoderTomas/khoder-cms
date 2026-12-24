@@ -174,6 +174,19 @@ class ServiceTest(ServerCase):
         self.assertIn('name="dalsi" value="/"', body)
         self.assertIn("www.example.com", body)                    # název webu z cms.toml
 
+    def test_without_login_the_frame_asks_the_editor_for_the_page(self):
+        frame = {"Sec-Fetch-Dest": "iframe"}                      # web v náhledu přešel jinam sám, přihlášení s ním nejde
+        r, body = self.c.req("GET", "/kontakt?a=1", headers=frame)
+        self.assertEqual((r.status, r.getheader("Location")), (401, None))
+        self.assertIn("{keLogin: ", body)
+        self.assertIn("frame-ancestors 'self'", r.getheader("Content-Security-Policy"))
+        r, body = self.c.req("GET", "/api/status", headers=frame)
+        self.assertEqual((r.status, list(json.loads(body))), (401, ["error"]))
+        self.c.login("jana", "heslo-jany-123")
+        r, body = self.c.req("GET", "/kontakt?a=1", headers=frame)
+        self.assertEqual(r.status, 200)
+        self.assertNotIn("{keLogin: ", body)
+
     def test_login_logout_and_session_cookie(self):
         r, body = self.c.req("POST", E.LOGIN, {"username": "jana", "password": "heslo-jany-123"})
         self.assertEqual(r.status, 403)                           # bez Origin ani Sec-Fetch-Site

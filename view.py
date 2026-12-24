@@ -41,6 +41,25 @@ def rebase(html, base, slugs):
     return _HREF.sub(fix, html)
 
 
+# Stránka v rámu editoru: tlačítko zpět nepotřebuje, zpátky vede přepínač editoru. Ohlásí mu svou adresu (kePreview) a na
+# odkaz sama nejde, požádá o něj editor (keGo): běží v sandboxu bez původu, takže by s ní prohlížeč neposlal přihlášení.
+# Cizí web do rámu nesmí (EDIT_CSP) a otevře se vedle. Soubory a místa na téže stránce si obslouží prohlížeč.
+_IN_FRAME = """<script>if (parent !== self) {
+  document.querySelector(".ke-backedit").remove();
+  parent.postMessage({kePreview: location.pathname}, "*");
+  addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a[href]");
+    if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    if (a.hasAttribute("download") || !/^(_self)?$/i.test(a.getAttribute("target") || "") || !/^https?:$/.test(a.protocol)) return;
+    var own = a.host === location.host;
+    if (own && (/\\.(?!html$)\\w+$/.test(a.pathname) || (a.href.indexOf("#") >= 0 && a.pathname + a.search === location.pathname + location.search))) return;
+    e.preventDefault();
+    if (own) parent.postMessage({keGo: a.pathname + a.search + a.hash}, "*"); else open(a.href, "_blank", "noopener");
+  });
+}</script>
+"""
+
+
 def _links(styles):
     return "".join('<link rel="stylesheet" href="%s"%s>\n' % (B._attr(href), ' media="%s"' % B._attr(media) if media else "")
                    for href, media in styles)
@@ -48,11 +67,8 @@ def _links(styles):
 
 def preview(src, base="", slugs=(), styles=()):
     """Stránka jak na webu (se skripty webu), jen bez GTM a s tlačítkem zpět do editoru. styles = [(adresa, media)]
-    stylů editoru. V rámu editoru tlačítko zmizí, zpátky vede přepínač editoru: stránka mu ohlásí svou adresu,
-    ať po proklikání náhledem otevře k úpravě tu, která je vidět."""
-    back = ('<a class="ke-ui k-btn k-btn--primary ke-backedit" href="?e=1">Upravit texty</a>\n'
-            '<script>if (parent !== self) { document.querySelector(".ke-backedit").remove(); '
-            'parent.postMessage({kePreview: location.pathname}, "*"); }</script>\n')
+    stylů editoru. V rámu editoru se řídí _IN_FRAME, ať po proklikání náhledem jde upravit ta stránka, která je vidět."""
+    back = '<a class="ke-ui k-btn k-btn--primary ke-backedit" href="?e=1">Upravit texty</a>\n' + _IN_FRAME
     html = rebase(strip_gtm(src), base, slugs)
     return html.replace("</head>", _links(styles) + "</head>", 1).replace("</body>", back + "</body>", 1)
 

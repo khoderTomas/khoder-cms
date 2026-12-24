@@ -463,8 +463,12 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def _deny(self, path):
-        """Bez přihlášení: stránka → přihlašovací formulář, API → 401 s hláškou pro editor.js."""
+        """Bez přihlášení: stránka → přihlašovací formulář, v rámu náhledu žádost o načtení editorem, API → 401
+        s hláškou pro editor.js."""
         if self.command == "GET" and not path.startswith("/api/"):
+            if self.headers.get("Sec-Fetch-Dest") == "iframe":
+                code, headers, body = W.frame_login()
+                return self._send(body, headers.pop("Content-Type"), code, headers)
             return self._see_other("%s?dalsi=%s" % (LOGIN, urllib.parse.quote(safe_next(self.path), safe="")))
         return self._json_error("Přihlášení vypršelo. Obnovte stránku a přihlaste se znovu.", 401)
 

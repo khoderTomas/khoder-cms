@@ -66,6 +66,8 @@ Pravidlo `body > .ke-region` proto přepište na `body .ke-region`. Stránka tam
   tříd `w-*` ve vlastním CSS smažte, styl seznamu stránek je v `static/pages.css`.
 - Náhled se otevírá v `<iframe>` uvnitř editoru. Hlavičku `X-Frame-Options` proto posílejte `SAMEORIGIN`, ne `DENY`,
   a `Content-Security-Policy` nechte tu, kterou vrátí `Web.handle()`.
+- Když na stránku v tomhle rámu nedorazí přihlášení (`Sec-Fetch-Dest: iframe`), pošlete místo přesměrování odpověď
+  `app.frame_login()`. Náhled běží v sandboxu, a když web přejde na další stránku skriptem, prohlížeč cookie nepošle.
 - Statika má v adrese otisk obsahu (`_admin/editor.js?v=…`). Testy, které porovnávají celou značku `<script>`, upravte.
   Odpověď na adresu s `v` jde uložit do cache natrvalo.
 

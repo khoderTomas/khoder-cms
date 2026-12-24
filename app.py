@@ -31,6 +31,7 @@ POST /api/save | attrs | undo | discard | unlock | lock | source | seo | replace
       orders = akce s objednávkou, orders/sold a orders/release navíc přesunou kus v kolekci;
       inquiries = akce s poptávkou)
 """
+import base64
 import collections
 import hashlib
 import html
@@ -75,8 +76,17 @@ MEASURE_OPS = {"key", "test", "forgotten"}        # akce správy měření (meas
 ORDER_OPS = {"status", "head", "notes", "shipment", "email", "problem", "withdrawal"}
 # Poptávky píše kdokoli z internetu: ve stránce s nimi běží jen skripty ze souborů, vložený text se nespustí
 INQUIRIES_CSP = "script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
-# Náhled: skripty webu běží v sandboxu bez allow-same-origin, takže API editoru nečtou a nezapíšou
+# Náhled: skripty webu běží v sandboxu bez allow-same-origin, takže API editoru nečtou a nezapíšou. Totéž platí pro
+# soubory webu mimo pages.json, které umí spustit skript, když je stránka vloží do <iframe> nebo je někdo otevře.
 SANDBOX = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms"
+ACTIVE = {".html", ".svg", ".xml"}
+# Přejde-li web v náhledu na jinou stránku sám (skriptem, formulářem), prohlížeč s ní cookie přihlášení nepošle: jde to
+# ze sandboxu bez původu. Místo přihlašovací stránky dostane rám tenhle skript a stránku načte editor (editor.js).
+# Adresu v rámu napřed změní: na tutéž s #… by prohlížeč jen posunul prázdnou stránku a nic nenačetl.
+_ASK_EDITOR = ("var page = location.pathname + location.search + location.hash; history.replaceState(null, '', location.pathname + '?'); "
+               "parent.postMessage({keLogin: page}, location.origin)")
+FRAME_CSP = ("default-src 'none'; script-src 'sha256-%s'; frame-ancestors 'self'; base-uri 'none'"
+             % base64.b64encode(hashlib.sha256(_ASK_EDITOR.encode("utf-8")).digest()).decode("ascii"))
 # Editační pohled: jen editor.js (nonce), styly a písma webu, obrázky i z webu (chybějící /assets → 302), v rámu jen
 # náhled téhož editoru, formulář jen odhlášení, když ho rám má ('self'), jinak žádný ('none')
 EDIT_CSP = ("default-src 'self'; script-src 'nonce-%s'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
@@ -85,6 +95,13 @@ EDIT_CSP = ("default-src 'self'; script-src 'nonce-%s'; style-src 'self' 'unsafe
 
 
 SYMBOL = re.compile(r'<symbol id="(?:ke-)?i-([a-z0-9-]+)".*?</symbol>', re.S)      # ikona ve spritu, jméno bez předpony
+
+
+def frame_login():
+    """(status, hlavičky, tělo) pro stránku, o kterou bez přihlášení žádá rám editoru (Sec-Fetch-Dest: iframe).
+    Posílá ji ten, kdo dělá přihlášení, jinde místo ní přesměruje na přihlašovací stránku."""
+    return Web._out(401, HTML, '<!doctype html><meta charset="utf-8"><title>Náhled</title><script>%s</script>' % _ASK_EDITOR,
+                    {"Content-Security-Policy": FRAME_CSP})
 
 
 def git_dates(root, source="dist"):
@@ -300,7 +317,10 @@ class Web:
             return self._page(slug, q)
         f = self._dist_path(sub.lstrip("/"))
         if f is not None:                                   # náhled běží v sandboxu bez původu a písma chtějí svolení (CORS)
-            return self._out(200, TYPES.get(f.suffix.lower(), "application/octet-stream"), f.read_bytes(), {"Access-Control-Allow-Origin": "*"})
+            ext, headers = f.suffix.lower(), {"Access-Control-Allow-Origin": "*"}
+            if ext in ACTIVE:
+                headers["Content-Security-Policy"] = SANDBOX
+            return self._out(200, TYPES.get(ext, "application/octet-stream"), f.read_bytes(), headers)
         if sub.startswith("/assets/") and self.site:
             # .png a část médií je jen na serveru (P01), editor si je vezme z webu
             return self._out(302, TEXT, "", {"Location": self.site + sub})

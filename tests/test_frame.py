@@ -5,6 +5,8 @@ v seznamu stránek, barvy z barvy webu, panel Změny podle částí a náhled uv
 
   python -m unittest discover -s tests -t tests -p "test_frame.py"
 """
+import base64
+import hashlib
 import json
 import os
 import re
@@ -400,6 +402,32 @@ class PreviewTest(Case):
         self.assertIn("parent.postMessage({kePreview: location.pathname}", html)
         js = (E.STATIC / "editor.js").read_text(encoding="utf-8")
         self.assertIn("e.source !== ", js)                                          # zpráva jen z vlastního rámu
+
+    def test_editor_loads_the_next_page_of_the_frame(self):
+        """Rám běží v sandboxu bez původu. Na stránku, na kterou by šel sám, prohlížeč přihlášení nepošle, takže si ji
+        vyžádá od editoru: odkazy skript náhledu, přechody webu skriptem odpověď app.frame_login."""
+        self.assertIn("parent.postMessage({keGo: ", self.html(self.site().web, "/kontakt"))
+        st, headers, body = W.frame_login()
+        script = re.search(r"<script>(.*?)</script>", body.decode("utf-8")).group(1)
+        csp = headers["Content-Security-Policy"]
+        self.assertEqual(st, 401)
+        self.assertIn("{keLogin: ", script)
+        self.assertLess(script.index("replaceState"), script.index("postMessage"))      # tatáž adresa s #… by se nenačetla
+        self.assertIn("'sha256-%s'" % base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii"), csp)
+        self.assertIn("frame-ancestors 'self'", csp)
+        js = (E.STATIC / "editor.js").read_text(encoding="utf-8")
+        for name in ("kePreview", "keGo", "keLogin"):
+            self.assertIn("typeof m.%s === 'string'" % name, js)
+
+    def test_files_with_scripts_stay_in_the_sandbox(self):
+        """HTML a SVG webu mimo pages.json: vložené do stránky přes <iframe> by jinak směly volat API editoru."""
+        web = self.site().web
+        for name in ("kalkulacka.html", "assets/graf.svg", "assets/pismo.woff2"):
+            (web.root / "www" / name).write_text("<script>fetch('/api/pages')</script>", encoding="utf-8")
+        for path, csp in (("/kalkulacka.html", W.SANDBOX), ("/assets/graf.svg", W.SANDBOX), ("/assets/pismo.woff2", None),
+                          ("/assets/style.css", None)):
+            st, headers, _ = self.get(web, path)
+            self.assertEqual((st, headers.get("Content-Security-Policy")), (200, csp), path)
 
     def test_fonts_load_in_the_sandbox(self):
         web = self.site().web

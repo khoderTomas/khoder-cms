@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Rám editoru (frame.py, 0.8.0) nad kopií ukázkového webu: z každé obrazovky vede cesta do všech částí webu,
-každá část má vlastní ikonu a barvu, kolekce se otevře vedle stránky, která její položky ukazuje, náhledy
-v seznamu stránek, barvy z barvy webu, panel Změny podle částí a náhled uvnitř rámu.
+každá část má vlastní ikonu, kolekce se otevře vedle stránky, která její položky ukazuje, náhledy
+v seznamu stránek, barvy stejné na každém webu, panel Změny podle částí a náhled uvnitř rámu.
 
   python -m unittest discover -s tests -t tests -p "test_frame.py"
 """
@@ -92,13 +92,13 @@ def cut(section):
 
 
 class PartsTest(Case):
-    """Části webu: každá obrazovka vede do všech, žádné dvě nevypadají stejně."""
+    """Části webu: každá obrazovka vede do všech, žádné dvě nemají stejnou ikonu."""
 
     SCREENS = [("/", "stranky"), ("/index?e=1", "stranky"), ("/kusy/%s?e=1" % ITEM, "kolekce-kusy"),
                ("/_objednavky", "objednavky"), ("/_poptavky", "poptavky"), ("/_mereni", "mereni")]
 
     def links(self, html):
-        return re.findall(r'<a class="ke-part ke-c--(\w+)" href="([^"]*)" data-part="([^"]*)"( aria-current="page")?>', html)
+        return re.findall(r'<a class="ke-part" href="([^"]*)" data-part="([^"]*)"( aria-current="page")?>', html)
 
     def test_every_screen_leads_to_every_part(self):
         web = self.site().web
@@ -106,36 +106,38 @@ class PartsTest(Case):
         self.assertEqual(list(want), PARTS)
         for path, part in self.SCREENS:
             links = self.links(self.html(web, path))
-            self.assertEqual({k: h for _, h, k, _ in links}, want, path)
-            self.assertEqual([k for _, _, k, on in links if on], [part], path)          # otevřená část svítí
+            self.assertEqual({k: h for h, k, _ in links}, want, path)
+            self.assertEqual([k for _, k, on in links if on], [part], path)             # otevřená část svítí
         for href in want.values():
             self.assertEqual(self.get(web, href.split("#")[0])[0], 200, href)
 
     def test_source_page_is_in_frame(self):
         html = self.html(self.site().web, "/kontakt?src=1")
-        self.assertEqual(sorted(k for _, _, k, _ in self.links(html)), sorted(PARTS))
+        self.assertEqual(sorted(k for _, k, _ in self.links(html)), sorted(PARTS))
 
-    def test_color_and_icon_do_not_repeat(self):
+    def test_icon_does_not_repeat(self):
         ps = FR.parts(self.site().web)
-        self.assertEqual(len({p.color for p in ps}), len(ps))
         self.assertEqual(len({p.icon for p in ps}), len(ps))
         names = set(re.findall(r'<symbol id="i-([\w-]+)"', (E.STATIC / "icons.svg").read_text(encoding="utf-8")))
         used = {p.icon for p in ps} | {x for xs in FR.COLL_ICONS.values() for x in xs}
         self.assertEqual(used - names, set())
 
-    def test_collections_without_look_get_a_free_one(self):
+    def test_collections_without_icon_get_a_free_one(self):
         bare = ('\n[collections.%s]\nlabel = "%s"\nfile = "content/%s.json"\nstates = [["a", "A"]]\n'
                 'fields = [{ key = "nazev", label = "Název" }]\n')
-        app = self.site(lambda t: re.sub(r'(?m)^(icon|color) = "(package|amber)".*\n', "", t)
+        app = self.site(lambda t: re.sub(r'(?m)^icon = "package".*\n', "", t)
                         + "".join(bare % (k, k, k) for k in ("reference", "tym", "cenik")))
         ps = FR.parts(app.web)
         self.assertEqual(len(ps), len(PARTS) + 3)
-        self.assertEqual(len({p.color for p in ps}), len(ps))
         self.assertEqual(len({p.icon for p in ps}), len(ps))
 
-    def test_unknown_color_is_reported(self):
-        with self.assertRaisesRegex(CO.CollectionError, "color je jedna z barev"):
-            FR.parts(self.site(lambda t: t.replace('color = "amber"', 'color = "gold"')).web)
+    def test_color_left_in_settings_does_nothing(self):
+        # do verze 0.8.1 si web nastavoval svou barvu a barvu kolekce: zapomenutý klíč nesmí editor zastavit ani hlásit chybu
+        old = self.site(lambda t: t.replace("[editor]\n", '[editor]\ncolor = "zelená"\n').replace('icon = "package"', 'color = "gold"\nicon = "package"')).web
+        web = self.site().web
+        self.assertEqual(FR.parts(old), FR.parts(web))
+        self.assertEqual(old.messages, web.messages)
+        self.assertEqual(self.get(old, "/_admin/brand.css")[2], self.get(web, "/_admin/brand.css")[2])
 
     def test_parts_follow_modules_and_role(self):
         self.assertEqual([p.key for p in FR.parts(self.site(cut("measurement")).web)], PARTS[:-1])
@@ -147,12 +149,12 @@ class PartsTest(Case):
         for path, part in self.SCREENS:
             html = self.html(web, path)
             links = self.links(html)
-            self.assertEqual([k for _, _, k, _ in links], PARTS, path)
-            self.assertTrue(all(h.startswith("/web/") for _, h, _, _ in links), path)
-            self.assertEqual([k for _, _, k, on in links if on], [part], path)
+            self.assertEqual([k for _, k, _ in links], PARTS, path)
+            self.assertTrue(all(h.startswith("/web/") for h, _, _ in links), path)
+            self.assertEqual([k for _, k, on in links if on], [part], path)
             self.assertIn("/web/_admin/frame.css?v=", html, path)
             if "?e=1" not in path:                      # úprava stránky má i u něj rám editoru
-                self.assertIn('<div class="ke-hosted ke-c--%s">' % FR.color_of(web, part), html, path)
+                self.assertIn('<div class="ke-links"', html, path)
 
     def test_own_frame_gets_icons_it_does_not_have(self):
         # administrace má vlastní sadu ikon a o nových ikonách motoru neví, prázdné místo v tlačítku by nikdo nehlásil
@@ -286,12 +288,12 @@ class ListTest(Case):
         self.assertEqual((slugs[0], slugs[-1]), ("index", "404"))
         self.assertEqual(slugs[1:-1], sorted(slugs[1:-1]))
 
-    def test_item_has_its_photo_and_listing_the_look_of_its_part(self):
+    def test_item_has_its_photo_and_listing_the_icon_of_its_part(self):
         web = self.site().web
         marks = FR.page_marks(web)
         photo = self.item(web)["fotky"][0]["src_male"]
-        self.assertEqual(marks["kusy/" + ITEM], (photo, "package", "amber"))
-        self.assertEqual(marks["hotove-kusy"], (None, "package", "amber"))
+        self.assertEqual(marks["kusy/" + ITEM], (photo, "package"))
+        self.assertEqual(marks["hotove-kusy"], (None, "package"))
         self.assertNotIn("kontakt", marks)
         self.assertIn('<img class="k-thumb" src="/%s"' % photo, self.html(web, "/"))
 
@@ -301,40 +303,38 @@ class ListTest(Case):
         data = json.loads(f.read_text(encoding="utf-8"))
         next(x for x in data["polozky"] if x["id"] == ITEM)["smazano"] = "2026-12-24"
         f.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        self.assertEqual(FR.page_marks(web)["kusy/" + ITEM], (None, "package", "amber"))
+        self.assertEqual(FR.page_marks(web)["kusy/" + ITEM], (None, "package"))
 
 
 class ColorsTest(Case):
-    """Barvy celého editoru z jedné barvy webu."""
+    """Barvy editoru: na každém webu stejné, nad stránkou webu jen v prvcích editoru."""
 
-    BRANDS = ("#5B2C86", "#1E5C46", "#FFD400", "#E30613", "#0057B8", "#00A3AD", "#F39200", "#111111", "#FFFFFF", FR.NEUTRAL)
-
-    def test_text_stays_readable_with_any_color(self):
-        for color in self.BRANDS:
-            c = FR.colors(color)
-            self.assertGreaterEqual(FR.contrast(c["--ke-frame"], "#ffffff"), 6.95, color)       # popisky na rámu
-            self.assertGreaterEqual(FR.contrast(c["--ke-brand"], "#ffffff"), 4.45, color)       # hlavní tlačítko
-            self.assertGreaterEqual(FR.contrast(c["--muted"], c["--ke-canvas"]), 4.5, color)
-            self.assertGreaterEqual(FR.contrast(c["--ink"], c["--ke-canvas"]), 10, color)
-
-    def test_oklch_round_trip(self):
-        for color in self.BRANDS:
-            self.assertEqual(FR.to_hex(*FR.oklch(color)), color.lower())
-
-    def test_kit_gets_colors_of_the_web(self):
+    def test_kit_gets_colors_of_the_editor(self):
         web = self.site().web
         css = self.get(web, "/_admin/brand.css")[2].decode("utf-8")
         self.assertIn(":root {", css)
-        self.assertIn("--accent: #1E5C46;", css)
+        self.assertIn("--accent: var(--ke-yellow);", css)
         over = self.get(web, "/_admin/brand-ui.css")[2].decode("utf-8")         # nad stránkou webu jen v prvcích editoru
         self.assertIn(".ke-ui {", over)
         self.assertNotIn(":root", over)
 
-    def test_bad_color_leaves_graphite_and_message(self):
-        web = self.site(lambda t: t.replace('color = "#1E5C46"', 'color = "zelená"')).web
-        self.assertTrue(any("[editor] color" in m for m in web.messages), web.messages)
-        self.assertEqual(self.get(web, "/_admin/brand.css")[2].decode("utf-8"), FR.brand_css({}))
-        self.assertIn("ke-rail", self.html(web, "/"))
+    def test_every_variable_has_a_value(self):
+        # překlep nebo smazaná proměnná nechá prvek bez barvy a nikdo to nehlásí
+        text = FR.brand_css() + "".join(f.read_text(encoding="utf-8") for f in sorted(E.STATIC.glob("*.*")) if f.suffix in (".css", ".js"))
+        used = set(re.findall(r"var\((--ke-[\w-]+)\)", text))
+        self.assertIn("--ke-yellow", used)
+        self.assertEqual({v for v in used if not re.search(r"%s['\"]?\s*[:,]" % v, text)}, set())
+
+    def test_text_on_the_frame_is_readable(self):
+        color = dict(re.findall(r"(--ke-\w+): (#[0-9A-F]{6});", (E.STATIC / "frame.css").read_text(encoding="utf-8")))
+
+        def light(name):
+            c = [int(color[name][i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            r, g, b = (x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in c)
+            return .2126 * r + .7152 * g + .0722 * b + .05
+        for back in ("--ke-yellow", "--ke-amber", "--ke-soft", "--ke-tint"):
+            self.assertGreaterEqual(light(back) / light("--ke-ink"), 7, back)
+        self.assertGreaterEqual(light("--ke-yellow") / light("--ke-graphite"), 7)           # Publikovat pod myší
 
 
 class StylesTest(Case):
@@ -361,16 +361,27 @@ class StylesTest(Case):
         self.assertIn(":where(#keRoot > *) { pointer-events: auto; }", css)
         self.assertNotRegex(css, r"#keRoot > \* \{[^}]*pointer-events")
 
-    def test_every_color_has_a_class(self):
+    def test_publish_stays_in_the_bottom_bar(self):
+        # lišta na telefonu se posouvá bez posuvníku: Publikovat v ní drží vpravo vždy, ne podle počtu dlaždic. Za částmi
+        # webu stojí skrytá mezera, podmínka na jedinou pořadovou dlaždici proto u sedmi částí neplatila
         css = (E.STATIC / "frame.css").read_text(encoding="utf-8")
-        for c in FR.COLORS + ("web",):
-            self.assertRegex(css, r"\n\.ke-c--%s +\{ --ke-c: [^;]+; +--ke-s: [^;]+; \}" % c)
-        self.assertEqual(sorted(FR.COLL_COLORS), sorted(FR.COLORS))
+        self.assertRegex(css, r"\n\.ke-rail > \.ke-part--publish \{ position: sticky; right: 0; ")
+        self.assertIn("\n.ke-rail:has(> .ke-part:nth-child(n+9)) .ke-part {", css)
+
+    def test_outline_lies_where_its_color_is_readable(self):
+        # obrys má barvu textu: u bloku s vlastním pozadím (bílý text na tlačítku) by vedle něj splynul se stránkou.
+        # Rám z panelu Další texty pozadí nezná, má tmavou i světlou čáru
+        css = (E.STATIC / "editor.css").read_text(encoding="utf-8")
+        self.assertIn("\nbody.ke-edit .ke-plate { outline-offset: -3px !important; }", css)
+        self.assertIn("classList.toggle('ke-plate'", (E.STATIC / "editor.js").read_text(encoding="utf-8"))
+        self.assertRegex(css, r"\.ke-xt-mark \{[^}]*solid var\(--ke-ink\);[^}]*box-shadow: [^;}]*var\(--surface\)")
 
     def test_frame_rules_do_not_touch_the_page(self):
         # frame.css leží nad stránkou webu: každé pravidlo musí začínat prvkem editoru, ne obecnou značkou webu
         css = re.sub(r"/\*.*?\*/", "", (E.STATIC / "frame.css").read_text(encoding="utf-8"), flags=re.S)
         css = re.sub(r"@font-face\s*\{.*?\}", "", css, flags=re.S)
+        css, n = re.subn(r":root \{( --ke-\w+: #[0-9A-F]{6};)+ \}", "", css)        # barvy editoru, na :root nic jiného
+        self.assertEqual(n, 1)
         for sel in re.findall(r"(?:^|[{}])\s*([^{}@]+)\{", css):
             for one in re.split(r",(?![^()]*\))", sel):
                 self.assertRegex(one.strip(), r"\bke-", sel)
@@ -387,7 +398,7 @@ class ChangesTest(Case):
         x = web.changes()["replaces"][0]
         self.assertEqual(x["label"], "Hotové kusy · Ořechová polička (úprava)")
         self.assertEqual(x["diffs"], [{"label": "Cena", "before": "2390 Kč", "after": "2590 Kč"}])
-        self.assertEqual(x["part"], {"label": "Hotové kusy", "icon": "package", "color": "amber"})
+        self.assertEqual(x["part"], {"label": "Hotové kusy", "icon": "package"})
         self.save(web, "state", id=ITEM, stav="prodano")
         x = web.changes()["replaces"]
         x = next(e for e in x if e["diffs"][0]["label"] == "Stav")
@@ -418,11 +429,11 @@ class ChangesTest(Case):
                          "content: úpravy textů na homepage a Hotové kusy · Ořechová polička (přesun do Prodané)")
         self.assertIn(" a další úpravy", web.publisher.default_message(entries * 3))
 
-    def test_page_has_the_look_from_the_list(self):
-        self.assertEqual(W.page_look("index", "handbuilt", {}), (None, "house", "blue"))
-        self.assertEqual(W.page_look("obchodni-podminky", "owner", {}), (None, "lock", "blue"))
-        self.assertEqual(W.page_look("kontakt", "handbuilt", {}), (None, "file-text", "blue"))
-        self.assertEqual(W.page_look("hotove-kusy", "generated", {"hotove-kusy": (None, "package", "amber")}), (None, "package", "amber"))
+    def test_page_has_the_icon_from_the_list(self):
+        self.assertEqual(W.page_look("index", "handbuilt", {}), (None, "house"))
+        self.assertEqual(W.page_look("obchodni-podminky", "owner", {}), (None, "lock"))
+        self.assertEqual(W.page_look("kontakt", "handbuilt", {}), (None, "file-text"))
+        self.assertEqual(W.page_look("hotove-kusy", "generated", {"hotove-kusy": (None, "package")}), (None, "package"))
 
 
 class PreviewTest(Case):

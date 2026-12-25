@@ -9,7 +9,7 @@ Příkazy se pouštějí z kořene repa webu s čistým pracovním stromem. Tag 
 ## První převzetí
 
 ```
-git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.1 --squash
+git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.2 --squash
 ```
 
 Web podle ukázky pak nastaví skill `nastaveni-webu` (`example/.claude/skills/`).
@@ -20,7 +20,7 @@ Web podle ukázky pak nastaví skill `nastaveni-webu` (`example/.claude/skills/`
    v tomhle souboru jejich oddíly.
 2. Stáhněte novou verzi:
    ```
-   git subtree pull --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.1 --squash
+   git subtree pull --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.2 --squash
    ```
 3. Upravte adaptér podle oddílů verzí. Pak musí projít `python build/build.py` (končí `BUILD OK`)
    a `python cms/coverage.py`.
@@ -42,25 +42,34 @@ Když nesedí, skončí chybou „Adaptér … je napsaný pro rozhraní …“.
 verzí níž a teprve potom číslo zvyšte. Číslo bez úpravy adaptéru nepřepisujte, kontrola by pak nic
 nechránila.
 
+## 0.8.2
+
+Rozhraní 1 beze změny, adaptér se neupravuje. Kdo přechází z verze 0.7.0 nebo starší, vezme rovnou `v0.8.2` a postupuje
+podle oddílu 0.8.0.
+
+Barvy má editor na každém webu stejné. `[editor] color` a `color` v `[collections.<klíč>]` motor nečte, oba klíče
+z `cms.toml` smažte. Zapomenutý klíč ničemu nevadí.
+
+Web s prodejem, poptávkami nebo měřením i tady po aktualizaci pustí `python build/build.py`, commit a plný deploy,
+`web.php` modulů nese verzi motoru.
+
 ## 0.8.1
 
-Rozhraní 1 beze změny, adaptér ani `cms.toml` se neupravují. Kdo přechází z verze 0.7.0 nebo starší, vezme rovnou `v0.8.1`
-a postupuje podle oddílu 0.8.0. Web s prodejem, poptávkami nebo měřením i tady po aktualizaci pustí
-`python build/build.py`, commit a plný deploy, `web.php` modulů nese verzi motoru.
+Rozhraní 1 beze změny, adaptér ani `cms.toml` se neupravují. Web s prodejem, poptávkami nebo měřením i tady po aktualizaci
+pustí `python build/build.py`, commit a plný deploy.
 
 ## 0.8.0
 
-Rozhraní 1 beze změny, adaptér se neupravuje. Po `git subtree pull` na `v0.8.0` má editor novou podobu hned: rám je
-grafitový a kolekce dostanou ikonu a barvu podle pořadí.
+Rozhraní 1 beze změny, adaptér se neupravuje. Po `git subtree pull` má editor novou podobu hned a kolekce dostanou
+ikonu podle pořadí.
 
 **Web s prodejem, poptávkami nebo měřením** musí po aktualizaci pustit `python build/build.py`, commit a plný deploy:
 `web.php` modulů nese verzi motoru a kontrola buildu by hlásila starou kopii. Nastavení na serveru se nemění.
 
 Co nastavit v `cms.toml`, vzor je `cms/example/cms.toml` a popis README § Rám editoru:
 
-1. **Barva webu:** `[editor] color = "#rrggbb"`. Odstíny rámu, tlačítek a ploch z ní dopočítá motor.
-2. **Ikona a barva kolekce:** `icon` a `color` v `[collections.<klíč>]`, nepovinné.
-3. **Místa na stránce:** `mark = "data-kus"` a stejný atribut v generátoru (`example/build/kusy.py`). Na stránce položky
+1. **Ikona kolekce:** `icon` v `[collections.<klíč>]`, nepovinná.
+2. **Místa na stránce:** `mark = "data-kus"` a stejný atribut v generátoru (`example/build/kusy.py`). Na stránce položky
    nese klíč pole nebo `fotky`, na kartě ve výpisu id položky. Po úpravě generátoru pusťte build, commit a plný deploy.
 
 **Styl editačního pohledu** (`[editor] css`): na počítači leží štítky a rámy editoru v `#keRoot`, ne přímo v `<body>`.

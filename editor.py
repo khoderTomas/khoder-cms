@@ -226,7 +226,7 @@ class App:
 
     # ── šasi ──
     def page(self, title, body, crumbs, metas, web):
-        """Stránka editoru v rámu: vlevo části webu, nahoře nástroje, na telefonu hlavička v barvě části a spodní
+        """Stránka editoru v rámu: vlevo části webu, nahoře nástroje, na telefonu hlavička a spodní
         lišta. Která část je otevřená, říká meta ke-part (bez ní Stránky). Drobečky rám nahrazuje."""
         esc = html.escape
         metas = dict({"ke-offline": OFFLINE, "ke-part": "stranky"}, **metas)
@@ -238,11 +238,11 @@ class App:
         return ("<!doctype html>\n<html lang=\"cs\"><head><meta charset=\"utf-8\">"
                 "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">"
                 "<meta name=\"robots\" content=\"noindex, nofollow\"><title>%s</title>%s\n%s%s</head>\n"
-                "<body class=\"k-app ke-app ke-c--%s\">\n%s\n%s\n%s\n"
+                "<body class=\"k-app ke-app\">\n%s\n%s\n%s\n"
                 "<div class=\"ke-shell\" id=\"shell\"><main class=\"k-main\"><div class=\"k-wrap\">\n%s\n</div></main>\n%s</div>\n"
                 "<script src=\"%s\" defer></script>\n</body></html>\n"
                 % (esc(title), "".join('<meta name="%s" content="%s">' % (k, esc(v)) for k, v in metas.items()),
-                   self._styles(CSS), self._favicon(), FR.color_of(web, metas["ke-part"]), icons(), FR.rail(web, metas["ke-part"], logout), FR.top(web, who),
+                   self._styles(CSS), self._favicon(), icons(), FR.rail(web, metas["ke-part"], logout), FR.top(web, who),
                    body, end, web._own("editor.js")))
 
     def _styles(self, names):

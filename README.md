@@ -8,11 +8,11 @@ navzájem, kód nemá cesty webu a v balíčku není jméno konkrétního webu.
 
 ## Stav
 
-Verze 0.8.1 (`CHANGELOG.md`), rozhraní adaptéru 1. Do repa webu se motor převezme a aktualizuje jako
+Verze 0.8.2 (`CHANGELOG.md`), rozhraní adaptéru 1. Do repa webu se motor převezme a aktualizuje jako
 `git subtree` z tagu, postup a co při nové verzi upravit v adaptéru je v `UPGRADING.md`:
 
 ```
-git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.1 --squash
+git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.2 --squash
 ```
 
 Ukázkový web je v `example/`: šablona
@@ -106,7 +106,6 @@ Bez adaptéru je web čisté ruční HTML bez buildu a generátoru.
 ```toml
 [editor]
 adapter = "web/cms_adapter.py"     # modul adaptéru (cesta v repu)
-color = "#1E5C46"                  # barva webu, bez ní je editor grafitový (§ Rám editoru)
 journal = ".cms/journal"           # journal úprav (na serveru mimo checkout, CMS_JOURNAL)
 css = "editor-site.css"            # styly editačního pohledu pro prvky webu (/_admin/site.css)
 
@@ -121,30 +120,28 @@ deploy_ssh = "web@127.0.0.1"       # ssh cíl s vynuceným příkazem cms-deploy
 ## Rám editoru
 
 Každá obrazovka editoru má stejný rám s částmi webu (`frame.py`, `static/frame.css`): Stránky, kolekce, Objednávky,
-Poptávky a Měření, každá jen když ji web má. Z každé jde přejít na kteroukoli jinou. Část má svou barvu a ikonu, stejné
+Poptávky a Měření, každá jen když ji web má. Z každé jde přejít na kteroukoli jinou. Část má svou ikonu, stejnou
 v rámu, v hlavičce panelu, v seznamu stránek i ve Změnách.
 
 | Okno | Kde co je |
 |---|---|
 | od 1100 px s myší | části webu vlevo, nástroje nahoře, stránka webu jako okno vedle panelu |
-| užší nebo dotykové | části webu, Změny a Publikovat ve spodní liště, hlavička v barvě části, stránka přes celou šířku |
+| užší nebo dotykové | části webu, Změny a Publikovat ve spodní liště, žlutá hlavička, stránka přes celou šířku |
 
 V okně vedle panelu si stránka drží šířku celého okna prohlížeče a jen se zmenší, její pravidla podle šířky proto
 platí jako na webu.
 
 ```toml
-[editor]
-color = "#1E5C46"                  # barva webu: rám, hlavní tlačítka a odstín ploch
-
 [collections.kusy]
 icon = "package"                   # ikona části, jméno ze static/icons.svg
-color = "amber"                    # blue, amber, mint, coral, pink, lime, violet nebo cyan
 mark = "data-kus"                  # atribut, kterým generátor značí místa kolekce ve stránkách
 ```
 
-Všechny čtyři klíče jsou nepovinné. Odstíny z barvy webu počítá `frame.colors()` tak, aby byl text na rámu a na tlačítkách
-čitelný i u světlé barvy. V rohu rámu je ikona webu z hlavičky úvodní stránky, bez ní první písmeno adresy. Kolekce bez
-`icon` a `color` dostane volnou ikonu a barvu.
+Oba klíče jsou nepovinné, kolekce bez `icon` dostane volnou ikonu. V rohu rámu je ikona webu z hlavičky úvodní stránky,
+bez ní první písmeno adresy.
+
+Barvy má editor na každém webu stejné, žlutou a inkoustovou, a web je nenastavuje. Hodnoty jsou na začátku
+`static/frame.css`, značku sady na ně převádí `frame.brand_css()`.
 
 **Položka vedle své stránky.** Kolekce, která má stránky položek, se upravuje na nich. S atributem `mark` editor ukáže
 i to, kde které pole na stránce je, a klik do stránky otevře pole v panelu. Atribut píše generátor webu:
@@ -175,8 +172,8 @@ nic nemaže. Stránka položky smí ležet v podsložce (`kusy/<id>.html`). Klí
 
 Pole typu `number` hlídá číslo a jednotku, `size` tři rozměry v centimetrech, `hint` je nápověda pod
 polem. Kolekce bez `media` nemá fotky. S `tool = false` nemá vlastní část v rámu editoru a otevírá ji odkaz,
-v ukázce takhle správce mění způsoby dopravy z přehledu objednávek. Ikonu, barvu a místa na stránce (`icon`, `color`,
-`mark`) popisuje § Rám editoru.
+v ukázce takhle správce mění způsoby dopravy z přehledu objednávek. Ikonu a místa na stránce (`icon`, `mark`)
+popisuje § Rám editoru.
 
 ```toml
 [collections.kusy]

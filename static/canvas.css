@@ -28,26 +28,26 @@
   /* rám okna: stín, zaoblené rohy a kolem barva plátna. Leží nad stránkou, kliky pouští */
   #keRoot > .ke-canvas {
     display: block; bottom: 0; z-index: 996; border-radius: 12px 12px 0 0; pointer-events: none;
-    box-shadow: 0 1px 2px rgb(33 23 43 / .08), 0 12px 32px -8px rgb(33 23 43 / .22), 0 0 0 60px var(--ke-canvas);
+    box-shadow: 0 1px 2px rgb(20 18 24 / .08), 0 12px 32px -8px rgb(20 18 24 / .22), 0 0 0 60px var(--bg);
   }
   /* pruh nad oknem: hlášky, adresa stránky a velikost */
-  #keRoot > .ke-stage { display: block; top: 60px; right: 0; z-index: 997; padding: 0 20px; background: var(--ke-canvas); }
+  #keRoot > .ke-stage { display: block; top: 60px; right: 0; z-index: 997; padding: 0 20px; background: var(--bg); }
   .ke-stage__row { display: flex; align-items: center; gap: 12px; height: 52px; }
   .ke-addr { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink-2); font-weight: 500; text-decoration: none; }
   .ke-addr > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ke-addr b { color: var(--ink); font-weight: 600; }
   .ke-addr > .k-ic { flex: none; width: 15px; height: 15px; }
   a.ke-addr:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
-  a.ke-addr:focus-visible { outline: 2px solid var(--ke-brand); outline-offset: 4px; border-radius: 4px; }
+  a.ke-addr:focus-visible { outline: 2px solid var(--ke-ink); outline-offset: 4px; border-radius: 4px; }
   .ke-stage__note { flex: none; margin-left: auto; color: var(--ink-2); font-size: 13px; }
-  .ke-stage .ke-seg { background: color-mix(in oklab, var(--ke-brand) 20%, #fff); }
-  .ke-stage .ke-seg button { justify-content: center; width: 40px; padding: 0; color: var(--ke-on); }
+  .ke-stage .ke-seg { background: var(--line); }
+  .ke-stage .ke-seg button { justify-content: center; width: 40px; padding: 0; color: var(--ink); }
 
   /* náhled a telefon: uložená stránka ve vlastním rámu místo stránky v úpravách */
-  #keRoot > .ke-cover { display: block; right: 0; bottom: 0; z-index: 996; overflow: hidden; background: var(--ke-canvas); }
+  #keRoot > .ke-cover { display: block; right: 0; bottom: 0; z-index: 996; overflow: hidden; background: var(--bg); }
   .ke-cover iframe {
     position: absolute; top: 0; left: 20px; display: block; max-width: none; border: 0; border-radius: 12px 12px 0 0; background: #fff;
-    box-shadow: 0 1px 2px rgb(33 23 43 / .08), 0 12px 32px -8px rgb(33 23 43 / .22); transform-origin: 0 0;
+    box-shadow: 0 1px 2px rgb(20 18 24 / .08), 0 12px 32px -8px rgb(20 18 24 / .22); transform-origin: 0 0;
   }
   .ke-cover--phone iframe { left: 50%; width: 390px; height: 100%; margin-left: -195px; border-radius: 22px 22px 0 0; }
 }

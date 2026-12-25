@@ -1,7 +1,7 @@
 /*
  * pages.css: seznam stránek a zdroj stránky (app.py list_page a source_page) nad tokens.css a components.css, třídy w-.
  * Stránka si ho načítá sama, platí proto u každého hostitele editoru. Karta Nepublikované úpravy a dialog Publikovat
- * jsou v editor.css. Barvy jen z tokenů a z barev částí webu (frame.css), bez nich platí náhradní.
+ * jsou v editor.css. Barvy jen z tokenů.
  */
 
 /* ── Hlášky syncu a deploye nad seznamem, hlavička ── */
@@ -16,17 +16,17 @@
 .w-list tbody > tr:last-child > td:first-child { border-bottom-left-radius: calc(var(--radius-card) - 1px); }
 .w-list tbody > tr:last-child > td:last-child { border-bottom-right-radius: calc(var(--radius-card) - 1px); }
 .w-list .k-thumb { width: 44px; height: 44px; }
-.w-list .k-thumb--empty { background: color-mix(in oklab, var(--ke-c, var(--faint)) 38%, var(--surface)); color: var(--ke-s, var(--ink-2)); }
+.w-list .k-thumb--empty { background: var(--surface-3); color: var(--ink); }
 .w-list .k-thumb--empty > .k-ic { width: 20px; height: 20px; stroke-width: 1.8; }
 .w-acts { display: none; justify-content: flex-end; gap: 2px; min-width: calc(3 * var(--h-control-sm) + 4px); }     /* Upravit stojí ve všech řádcích pod sebou */
 .w-acts .k-ibtn { color: var(--ink-2); }
-.w-acts .k-ibtn:hover { background: color-mix(in oklab, var(--ke-c, var(--faint)) 26%, var(--surface)); color: var(--ink); }
+.w-acts .k-ibtn:hover { background: var(--surface-3); color: var(--ink); }
 .w-list .k-table__actions > .k-btn { margin-right: 4px; }
-.w-list tbody tr.w-row--pend > td { background: color-mix(in oklab, var(--ke-c, var(--tone-warn-icon)) 16%, var(--surface)); }
-.w-list tbody tr.w-row--pend:hover > td { background: color-mix(in oklab, var(--ke-c, var(--tone-warn-icon)) 24%, var(--surface)); }
+.w-list tbody tr.w-row--pend > td { background: var(--ke-tint); }
+.w-list tbody tr.w-row--pend:hover > td { background: var(--ke-soft); }
 .w-list .w-kind { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-2); }
 .w-list .w-kind > .k-ic { width: 13px; height: 13px; color: var(--muted); }
-.w-pendcell { display: inline-flex; align-items: center; gap: 6px; color: var(--ke-s, var(--tone-warn-ink)); font-weight: 600; }
+.w-pendcell { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; }
 .w-open { color: var(--ink); text-decoration: none; font-weight: 500; }
 .w-open:hover { text-decoration: underline; text-underline-offset: 3px; }
 .w-open:focus-visible { outline: none; border-radius: 4px; box-shadow: var(--ring); }
@@ -47,7 +47,7 @@
   .w-list thead { display: none; }
   .w-list tbody tr { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; padding: 10px 8px 10px 16px; border-top: 1px solid var(--line-2); }
   .w-list tbody > tr > td, .w-list tbody > tr > td:is(.is-wrap, :first-child, :last-child) { display: block; height: auto; padding: 0; border: 0; background: none; }
-  .w-list tbody tr.w-row--pend { background: color-mix(in oklab, var(--ke-c, var(--tone-warn-icon)) 16%, var(--surface)); }
+  .w-list tbody tr.w-row--pend { background: var(--ke-tint); }
   .w-list .is-wrap { min-width: 0; }
   .w-list tbody > tr > td.w-col-opt, .w-list .k-table__actions > .k-btn { display: none; }
   .w-list .k-menu > .k-ibtn { width: 44px; height: 44px; }

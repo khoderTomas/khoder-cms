@@ -4,6 +4,15 @@ Verze se řídí [sémantickým verzováním](https://semver.org/lang/cs/). Do v
 verze (0.x.0) změnit rozhraní adaptéru nebo `cms.toml`. Co pak v adaptéru upravit, píše `UPGRADING.md`.
 Opravná verze (0.x.y) rozhraní nemění.
 
+## 0.8.3 (2026-12-25)
+
+Podíl souhlasů v panelu Měření ukazuje jen návštěvníky. Rozhraní adaptéru 1 beze změny.
+
+- Do podílu souhlasů se nepočítá volba z prohlížeče označeného jako interní provoz (`?mereni=interni`) ani z prohlížeče,
+  který řídí program. Dosud se počítaly obě, takže na webu s malou návštěvností panel ukazoval výsledek vlastních zkoušek.
+  Doklad o souhlasu, cookies i výmaz v Google Analytics fungují u všech stejně jako dřív.
+- Návod k instalaci označuje vlastní prohlížeče jako interní provoz už před první zkouškou, ne až po ní.
+
 ## 0.8.2 (2026-12-25)
 
 Klidnější barvy editoru. Rozhraní adaptéru 1 beze změny, klíče `color` v `cms.toml` už motor nečte.

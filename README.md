@@ -8,11 +8,11 @@ navzájem, kód nemá cesty webu a v balíčku není jméno konkrétního webu.
 
 ## Stav
 
-Verze 0.8.2 (`CHANGELOG.md`), rozhraní adaptéru 1. Do repa webu se motor převezme a aktualizuje jako
+Verze 0.8.3 (`CHANGELOG.md`), rozhraní adaptéru 1. Do repa webu se motor převezme a aktualizuje jako
 `git subtree` z tagu, postup a co při nové verzi upravit v adaptéru je v `UPGRADING.md`:
 
 ```
-git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.2 --squash
+git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.3 --squash
 ```
 
 Ukázkový web je v `example/`: šablona
@@ -455,7 +455,10 @@ python cms/measurement.py ga4                         # co nastavit v Google Ana
 **Zkouška.** `python cms/tests/shop_world.py --root .` spustí kopii webu a k ní editor, konverze v něm mají označení
 zkušební. Mimo ostrou adresu webu server do Googlu nic neposílá a Tag Manager se načte jen v ladění. `?mereni=ladeni`
 v adrese ukáže každou událost i požadavek, který kvůli ní odešel, `?mereni=konec` panel zavře. `?mereni=interni` označí
-prohlížeč jako interní provoz, `?mereni=verejne` označení zruší.
+prohlížeč jako interní provoz, `?mereni=verejne` označení zruší. Interní provoz nejde do součtu konverzí ani do podílu
+souhlasů, doklad o souhlasu se uloží i jemu. Do podílu souhlasů se nepočítá ani prohlížeč, který řídí program
+(`navigator.webdriver`, třeba Playwright). Jeho návštěvu a konverze odliší jen `?mereni=interni`, automatická zkouška ostrého
+webu proto začíná na téhle adrese.
 
 **Meze.** Modul umí Google Analytics 4 a Google Ads. Vložené video, mapa a reCAPTCHA potřebují souhlas zvlášť, lišta za ně
 neručí. Hodnota nákupu je bez DPH a bez dopravy. Kdo povolí měření až na druhé stránce a nepřišel z kampaně, má u konverze

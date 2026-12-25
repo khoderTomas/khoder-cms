@@ -135,6 +135,21 @@ class ConsentTest(ServerCase):
         self.assertEqual(self.w.mdb("SELECT * FROM consents"), [])
         self.assertEqual([(d["what"], d["count"]) for d in self.w.mdb("SELECT * FROM days")], [("denied", 1)])
 
+    def test_own_decisions_leave_proof_but_are_not_counted(self):
+        """Přehled ukazuje návštěvníky. Interní provoz a prohlížeč, který řídí program, mají doklad i výmaz v GA4 jako oni."""
+        visitor = [("analytics marketing", 1), ("denied", 1), ("revoked", 1)]
+        for kw, counted in (({"sent": "mereni_interni=1"}, []), ({"automated": True}, []), ({"sent": "mereni_interni=0"}, visitor),
+                            ({"automated": False}, visitor), ({}, visitor)):
+            with self.subTest(kw):
+                self.w.reset()
+                self.assertIn(".analytics-marketing." + VISITOR, self.consent("all", ALL, **kw)[1][0])
+                self.assertEqual(self.consent("none", [], before=ALL, client=CLIENT, **kw)[0].status, 200)
+                self.assertRegex(self.consent("none", [], visitor="", **kw)[1][0], r"^mereni_souhlas=1\.1\.\d{10}\.0\.;")
+                self.assertEqual(self.proofs(), [(1, "analytics marketing"), (1, "")])
+                self.assertEqual([(d["what"], d["count"]) for d in self.w.mdb("SELECT * FROM days ORDER BY what")], counted)
+                c, n = self.overview()["consent"], len(counted) // 3
+                self.assertEqual((c["granted"], c["both"], c["denied"], c["revoked"], c["forget"]), (n, n, n, n, [CLIENT]))
+
     def test_withdrawal_deletes_cookies_of_tags_and_asks_to_forget_in_ga4(self):
         self.consent("all", ALL)
         r, set_cookies = self.consent("none", [], before=ALL, client=CLIENT,

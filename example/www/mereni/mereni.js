@@ -328,9 +328,11 @@
     Object.keys(TAGS).filter(gone).forEach(wipe);
     if (stop) remember(); else if (purposes.length) apply(purposes.filter(p => !running.includes(p)));
     hide();
-    // odmítnutí se nijak neoznačí; odvolání nese číslo souhlasu, ke kterému patří, a číslo, na které má GA4 zapomenout
+    // odmítnutí se nijak neoznačí; odvolání nese číslo souhlasu, ke kterému patří, a číslo, na které má GA4 zapomenout.
+    // automated: prohlížeč řídí program (zkouška webu, robot), jeho volba do přehledu souhlasů nepatří
     const message = { how: how, purposes: purposes, before: before.purposes, revision: consent.revision, time: choice.time,
-      id: purposes.length || revoked.length ? id : '', client: revoked.includes('analytics') ? client : '' };
+      id: purposes.length || revoked.length ? id : '', client: revoked.includes('analytics') ? client : '',
+      automated: navigator.webdriver === true };
     const sent = announce(message, revoked.length > 0);
     // server smaže i cookies, na které skript nevidí; stránka se pak načte znovu bez značek
     if (stop) Promise.race([sent, new Promise(ok => setTimeout(ok, 1500))]).then(() => location.reload());

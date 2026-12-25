@@ -388,9 +388,9 @@ Kroky 1 až 4 udělejte dřív, než návštěvníci uvidí lištu. Souhlas, kte
 7. **Nastavení účtů.** Co zapnout v Google Analytics a v Google Ads, vypisuje panel. Co jde ověřit zvenku, k tomu ukáže
    Nastavené, nebo Zbývá nastavit. Prodává-li web, vložte v panelu i klíč Measurement Protocolu, nákup pak hlásí server.
 8. **Zkouška.** `curl -s -o /dev/null -w '%{http_code}\n' https://www.mojedilna.cz/mereni/lib/Site.php` vrátí `404`.
-   Otevřete `https://www.mojedilna.cz/?mereni=ladeni`, měření povolte a projděte web: panel u každé události ukáže, co
-   nesedí s plánem a co kvůli ní odešlo. `?mereni=konec` ho zavře. V každém vlastním prohlížeči pak jednou otevřete
-   `https://www.mojedilna.cz/?mereni=interni`, vaše návštěvy se do přehledů nezapočítají.
+   V každém vlastním prohlížeči nejdřív jednou otevřete `https://www.mojedilna.cz/?mereni=interni`, vaše návštěvy ani volba
+   v liště se do přehledů nezapočítají. Pak otevřete `https://www.mojedilna.cz/?mereni=ladeni`, měření povolte a projděte
+   web: panel u každé události ukáže, co nesedí s plánem a co kvůli ní odešlo. `?mereni=konec` ho zavře.
 
 Měření nemá vlastní cron. Co neodešlo, posílá znovu při dalším požadavku a s úklidem prodeje a poptávek.
 

@@ -1,66 +1,59 @@
 /*
- * frame.css: rám editoru Khoder CMS (HTML dává frame.py a editor.js) a barvy částí webu.
+ * frame.css: rám a barvy editoru Khoder CMS (HTML dává frame.py a editor.js).
  *
  * Široké okno s myší: vlevo sloupec částí webu, nahoře nástroje, obsah má zaoblený roh a stránka v úpravách stojí
- * jako okno vedle panelu (canvas.css). Užší okno a dotyk: hlavička v barvě části, části webu ve spodní liště
+ * jako okno vedle panelu (canvas.css). Užší okno a dotyk: hlavička v barvě rámu, části webu ve spodní liště
  * a stránka přes celou šířku. Podmínku širokého okna má i frame.WIDE a editor.js.
- * --ke-c = plná barva části (text na ní --ke-on), --ke-s = její sytý tón pro čáry a text na bílé.
- * Barvy odvozené z barvy webu (--ke-brand, --ke-frame, --ke-canvas, --ke-on) dává brand.css (frame.brand_css).
- * Nad stránkou webu platí jen v prvcích editoru, proto mají všechna pravidla předponu ke-.
+ * Barvy jsou pro všechny weby stejné: rám žlutý, vybraná část, hlavní akce a počty inkoustové, obsah v šedých sady
+ * (tokens.css). Značku sady na ně převádí brand.css (frame.brand_css), nad stránkou webu jen v prvcích editoru.
  */
 @font-face { font-family: "KE Geist"; src: url("fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: fallback; }
 
-/* ── barvy částí: stejná světlost a sytost, mění se jen odstín. web = věci celého webu (panel Změny) ── */
-.ke-c--blue   { --ke-c: oklch(.8 .105 245);  --ke-s: oklch(.5 .15 255); }
-.ke-c--amber  { --ke-c: oklch(.83 .15 82);   --ke-s: oklch(.52 .115 68); }
-.ke-c--mint   { --ke-c: oklch(.83 .12 168);  --ke-s: oklch(.48 .1 170); }
-.ke-c--coral  { --ke-c: oklch(.75 .145 25);  --ke-s: oklch(.52 .19 25); }
-.ke-c--pink   { --ke-c: oklch(.79 .125 340); --ke-s: oklch(.52 .18 345); }
-.ke-c--lime   { --ke-c: oklch(.85 .15 125);  --ke-s: oklch(.48 .115 130); }
-.ke-c--violet { --ke-c: oklch(.79 .11 295);  --ke-s: oklch(.52 .17 295); }
-.ke-c--cyan   { --ke-c: oklch(.84 .1 210);   --ke-s: oklch(.48 .09 220); }
-.ke-c--web    { --ke-c: var(--ke-canvas-2);  --ke-s: var(--ke-brand); }
+/* ── barvy editoru: motiv Žlutá administrace, ze které je i sada. Inkoust má na žluté 11,5 : 1, na jejím tmavším konci
+   (--ke-amber) 8,6 : 1. Na bílé žlutá nenese text ani informaci (1,6 : 1), tam stojí inkoust.
+   Světle žlutá je hláška a hlavička toho, co čeká (--ke-soft), a o stupeň světlejší řádek, který čeká nebo se změnil (--ke-tint) ── */
+:root { --ke-yellow: #FBC32F; --ke-amber: #F19F0E; --ke-soft: #FCEFC7; --ke-tint: #FFF5E0; --ke-ink: #141218; --ke-graphite: #2C2933; }
 
 /* ── část webu: dlaždice s ikonou a název. Základ je spodní lišta, sloupec vlevo přidá široké okno ── */
 .ke-rail {
   position: fixed; right: 0; bottom: 0; left: 0; z-index: 1002;
   display: flex; align-items: stretch; margin: 0; padding: 0 0 env(safe-area-inset-bottom);
   overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none;
-  background: var(--ke-frame); color: #fff; font: 500 12px/1.2 var(--f-sans);
+  background: var(--ke-yellow); color: var(--ke-ink); font: 500 12px/1.2 var(--f-sans);
 }
 .ke-rail::-webkit-scrollbar { display: none; }
 .ke-rail .ke-rail__web, .ke-rail__gap, .ke-rail__end { display: none; }
 .ke-rail__web img, .ke-rail__web b {
   display: grid; place-items: center; box-sizing: border-box; width: 38px; max-width: none; height: 38px; padding: 3px; border-radius: 11px;
-  background: #fff; color: var(--ke-brand); font: 700 18px/1 var(--f-sans); object-fit: contain;
+  background: #fff; color: var(--ke-ink); font: 700 18px/1 var(--f-sans); object-fit: contain;
 }
 .ke-rail .ke-part, .ke-links .ke-part {
   position: relative; box-sizing: border-box; display: flex; flex: 1 0 auto; flex-direction: column; align-items: center; gap: 4px;
-  min-width: 52px; margin: 0; padding: 9px 2px 7px; border: 0; border-radius: 0; background: none; box-shadow: none;
-  color: rgb(255 255 255 / .94); font: 500 11px/1.2 var(--f-sans); letter-spacing: -.01em; text-align: center; text-decoration: none; text-transform: none;
+  min-width: 50px; margin: 3px 1px; padding: 6px 1px 4px; border: 0; border-radius: 12px; background: none; box-shadow: none;
+  color: inherit; font: 500 11px/1.2 var(--f-sans); letter-spacing: -.01em; text-align: center; text-decoration: none; text-transform: none;
   white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
-.ke-part__i { position: relative; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: var(--ke-c); color: var(--ke-on); }
+.ke-part__i { position: relative; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: rgb(20 18 24 / .08); }
 .ke-part__i > .k-ic { width: 19px; height: 19px; stroke-width: 2; }
 .ke-part__n {
   position: absolute; top: -5px; right: -9px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; box-sizing: border-box;
-  background: #fff; box-shadow: 0 0 0 2.5px var(--ke-frame, #fff); color: var(--ke-s, var(--ke-brand)); font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; letter-spacing: 0;
+  background: var(--ke-ink); box-shadow: 0 0 0 2.5px var(--ke-yellow); color: var(--ke-yellow); font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; letter-spacing: 0;
 }
 .ke-part__n:is([hidden], :empty, [data-zero]) { display: none; }
 .ke-part--tool .ke-part__i { background: none; color: inherit; }
-.ke-part--publish .ke-part__i { background: #fff; color: var(--ke-brand); }
-.ke-rail .ke-part[aria-current] { background: var(--ke-c); color: var(--ke-on); font-weight: 650; }
-.ke-rail .ke-part[aria-current] .ke-part__i { background: var(--ke-on); color: var(--ke-c); }
-.ke-rail .ke-part[aria-current] .ke-part__n { box-shadow: 0 0 0 2.5px var(--ke-c); }
-.ke-rail .ke-part[aria-pressed] { background: rgb(255 255 255 / .16); }
-.ke-rail .ke-part:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
-.ke-rail .ke-part[aria-current]:focus-visible { outline-color: var(--ke-on); }
+.ke-part--publish .ke-part__i { background: var(--ke-ink); color: var(--ke-yellow); }
+.ke-part[aria-current] { background: var(--ke-ink); color: #fff; font-weight: 650; }
+.ke-part[aria-current] .ke-part__i { background: rgb(255 255 255 / .12); color: var(--ke-yellow); }
+.ke-part[aria-current] .ke-part__n { background: var(--ke-yellow); box-shadow: 0 0 0 2.5px var(--ke-ink); color: var(--ke-ink); }
+.ke-rail .ke-part[aria-pressed] { background: rgb(20 18 24 / .14); }
+.ke-rail .ke-part:focus-visible { outline: 2px solid var(--ke-ink); outline-offset: -2px; }
+.ke-rail .ke-part[aria-current]:focus-visible { outline-color: var(--ke-yellow); outline-offset: -5px; }
 .ke-rail .ke-part:disabled { opacity: .55; cursor: default; }
-@media (hover: hover) { .ke-rail .ke-part:not([aria-current], :disabled):hover { background: rgb(255 255 255 / .1); } }
+@media (hover: hover) { .ke-rail .ke-part:not([aria-current], :disabled):hover { background: rgb(20 18 24 / .08); } }
 
 /* spodní lišta se sedmi a víc dlaždicemi: užší popisky, a kdyby se ani tak nevešly, posouvá se a Publikovat drží vpravo */
 .ke-rail:has(> .ke-part:nth-child(9)) .ke-part { min-width: 44px; padding-inline: 1px; font-size: 10.5px; }
-.ke-rail > .ke-part--publish { position: sticky; right: 0; background: var(--ke-frame); }
+.ke-rail:has(> .ke-part:nth-child(9)) > .ke-part--publish { position: sticky; right: 0; background: var(--ke-yellow); box-shadow: 0 0 0 3px var(--ke-yellow); }
 
 /* ── nástroj s ikonou a popiskem (lišta nahoře, na telefonu řádek nad stránkou) ── */
 .ke-tool {
@@ -68,7 +61,8 @@
   color: inherit; font: 500 14px/1 var(--f-sans); text-decoration: none; white-space: nowrap; cursor: pointer;
 }
 .ke-tool > .k-ic { width: 17px; height: 17px; stroke-width: 2; }
-.ke-num { box-sizing: border-box; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 7px; background: rgb(255 255 255 / .2); font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; }
+.ke-num { box-sizing: border-box; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 7px; background: var(--ke-ink); color: var(--ke-yellow); font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+.ke-num[data-zero] { background: rgb(20 18 24 / .08); color: inherit; font-weight: 600; }
 
 /* ── přepínač: jedna z možností svítí ── */
 .ke-seg { display: inline-flex; flex: none; box-sizing: border-box; max-width: 100%; padding: 3px; overflow-x: auto; scrollbar-width: none; border-radius: 10px; background: var(--line-2); }
@@ -77,41 +71,40 @@
   display: inline-flex; flex: none; align-items: center; gap: 6px; height: 32px; margin: 0; padding: 0 13px; border: 0; border-radius: 8px; background: none; box-shadow: none;
   color: var(--ink-2); font: 500 14px/1 var(--f-sans); white-space: nowrap; cursor: pointer;
 }
-.ke-seg button[aria-checked="true"] { background: #fff; box-shadow: 0 1px 2px rgb(33 23 43 / .18); color: var(--ink); font-weight: 600; }
-.ke-seg button:focus-visible { outline: 2px solid var(--ke-s, var(--ke-brand)); outline-offset: -2px; }
-.ke-seg--part button[aria-checked="true"] { background: var(--ke-c); color: var(--ke-on); }
+.ke-seg button[aria-checked="true"] { background: #fff; box-shadow: 0 1px 2px rgb(20 18 24 / .18); color: var(--ink); font-weight: 600; }
+.ke-seg button:focus-visible { outline: 2px solid var(--ke-ink); outline-offset: -2px; }
 .ke-seg__n { font-size: 12.5px; font-weight: 500; opacity: .8; }
 @media (pointer: coarse) {
   .ke-seg button { height: 44px; }
   .ke-seg--part button { padding: 0 16px; font-size: 15px; }
 }
 
-/* ── úprava stránky: hlavička v barvě části, pod ní nástroje stránky ── */
+/* ── úprava stránky: hlavička, pod ní nástroje stránky ── */
 .ke-root:not(:popover-open) { display: contents !important; }          /* mimo široké okno obal bez vlastního boxu */
 .ke-stage, .ke-canvas, .ke-cover, .ke-top { display: none; }
 body.ke-edit { padding-top: 60px; padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
 .ke-bar {
   position: fixed; top: 0; right: 0; left: 0; z-index: 1000; box-sizing: border-box; display: flex; align-items: center; gap: 8px;
-  height: 60px; padding: 0 12px 0 4px; background: var(--ke-c); color: var(--ke-on);
+  height: 60px; padding: 0 12px 0 4px; background: var(--ke-yellow); color: var(--ke-ink);
 }
 .ke-back { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -4px; border-radius: 10px; color: inherit; }
 .ke-back > .k-ic { width: 24px; height: 24px; stroke-width: 2; }
 .ke-pagesel { position: relative; flex: 1 1 0; min-width: 0; }
 .ke-pagesel > select {
   appearance: none; box-sizing: border-box; width: 100%; height: 44px; margin: 0; padding: 0 34px 0 14px; border: 0; border-radius: 10px;
-  background: rgb(255 255 255 / .42); color: inherit; font: 600 16px/1.2 var(--f-sans); text-overflow: ellipsis; cursor: pointer;
+  background: #fff; color: inherit; font: 600 16px/1.2 var(--f-sans); text-overflow: ellipsis; cursor: pointer;
 }
 .ke-pagesel > select:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 .ke-pagesel > select option { background: #fff; color: #1d1c1a; }
 .ke-pagesel > .k-ic { position: absolute; top: 50%; right: 12px; width: 16px; height: 16px; margin-top: -8px; stroke-width: 2; opacity: .85; pointer-events: none; }
-.ke-bar .ke-seg { padding: 0; background: rgb(255 255 255 / .34); }
+.ke-bar .ke-seg { padding: 0; background: rgb(20 18 24 / .08); }
 .ke-bar .ke-seg button { height: 44px; padding: 0 10px; border: 3px solid transparent; border-radius: 11px; background-clip: padding-box; box-shadow: none; color: inherit; }     /* reaguje celá výška, vybraná má kolem sebe okraj */
 .ke-bar .ke-spacer, .ke-bar .ke-tool, .ke-bar .ke-line { display: none; }
-.ke-bar .ke-tool[aria-pressed] { background: rgb(255 255 255 / .42); }
-.ke-toolrow { display: flex; gap: 8px; box-sizing: border-box; padding: 8px 12px; overflow-x: auto; scrollbar-width: none; background: var(--ke-canvas); }
+.ke-bar .ke-tool[aria-pressed] { background: rgb(20 18 24 / .14); }
+.ke-toolrow { display: flex; gap: 8px; box-sizing: border-box; padding: 8px 12px; overflow-x: auto; scrollbar-width: none; background: var(--bg); }
 .ke-toolrow::-webkit-scrollbar { display: none; }
-.ke-toolrow .ke-tool { flex: 1 0 auto; justify-content: center; gap: 6px; height: 44px; padding: 0 9px; background: #fff; color: var(--ke-brand); font-weight: 550; }
-.ke-toolrow .ke-tool[aria-pressed] { background: var(--ke-brand); color: #fff; }
+.ke-toolrow .ke-tool { flex: 1 0 auto; justify-content: center; gap: 6px; height: 44px; padding: 0 9px; background: #fff; color: var(--ke-ink); font-weight: 550; }
+.ke-toolrow .ke-tool[aria-pressed] { background: var(--ke-ink); color: #fff; }
 
 /* náhled mimo široké okno: uložená stránka mezi hlavičkou a spodní lištou, z obou se dá odejít */
 body:not(.ke-wide) .ke-cover { position: fixed; inset: 60px 0 calc(66px + env(safe-area-inset-bottom)); z-index: 996; display: block; background: var(--surface); }
@@ -123,32 +116,32 @@ body:not(.ke-wide) .ke-cover iframe { display: block; width: 100%; height: 100%;
 .ke-banners .k-notice__body { display: flex; flex-direction: column; gap: 2px; }
 .ke-banners .k-notice__action { display: flex; gap: 6px; align-items: center; }
 
-/* ── panel (KE.sheet) v rámu editoru: hlavička v barvě části, které se týká. Telefon ho má přes celou obrazovku ── */
+/* ── panel (KE.sheet) v rámu editoru. Telefon ho má přes celou obrazovku a hlavičku v barvě rámu ── */
 .k-drawer.ke-panel { top: 0; bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 1050; border: 0; }
 .k-drawer.ke-panel:focus { outline: none; }
-.ke-panel .k-drawer__head { box-sizing: border-box; flex: none; min-height: 64px; padding: 8px 8px 8px 14px; border: 0; background: var(--ke-c); color: var(--ke-on); }
+.ke-panel .k-drawer__head { box-sizing: border-box; flex: none; min-height: 64px; padding: 8px 8px 8px 14px; border: 0; border-bottom: 1px solid var(--line-2); background: var(--surface); color: var(--ke-ink); }
 .ke-panel .k-drawer__head :is(.k-drawer__title, .k-drawer__sub, .k-ibtn) { color: inherit; }
 .ke-panel .k-drawer__title { display: -webkit-box; overflow: hidden; font-size: 18px; font-weight: 650; line-height: 1.2; letter-spacing: -.01em; white-space: normal; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.ke-panel .k-drawer__head .k-ibtn:hover { background: rgb(255 255 255 / .42); }
-.ke-panel .k-drawer__head :is(button, a):focus-visible { outline: 2px solid var(--ke-on); outline-offset: -2px; box-shadow: none; }
+.ke-panel .k-drawer__head .k-ibtn:hover { background: rgb(20 18 24 / .08); }
+.ke-panel .k-drawer__head :is(button, a):focus-visible { outline: 2px solid var(--ke-ink); outline-offset: -2px; box-shadow: none; }
 .ke-panel .k-drawer__body { min-height: 0; padding: 16px 16px 24px; overscroll-behavior: contain; scrollbar-width: none; }
 .ke-panel .k-drawer__body::-webkit-scrollbar { display: none; }
 .ke-panel .k-drawer__foot { flex: none; }
-.ke-head__up { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 36px; margin: 0; padding: 0 12px 0 6px; border: 0; border-radius: 10px; background: rgb(255 255 255 / .42); color: inherit; font: 550 14px/1 var(--f-sans); white-space: nowrap; cursor: pointer; }
-.ke-head__up:hover { background: rgb(255 255 255 / .62); }
+.ke-head__up { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 36px; margin: 0; padding: 0 12px 0 6px; border: 0; border-radius: 10px; background: var(--surface-3); color: inherit; font: 550 14px/1 var(--f-sans); white-space: nowrap; cursor: pointer; }
+.ke-head__up:hover { background: var(--line); }
 .ke-head__up > .k-ic { width: 18px; height: 18px; stroke-width: 2; }
 .ke-head__thumb { flex: none; width: 42px; height: 42px; border-radius: 11px; box-shadow: 0 0 0 2px #fff; object-fit: cover; }
-.ke-head__i { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--ke-on); color: var(--ke-c); }
+.ke-head__i { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--ke-ink); color: var(--ke-yellow); }
 .ke-head__i > .k-ic { width: 20px; height: 20px; stroke-width: 2; }
 .ke-head__sub { margin: 2px 0 0; font-size: 13px; line-height: 1.3; }
 /* oddíly panelu SEO a druhy textů v panelu Další texty: přepínač, co se nevejde na řádek, pokračuje na dalším */
 .ke-panel :is(.ke-seo-tabs, .ke-xt-seg) { flex: none; display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; box-sizing: border-box; padding: 3px; overflow: visible; border: 0; border-radius: 10px; background: var(--line-2); }
 .ke-panel .ke-seo-tabs { margin: 16px 16px 0; }
 .ke-panel :is(.ke-seo-tabs .k-tab, .ke-xt-seg .k-seg__opt) { flex: 0 0 auto; gap: 6px; height: 32px; padding: 0 10px; border-radius: 8px; color: var(--ink-2); font-size: 13.5px; font-weight: 500; }
-.ke-panel .ke-seo-tabs .k-tab[aria-selected="true"], .ke-panel .ke-xt-seg .k-seg__opt[aria-checked="true"] { background: #fff; box-shadow: 0 1px 2px rgb(33 23 43 / .18); color: var(--ink); font-weight: 600; }
+.ke-panel .ke-seo-tabs .k-tab[aria-selected="true"], .ke-panel .ke-xt-seg .k-seg__opt[aria-checked="true"] { background: #fff; box-shadow: 0 1px 2px rgb(20 18 24 / .18); color: var(--ink); font-weight: 600; }
 .ke-panel .ke-seo-tabs .k-tab::after { content: none; }
 .ke-panel :is(.ke-seo-tabs .k-count, .ke-xt-seg .k-seg__count) { min-width: 0; height: auto; padding: 0; background: none; color: inherit; font-size: 12.5px; font-weight: 500; opacity: .8; }
-.ke-panel :is(.ke-seo-tabs .k-tab, .ke-xt-seg .k-seg__opt):focus-visible { outline: 2px solid var(--ke-s); outline-offset: -2px; border-radius: 8px; }
+.ke-panel :is(.ke-seo-tabs .k-tab, .ke-xt-seg .k-seg__opt):focus-visible { outline: 2px solid var(--ke-ink); outline-offset: -2px; border-radius: 8px; }
 @media (pointer: coarse) {
   .ke-head__up { height: 44px; }
   .ke-panel :is(.ke-seo-tabs .k-tab, .ke-xt-seg .k-seg__opt) { height: 44px; padding: 0 9px; }
@@ -162,6 +155,7 @@ body:not(.ke-wide) .ke-cover iframe { display: block; width: 100%; height: 100%;
   .ke-banners .k-notice__action { flex: 1 0 100%; gap: 8px; margin: 2px 0 0; }
   .ke-banners .k-notice__action > .k-btn { flex: 1 1 auto; }
   .k-drawer.ke-panel { width: 100vw; }
+  .ke-panel .k-drawer__head { border: 0; background: var(--ke-yellow); }
   .ke-seg--part:has(> :nth-child(3)) button { padding: 0 8px; font-size: 13.5px; }        /* tři stavy se vejdou vedle sebe */
   .ke-panel .ke-xt-seg .k-seg__opt { padding: 0 8px; font-size: 12.5px; }
   .ke-panel .ke-head--up { padding: 0 12px 0 4px; }
@@ -170,10 +164,10 @@ body:not(.ke-wide) .ke-cover iframe { display: block; width: 100%; height: 100%;
   .ke-head--up .ke-head__up > .k-ic { width: 24px; height: 24px; }
   .ke-panel .ke-head__save { display: inline-flex; height: 44px; padding: 0 18px; font-size: 15px; }
   /* záložky: formulář a stránka, které se týká */
-  .ke-sheet--tabs .ke-tabs { flex: none; display: flex; gap: 4px; padding: 0 16px; background: var(--ke-c); }
-  .ke-tabs button { flex: 1; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 12px 12px 0 0; background: rgb(255 255 255 / .3); color: var(--ke-on); font: 550 15px/1 var(--f-sans); cursor: pointer; }
+  .ke-sheet--tabs .ke-tabs { flex: none; display: flex; gap: 4px; padding: 0 16px; background: var(--ke-yellow); }
+  .ke-tabs button { flex: 1; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 12px 12px 0 0; background: rgb(20 18 24 / .08); color: var(--ke-ink); font: 550 15px/1 var(--f-sans); cursor: pointer; }
   .ke-tabs button[aria-selected="true"] { background: #fff; font-weight: 650; }
-  .ke-tabs button:focus-visible { outline: 2px solid var(--ke-on); outline-offset: -4px; }
+  .ke-tabs button:focus-visible { outline: 2px solid var(--ke-ink); outline-offset: -4px; }
   .k-drawer.ke-sheet--page { bottom: auto; }
   .ke-sheet--page > :not(.k-drawer__head, .ke-tabs) { display: none; }
   body.ke-onpage { padding-top: 108px; }
@@ -192,70 +186,76 @@ body:not(.ke-wide) .ke-cover iframe { display: block; width: 100%; height: 100%;
   .ke-bar :is(#keChanges, #kePublish) { display: none; }                /* ty má spodní lišta */
 }
 
-/* ── přehledové stránky samostatného editoru: hlavička v barvě části, pod ní obsah ── */
+/* ── přehledové stránky samostatného editoru: hlavička, pod ní obsah. Mimo široké okno je hlavička zároveň horní lišta,
+   proto má barvu rámu ── */
 .ke-app { background: var(--bg); padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
 .ke-shell > .k-main { margin: 0; padding: 0; }
 .ke-shell .k-wrap { --ke-x: 16px; --ke-gap: 16px; gap: var(--ke-gap); max-width: none; margin: 0; padding: 0 var(--ke-x) 24px; }
 .ke-shell .k-page-head {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 calc(-1 * var(--ke-x)); padding: calc(12px + env(safe-area-inset-top)) var(--ke-x) 12px;
-  border: 0; background: var(--ke-c); color: var(--ke-on);
+  border: 0;
 }
 .ke-shell .k-page-head::before { content: none; }
 .ke-shell .k-page-head__text { flex: 1 1 130px; min-width: 0; }
 .ke-shell .k-page-head__text:has(.k-lead) { flex-basis: 220px; }
-.ke-shell .k-page-head :is(.k-h1, .k-meta, .k-lead, .k-meta b) { color: inherit; }
 .ke-shell .k-page-head .k-h1 { font-size: 21px; font-weight: 650; line-height: 1.2; letter-spacing: -.01em; }
 .ke-shell .k-page-head .k-meta { margin-top: 3px; font-size: 13px; }
-.ke-shell .k-page-head .k-meta__dv { background: currentColor; opacity: .35; }
 .ke-shell .k-page-head .k-lead { margin-top: 3px; font-size: 13.5px; line-height: 1.4; }
-.ke-shell .k-page-head .k-btn--secondary { border-color: transparent; background: rgb(255 255 255 / .5); color: var(--ke-on); font-weight: 550; }
-.ke-shell .k-page-head .k-btn--secondary > .k-ic { color: inherit; }
-.ke-shell .k-page-head .k-btn--secondary:hover { background: rgb(255 255 255 / .72); }
 :is(.ke-app, .ke-edit) > .k-toasts { bottom: calc(82px + env(safe-area-inset-bottom)); z-index: 1400; }
 .ke-shell .ke-toolrow { margin: 0 calc(-1 * var(--ke-x)); padding: 0 var(--ke-x); }
 .ke-who { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px 24px; }
 .ke-who form { display: contents; }
 
-/* záložky stránky (Měření) visí na hlavičce, vybraná má barvu plochy pod ní */
-.ke-shell .k-page-head + .k-tabs { gap: 2px; margin: calc(-1 * var(--ke-gap)) calc(-1 * var(--ke-x)) 0; padding: 0 var(--ke-x); border: 0; background: var(--ke-c); }
-.ke-shell .k-page-head + .k-tabs .k-tab { height: 44px; padding: 0 14px; border-radius: 12px 12px 0 0; color: var(--ke-on); font-size: 14px; }
-.ke-shell .k-page-head + .k-tabs .k-tab > .k-ic { color: inherit; }
-.ke-shell .k-page-head + .k-tabs .k-tab[aria-selected="true"] { background: var(--bg); }
-.ke-shell .k-page-head + .k-tabs .k-tab::after { content: none; }
-.ke-shell .k-page-head + .k-tabs .k-tab:focus-visible { outline-color: var(--ke-on); border-radius: 12px 12px 0 0; }
+@media not all and (min-width: 1100px) and (pointer: fine) {
+  .ke-shell .k-page-head { background: var(--ke-yellow); color: var(--ke-ink); }
+  .ke-shell .k-page-head :is(.k-h1, .k-meta, .k-lead, .k-meta b) { color: inherit; }
+  .ke-shell .k-page-head .k-meta__dv { background: currentColor; opacity: .35; }
+  .ke-shell .k-page-head .k-btn--secondary { border-color: transparent; background: rgb(255 255 255 / .5); color: inherit; font-weight: 550; }
+  .ke-shell .k-page-head .k-btn--secondary > .k-ic { color: inherit; }
+  .ke-shell .k-page-head .k-btn--secondary:hover { background: rgb(255 255 255 / .72); }
+  /* záložky stránky (Měření) visí na hlavičce, vybraná má barvu plochy pod ní */
+  .ke-shell .k-page-head + .k-tabs { gap: 2px; margin: calc(-1 * var(--ke-gap)) calc(-1 * var(--ke-x)) 0; padding: 0 var(--ke-x); border: 0; background: var(--ke-yellow); }
+  .ke-shell .k-page-head + .k-tabs .k-tab { height: 44px; padding: 0 14px; border-radius: 12px 12px 0 0; color: var(--ke-ink); font-size: 14px; }
+  .ke-shell .k-page-head + .k-tabs .k-tab > .k-ic { color: inherit; }
+  .ke-shell .k-page-head + .k-tabs .k-tab[aria-selected="true"] { background: var(--bg); }
+  .ke-shell .k-page-head + .k-tabs .k-tab::after { content: none; }
+  .ke-shell .k-page-head + .k-tabs .k-tab:focus-visible { outline-color: var(--ke-ink); border-radius: 12px 12px 0 0; }
+}
 
-/* co čeká na publikaci, má hlavičku v tónu své části, stejně jako řádky stránek pod ní */
-.ke-shell .w-pend > .k-card__head { border-bottom-color: transparent; border-radius: calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0; background: color-mix(in oklab, var(--ke-c) 30%, var(--surface)); }
+/* co čeká na publikaci, má světle žlutou hlavičku */
+.ke-shell .w-pend > .k-card__head { border-bottom-color: transparent; border-radius: calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0; background: var(--ke-soft); }
 .ke-shell .w-pend > .k-card__head .k-card__meta { color: var(--ink-2); }
 
+/* hlavní akce v obsahu je černá se žlutou ikonou */
+:is(.ke-app, .ke-ui, .ke-login) .k-btn--primary > .k-ic { color: var(--ke-yellow); }
+
 /* hláška, která po člověku něco chce, má barevnou plochu; věcná je bílá */
-:is(.ke-app, .ke-ui, .ke-login) .k-notice.k-notice--warn { border-color: transparent; background: color-mix(in oklab, oklch(.84 .16 84) 32%, #fff); color: var(--ink); }
+:is(.ke-app, .ke-ui, .ke-login) .k-notice.k-notice--warn { border-color: transparent; background: var(--ke-soft); color: var(--ink); }
 :is(.ke-app, .ke-ui, .ke-login) .k-notice.k-notice--err { border-color: transparent; background: color-mix(in oklab, var(--err) 14%, #fff); color: var(--ink); }
 
-/* hostitel s vlastním rámem: obsah v barvě části (rozestupy dál dává hostitel) a nad ním části webu v řádku, počet za popiskem */
-.ke-hosted { display: contents; --ke-on: var(--ink); }
+/* hostitel s vlastním rámem: nad obsahem části webu v řádku, počet za popiskem */
 .ke-links { display: flex; flex-wrap: wrap; gap: 8px; }
-.ke-links .ke-part { flex: 0 0 auto; flex-direction: row; gap: 9px; min-height: 44px; padding: 5px 14px 5px 6px; border-radius: 10px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); color: var(--ink); font-size: 13px; }
+.ke-links .ke-part { flex: 0 0 auto; flex-direction: row; gap: 9px; min-height: 44px; margin: 0; padding: 5px 14px 5px 6px; border-radius: 10px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); color: var(--ink); font-size: 13px; }
 .ke-links .ke-part:has(.ke-part__n:not([hidden], :empty, [data-zero])) { padding-right: 42px; }
-.ke-links .ke-part__i { position: static; }
-.ke-links .ke-part__n { top: calc(50% - 10px); right: 12px; min-width: 20px; height: 20px; background: var(--ke-s); box-shadow: none; color: #fff; line-height: 20px; }
-.ke-links .ke-part[aria-current] { background: var(--ke-c); box-shadow: none; color: var(--ke-on); font-weight: 650; }
-.ke-links .ke-part[aria-current] .ke-part__i { background: var(--ke-on); color: var(--ke-c); }
-.ke-links .ke-part[aria-current] .ke-part__n { background: var(--ke-on); }
+.ke-links .ke-part__i { position: static; background: var(--surface-3); }
+.ke-links .ke-part__n { top: calc(50% - 10px); right: 12px; min-width: 20px; height: 20px; line-height: 20px; }
+.ke-links .ke-part .ke-part__n { box-shadow: none; }
+.ke-links .ke-part[aria-current] { background: var(--ke-ink); box-shadow: none; color: #fff; }
+.ke-links .ke-part[aria-current] .ke-part__i { background: rgb(255 255 255 / .12); }
 .ke-links .ke-part:focus-visible { outline: 2px solid var(--link-ink); outline-offset: 2px; }
 
-/* ── přihlášení: karta na plátně barvy webu ── */
-.ke-login { background: var(--ke-frame); padding: 0; }
+/* ── přihlášení: karta na ploše rámu ── */
+.ke-login { background: var(--ke-yellow); padding: 0; }
 .ke-login .k-auth { background: none; }
-.ke-login .k-auth__card { border: 0; box-shadow: 0 24px 60px -20px rgb(0 0 0 / .45); }
-.ke-login .h-brand { display: flex; align-items: center; gap: 12px; color: #fff; }
+.ke-login .k-auth__card { border: 0; box-shadow: 0 24px 60px -20px rgb(20 18 24 / .4); }
+.ke-login .h-brand { display: flex; align-items: center; gap: 12px; color: var(--ke-ink); }
 .ke-login .ke-rail__web { display: block; }
 
 /* ── široké okno s myší: sloupec částí vlevo, nástroje nahoře, obsah se zaobleným rohem ── */
 @media (min-width: 1100px) and (pointer: fine) {
   .ke-rail { right: auto; top: 0; width: 96px; flex-direction: column; gap: 4px; padding: 0 0 12px; overflow: hidden auto; }
   .ke-rail .ke-rail__web { display: grid; flex: none; place-items: center; height: 60px; margin-bottom: -4px; text-decoration: none; }
-  .ke-rail .ke-part { flex: none; width: 100%; gap: 7px; padding: 11px 4px 10px; font-size: 12px; letter-spacing: 0; white-space: normal; }
+  .ke-rail .ke-part { flex: none; width: 84px; margin: 0 6px; gap: 7px; padding: 9px 2px 8px; border-radius: 14px; font-size: 12px; letter-spacing: 0; white-space: normal; }
   .ke-part__i { width: 42px; height: 42px; border-radius: 13px; }
   .ke-part__i > .k-ic { width: 21px; height: 21px; }
   .ke-part__n { top: -6px; right: -8px; min-width: 21px; height: 21px; font-size: 12.5px; line-height: 21px; border-radius: 11px; }
@@ -266,32 +266,36 @@ body:not(.ke-wide) .ke-cover iframe { display: block; width: 100%; height: 100%;
   .ke-links .ke-part__i { width: 34px; height: 34px; border-radius: 11px; }
   .ke-links .ke-part__i > .k-ic { width: 19px; height: 19px; }
 
-  .ke-top, .ke-bar { position: fixed; top: 0; right: 0; left: 96px; z-index: 1001; box-sizing: border-box; display: flex; align-items: center; gap: 6px; height: 60px; padding: 0 16px 0 0; background: var(--ke-frame); color: #fff; }
+  .ke-top, .ke-bar { position: fixed; top: 0; right: 0; left: 96px; z-index: 1001; box-sizing: border-box; display: flex; align-items: center; gap: 6px; height: 60px; padding: 0 16px 0 0; background: var(--ke-yellow); color: var(--ke-ink); }
   .ke-top::after, .ke-bar::after {                         /* zaoblený roh obsahu v barvě rámu */
-    content: ""; position: absolute; top: 100%; left: 0; width: 16px; height: 16px; border-radius: 16px 0 0; box-shadow: -8px -8px 0 8px var(--ke-frame); clip-path: inset(0); pointer-events: none;
+    content: ""; position: absolute; top: 100%; left: 0; width: 16px; height: 16px; border-radius: 16px 0 0; box-shadow: -8px -8px 0 8px var(--ke-corner, var(--ke-yellow)); clip-path: inset(0); pointer-events: none;
   }
-  body:has(.ke-rail__web + .ke-part[aria-current]) :is(.ke-top, .ke-bar)::after { content: none; }      /* první část na obsah navazuje rovnou */
+  @supports not (-webkit-touch-callout: none) {            /* přechod přes sloupec i lištu jako jednu plochu; iPad s myší pevné pozadí neumí, má plnou žlutou */
+    .ke-rail, .ke-top, .ke-bar, .ke-login { background-image: linear-gradient(135deg, var(--ke-yellow), var(--ke-amber)); background-attachment: fixed; }
+    .ke-top, .ke-bar { --ke-corner: color-mix(in srgb, var(--ke-yellow) 93%, var(--ke-amber)); }      /* u rohu je přechod teprve na začátku */
+  }
   .ke-top__gap { flex: 1; min-width: 8px; }
-  .ke-top__line, .ke-bar .ke-line { display: block; flex: none; width: 1px; height: 22px; margin: 0 5px; background: rgb(255 255 255 / .28); }
+  .ke-top__line, .ke-bar .ke-line { display: block; flex: none; width: 1px; height: 22px; margin: 0 5px; background: rgb(20 18 24 / .2); }
   .ke-top .ke-top__site { padding-left: 14px; }
   .ke-top .ke-top__site > .k-ic { width: 15px; height: 15px; opacity: .85; }
-  .ke-top .h-user { color: #fff; font-size: 13px; }
-  .ke-top .k-role { background: rgb(255 255 255 / .16); color: #fff; }
-  .ke-top .ke-tool:not(.ke-tool--main):hover, .ke-bar .ke-tool:not(.ke-tool--main):hover { background: rgb(255 255 255 / .13); }
-  .ke-top .ke-tool[aria-pressed], .ke-bar .ke-tool[aria-pressed] { background: rgb(255 255 255 / .2); }
-  .ke-top .ke-tool:focus-visible, .ke-bar :is(.ke-tool, .ke-seg button):focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
-  .ke-top .ke-tool--main, .ke-bar .ke-tool--main { margin-left: 8px; padding: 0 18px; background: #fff; color: var(--ke-brand); font-weight: 600; }
-  .ke-top .ke-tool--main:not(:disabled):hover, .ke-bar .ke-tool--main:not(:disabled):hover { background: var(--ke-canvas); }
+  .ke-top .h-user { color: inherit; font-size: 13px; }
+  .ke-top .k-role { background: rgb(20 18 24 / .08); color: inherit; }
+  .ke-top .ke-tool:not(.ke-tool--main):hover, .ke-bar .ke-tool:not(.ke-tool--main):hover { background: rgb(20 18 24 / .08); }
+  .ke-top .ke-tool[aria-pressed], .ke-bar .ke-tool[aria-pressed] { background: rgb(20 18 24 / .14); }
+  .ke-top .ke-tool:focus-visible, .ke-bar :is(.ke-tool, .ke-seg button):focus-visible { outline: 2px solid var(--ke-ink); outline-offset: -2px; }
+  .ke-top .ke-tool--main, .ke-bar .ke-tool--main { margin-left: 8px; padding: 0 18px; background: var(--ke-ink); color: #fff; font-weight: 600; }
+  .ke-tool--main > .k-ic { color: var(--ke-yellow); }
+  .ke-top .ke-tool--main:not(:disabled):hover, .ke-bar .ke-tool--main:not(:disabled):hover { background: var(--ke-graphite); }
+  :is(.ke-top, .ke-bar) .ke-tool--main:focus-visible { outline-color: var(--ke-yellow); outline-offset: -4px; }
   .ke-top .ke-tool:disabled, .ke-bar .ke-tool:disabled { opacity: .55; cursor: default; }
 
   /* lišta úpravy stránky: stránka, režim, nástroje stránky a vpravo to, co platí pro celý web */
   .ke-back { display: none; }
   .ke-pagesel { flex: 0 1 320px; min-width: 140px; }
-  .ke-pagesel > select { height: 38px; padding-right: 36px; background: rgb(255 255 255 / .13); font-size: 14px; font-weight: 500; }
-  .ke-pagesel > select:hover { background: rgb(255 255 255 / .2); }
-  .ke-bar .ke-seg { margin-left: 8px; background: rgb(255 255 255 / .13); }
+  .ke-pagesel > select { height: 38px; padding-right: 36px; font-size: 14px; font-weight: 500; }
+  .ke-pagesel > select:hover { box-shadow: 0 0 0 1px rgb(20 18 24 / .14); }
+  .ke-bar .ke-seg { margin-left: 8px; }
   .ke-bar .ke-seg button { height: 38px; padding: 0 10px; }
-  .ke-bar .ke-seg button[aria-checked="true"] { color: var(--ke-brand); }
   .ke-bar .ke-spacer { display: block; flex: 1; min-width: 8px; }
   .ke-bar .ke-tool, .ke-bar :is(#keChanges, #kePublish) { display: inline-flex; }
 

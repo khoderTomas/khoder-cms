@@ -1,7 +1,7 @@
 /*
  * host.css: vrstva samostatného editoru Khoder CMS (editor.py) nad tokens.css, components.css
  * a editor.css. Přihlášený uživatel, přihlášení a bannery (třídy h- a nb-). Barvy jen z tokenů, hex sem nepatří.
- * Po něm už jen rám editoru (frame.css), barvy webu a styly, které si stránky načítají samy (pages.css, orders.css…).
+ * Po něm už jen rám editoru (frame.css), značka a rozměry sady a styly, které si stránky načítají samy (pages.css, orders.css…).
  */
 
 /* Atribut hidden platí i na prvcích sady s vlastním display (prázdný stav seznamu, sprite ikon) */

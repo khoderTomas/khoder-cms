@@ -19,7 +19,6 @@ Kolekci popisuje cms.toml v sekci [collections.<klíč>]:
   tool   = false                         kolekce bez vlastní části v rámu editoru (otevírá ji odkaz
                                          #kolekce-<klíč>)
   icon   = "shirt"                       ikona části (jméno ze static/icons.svg), bez ní ji vybere frame.py
-  color  = "amber"                       barva části (frame.COLORS), bez ní podle pořadí kolekcí
   mark   = "data-kus"                    atribut, kterým web značí místa kolekce ve stránkách: na stránce položky
                                          nese klíč pole (nebo „fotky“), ve výpisech id položky. Editor podle něj
                                          ukáže, kde na stránce pole je, a otevře položku vedle její stránky.
@@ -89,7 +88,7 @@ class Collection:
         if self.media and (not self.media.startswith(source + "/") or self.media == source):
             raise CollectionError("cms.toml [collections.%s]: media musí být podsložka %s/." % (key, source))
         self.tool = d.get("tool", True) is not False
-        self.icon, self.color, self.mark = (d.get(k) or None for k in ("icon", "color", "mark"))
+        self.icon, self.mark = (d.get(k) or None for k in ("icon", "mark"))
         if self.icon and not _WORD.fullmatch(str(self.icon)):
             raise CollectionError("cms.toml [collections.%s]: icon je jméno ikony ze static/icons.svg, ne %r." % (key, self.icon))
         if self.mark and not _MARK.fullmatch(str(self.mark)):

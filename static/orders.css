@@ -19,9 +19,9 @@
 .o-hint, .o-none { margin: 0; padding: 0 20px 16px; color: var(--muted); font-size: var(--text-12-5); }
 .o-none { padding: 20px; font-size: var(--text-13); }
 
-/* ── K vyřízení: každá objednávka je vlastní plocha v tónu části (--ke-c, bez rámu editoru okrová), červená tam, kde se něco
+/* ── K vyřízení: každá objednávka je vlastní plocha v tónu čekání na člověka, červená tam, kde se něco
    pokazilo nebo běží lhůta ── */
-.o-row, .o-now { --o-tint: color-mix(in oklab, var(--ke-c, var(--tone-warn-icon)) 24%, var(--surface)); }
+.o-row, .o-now { --o-tint: var(--ke-tint); }
 .o-todo {
   display: grid;
   grid-template-columns: auto minmax(0, 5fr) minmax(0, 6fr) auto;

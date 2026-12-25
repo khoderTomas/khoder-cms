@@ -12,7 +12,7 @@ GET  /                 seznam stránek (šasi hostitele)
      /<slug>?src=1     celý zdroj stránky (jen role admin)
                        stránka, která v úpravách není → 303 na výpis její kolekce, jinak na seznam stránek
      /_admin/<soubor>  statika editoru, /_admin/site.css styly editačního pohledu webu (cms.toml [editor] css),
-                       /_admin/brand.css barvy editoru z barvy webu ([editor] color, frame.py)
+                       /_admin/brand.css značka a rozměry sady (frame.py)
      /<soubor>         soubory webu ze složky stránek (ne HTML stránky) bez přihlášení: náhled v sandboxu je
                        načítá bez přihlašovacích údajů; chybějící /assets/* → 302 na web
      /api/pages | status | journal | changes | source | seo | find | publish/preview | publish/status
@@ -146,10 +146,10 @@ def short_name(title, slug):
 
 
 def page_look(slug, kind, marks):
-    """(fotka nebo None, ikona, barva části) stránky v seznamu a ve Změnách; marks = frame.page_marks()."""
+    """(fotka nebo None, ikona) stránky v seznamu a ve Změnách; marks = frame.page_marks()."""
     if slug == "index" or kind == "owner":
-        return None, "house" if slug == "index" else "lock", "blue"
-    return marks.get(slug) or (None, "layers" if kind == "generated" else "file-text", "blue")
+        return None, "house" if slug == "index" else "lock"
+    return marks.get(slug) or (None, "layers" if kind == "generated" else "file-text")
 
 
 def cz_date(iso):
@@ -196,10 +196,6 @@ class Web:
         self.root = editor.root
         self.static = Path(static_dir) if static_dir else Path(__file__).resolve().parent / "static"
         self.messages = editor.journal.recover()
-        try:
-            FR.web_color(editor.site.config)
-        except ValueError as e:
-            self.messages = list(self.messages) + ["%s Rám editoru je zatím grafitový." % e]
         self.drift = {"state": "running" if check_drift else "off", "problems": []}
         self.sync = None                  # stav syncu hostitele: {"blocked", "commits", "head", "checked"}
 
@@ -339,11 +335,11 @@ class Web:
         return self._out(303, TEXT, "", {"Location": url + ("#" + anchor if anchor else "")})
 
     def _made(self, name):
-        """Styl, který není soubor ve static/: sada prvků hostitele, barvy webu a styl editačního pohledu webu."""
+        """Styl, který není soubor ve static/: sada prvků hostitele, její značka a rozměry a styl editačního pohledu webu."""
         if name == "ui.css" and hasattr(self.host, "ui_css"):
             return self.host.ui_css().encode("utf-8")
         if name in ("brand.css", "brand-ui.css"):
-            return FR.brand_css(self.editor.site.config, ":root" if name == "brand.css" else ".ke-ui").encode("utf-8")
+            return FR.brand_css(":root" if name == "brand.css" else ".ke-ui").encode("utf-8")
         if name == "site.css" and self.editor.site.css_rel:
             f = self.root / self.editor.site.css_rel
             return f.read_bytes() if f.is_file() else None
@@ -625,21 +621,21 @@ class Web:
         return out
 
     def changes(self):
-        """Panel Změny (publish.changes) a k úpravám jméno stránky a kdo je udělal. Stránka nese ikonu a barvu,
+        """Panel Změny (publish.changes) a k úpravám jméno stránky a kdo je udělal. Stránka nese ikonu,
         jakou má v seznamu stránek, úprava kolekce svou část (part)."""
         ch = P.changes(self.editor)
         users = {e["id"]: e.get("user") for e in self.editor.journal.unpublished()}
-        marks, look, colls = FR.page_marks(self), FR.looks(self.editor.site), CO.collections(self.editor.site)
+        marks, icon, colls = FR.page_marks(self), FR.icons(self.editor.site), CO.collections(self.editor.site)
         for p in ch["pages"]:
             p["name"] = short_name(page_title(self.root / self.editor.page_rel(p["slug"])), p["slug"])
-            p["icon"], p["color"] = page_look(p["slug"], p["kind"], marks)[1:]
+            p["icon"] = page_look(p["slug"], p["kind"], marks)[1]
             for it in p["items"]:
                 it["user"] = users.get(it.get("undo"))
             for e in p["edits"]:
                 e["user"] = users.get(e["id"])
         for x in ch["replaces"]:
             x["user"], c = users.get(x["id"]), colls.get(x["collection"])
-            x["part"] = {"label": c.label, "icon": look[c.key][0], "color": look[c.key][1]} if c else None
+            x["part"] = {"label": c.label, "icon": icon[c.key]} if c else None
         return ch
 
     def preview(self):
@@ -670,8 +666,8 @@ class Web:
         metas = dict({"ke-base": self.base, "ke-role": A.actor()["role"], "ke-publish": "1" if self.publish else "0",
                       "ke-publish-url": self.publish_url or "", "ke-part": part}, **metas)
         if not self.framed:
-            body = ('<link rel="stylesheet" href="%s">\n%s<div class="ke-hosted ke-c--%s">\n%s%s\n</div>'
-                    % (self._own("frame.css"), self._more_icons("i-"), FR.color_of(self, part), FR.links(self, part), body))
+            body = ('<link rel="stylesheet" href="%s">\n%s%s%s'
+                    % (self._own("frame.css"), self._more_icons("i-"), FR.links(self, part), body))
             return self.host.page(title, body, crumbs, metas)
         return self.host.page(title, body, crumbs, metas, self)          # rám kreslí hostitel z částí tohohle webu
 
@@ -708,9 +704,9 @@ class Web:
                     % ("".join('<a class="k-ibtn" href="%s" title="%s" aria-label="%s /%s"%s>%s</a>' % (esc(h), t, t, esc(s), x, ic(i)) for h, i, t, x in acts),
                        esc(s), ic("ellipsis"),
                        "".join('<a class="k-opt" role="menuitem" href="%s"%s>%s%s</a>' % (esc(h), x, ic(i), t) for h, i, t, x in acts)))
-            photo, icon, color = page_look(s, p["kind"], marks)
+            photo, icon = page_look(s, p["kind"], marks)
             thumb = ('<img class="k-thumb" src="%s/%s" alt="" loading="lazy">' % (self.base, esc(photo)) if photo
-                     else '<span class="k-thumb k-thumb--empty ke-c--%s">%s</span>' % (color, ic(icon)))
+                     else '<span class="k-thumb k-thumb--empty">%s</span>' % ic(icon))
             rows.append('<tr data-kind="%s" data-q="%s"%s><td class="is-wrap"><div class="k-entity">%s<div>'
                         '<a class="w-open" href="%s">%s</a><div class="k-entity__meta"><span class="k-mono">/%s</span></div>'
                         '</div></div></td><td class="w-col-opt">%s</td><td class="w-col-opt">%s</td><td>%s</td>'

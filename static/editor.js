@@ -226,13 +226,11 @@
     $('.ke-stage__note', stage).textContent = v.phone ? 'Telefon ukazuje uložený stav.' : v.preview ? 'Náhled ukazuje uložený stav.' : '';
     layout();
   }
-  // Část webu, ve které uživatel je: svítí v rámu a na telefonu dává barvu hlavičce. Bez key ta, kterou řekl server.
+  // Část webu, ve které uživatel je: svítí v rámu. Bez key ta, kterou řekl server.
   var PART = ($('.ke-rail [aria-current]') || {dataset: {}}).dataset.part;
   function setPart(key) {
     $$('.ke-rail [data-part]').forEach(function (a) {
-      var on = a.dataset.part === (key || PART), c = on && /ke-c--\w+/.exec(a.className);
-      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
-      if (c && bar) bar.className = 'ke-bar ke-ui ' + c[0];
+      if (a.dataset.part === (key || PART)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
   }
   // Tlačítko ve spodní liště nebo pod hlavičkou spustí nástroj, který na širokém okně stojí nahoře
@@ -261,14 +259,14 @@
       }).join('') + '</div>';
     };
     bar = document.createElement('div');
-    bar.className = 'ke-bar ke-ui ke-c--blue';
+    bar.className = 'ke-bar ke-ui';
     bar.setAttribute('role', 'toolbar');
     bar.setAttribute('aria-label', 'Editor textů');
     bar.innerHTML = '<a class="ke-back" href="' + esc(BASE) + '/" aria-label="Seznam stránek">' + kic('chevron-left') + '</a>'
       + '<span class="ke-pagesel"><select id="kePage" aria-label="Stránka"><option value="' + esc(SLUG) + '">/' + esc(SLUG === 'index' ? '' : SLUG) + '</option></select>' + kic('chevron-down') + '</span>'
       + seg('Režim', [['keModeEdit', 'Upravit', true], ['keModeView', 'Náhled']]) + '<span class="ke-spacer"></span>'
       + tool('keSeo', 'globe', 'SEO') + tool('keExtra', 'scan-text', 'Další texty') + tool('keFind', 'replace', 'Najít a nahradit')
-      + '<span class="ke-line"></span>' + tool('keChanges', 'history', 'Změny', '<b class="ke-num" id="keCount" data-ke-count>0</b>')
+      + '<span class="ke-line"></span>' + tool('keChanges', 'history', 'Změny', '<b class="ke-num" id="keCount" data-ke-count data-zero>0</b>')
       + (PUBLISH ? '<button class="ke-tool ke-tool--main ke-pub" type="button" id="kePublish">' + kic('cloud-upload') + '<span class="ke-lbl">Publikovat</span></button>' : '');
     ROOT.insertBefore(bar, ROOT.firstChild);
     // okno se stránkou: nad ním adresa stránky na webu a velikost, .ke-canvas je jen jeho rám a stín
@@ -702,8 +700,8 @@
   // Zásuvka design language (README § 6.9): <aside class="k-drawer k-drawer--side"> bez závoje, hlavička s titulkem
   // a zavíracím .k-ibtn, vrací .k-drawer__body. Esc (když není otevřený dialog) a křížek zavřou, fokus se vrátí na
   // spouštěč; zmizí-li spouštěč překreslením, vezme se opts.back() (element). opts.name = panel editoru textů
-  // (changes, find, seo, extra, coll), drží ho openDrawer. V rámu editoru má panel hlavičku v barvě své části:
-  //   color, icon, thumb    barva části (.ke-c--*), ikona nebo náhled položky vlevo od titulku
+  // (changes, find, seo, extra, coll), drží ho openDrawer. Hlavička panelu v rámu editoru:
+  //   icon, thumb           ikona nebo náhled položky vlevo od titulku
   //   up {label, run}       tlačítko zpět, na telefonu místo křížku, a pod titulkem řádek se stavem formuláře (headSub)
   //   save                  Uložit v hlavičce na telefonu ([data-save] obslouží volající)
   //   tabs                  na telefonu záložky: jméno první (Formulář) a Na stránce (ukáže je třída ke-sheet--tabs)
@@ -723,7 +721,7 @@
     if (sheetEl && sheetEl.contains(back)) back = sheetEl.keBack;           // panel nahrazuje panel: vracet se bude na původní tlačítko
     dropSheet();
     var a = document.createElement('aside'), tid = 'keSheet' + (++sheetSeq);
-    a.className = 'k-drawer k-drawer--side' + (FRAMED ? ' ke-panel' : '') + (opts.cls ? ' ' + opts.cls : '') + (o.color ? ' ke-c--' + o.color : '') + UI;
+    a.className = 'k-drawer k-drawer--side' + (FRAMED ? ' ke-panel' : '') + (opts.cls ? ' ' + opts.cls : '') + UI;
     openDrawer = opts.name || null;
     a.setAttribute('aria-labelledby', tid);
     a.innerHTML = '<div class="k-drawer__head' + (o.up ? ' ke-head--up' : '') + '">'
@@ -847,15 +845,15 @@
   function slugLink(s) { return '<a href="' + pageUrl(s, '?e=1') + '">/' + esc(s === 'index' ? '' : s) + '</a>'; }
   function swap(before, after) { return '<del>' + esc(before) + '</del> ' + (after ? '<ins>' + esc(after) + '</ins>' : '<i>(smazat)</i>'); }
 
-  // ikona stránky nebo části webu v její barvě, stejná jako v seznamu stránek a v rámu
-  function tile(m) { return '<span class="ke-tile' + (m.color ? ' ke-c--' + m.color : '') + '">' + kic(m.icon || 'file-text') + '</span>'; }
+  // ikona stránky nebo části webu, stejná jako v seznamu stránek a v rámu
+  function tile(m) { return '<span class="ke-tile">' + kic(m.icon || 'file-text') + '</span>'; }
   // Úprava přes víc souborů (jeden záznam s Vrátit a výčtem stránek): položky kolekcí patří ke své části,
   // Najít a nahradit, menu a patička, údaje webu a měření ke stránkám napříč webem
   function repGroups(reps) {
     var out = [], by = {};
     reps.forEach(function (x) {
       var k = x.part ? 'kolekce ' + x.collection : '';
-      if (!by[k]) out.push(by[k] = {part: x.part || {label: 'Napříč webem', icon: 'layers', color: ''}, items: []});
+      if (!by[k]) out.push(by[k] = {part: x.part || {label: 'Napříč webem', icon: 'layers'}, items: []});
       by[k].items.push(x);
     });
     return out;
@@ -921,7 +919,7 @@
 
   function renderChanges() {
     // Změny patří celému webu: kde panel zakryje nebo vystřídá svou část, žádná v rámu nesvítí
-    var b = drawer('changes', 'Změny proti poslední publikaci', {color: 'web', icon: 'history', part: MODE === 'edit' || phone() ? 'web' : ''});
+    var b = drawer('changes', 'Změny proti poslední publikaci', {icon: 'history', part: MODE === 'edit' || phone() ? 'web' : ''});
     b.innerHTML = '<div class="ke-empty">Načítám…</div>';
     api('GET', '/api/changes').then(function (r) {
       if (openDrawer !== 'changes') return;
@@ -1030,7 +1028,7 @@
     }, offline);
   }
   function renderFind() {
-    var b = drawer('find', 'Najít a nahradit napříč webem', {color: 'blue', icon: 'replace'});
+    var b = drawer('find', 'Najít a nahradit napříč webem', {icon: 'replace'});
     found = null;
     b.innerHTML = '<div class="k-field"><label class="k-field__label" for="keQ">Najít</label><input class="k-input" id="keQ" autocomplete="off" spellcheck="false" value="' + esc(sess('ke-find-q') || '') + '"></div>'
       + '<div class="k-field"><label class="k-field__label" for="keR">Nahradit za</label><input class="k-input" id="keR" autocomplete="off" value="' + esc(sess('ke-find-r') || '') + '"></div>'
@@ -1137,7 +1135,7 @@
   try { ITEM = JSON.parse(meta('ke-item') || 'null'); } catch (e) { ITEM = null; }
   function collSheet(key, title, o) {
     var c = COLLS[key];
-    return sheet(title, Object.assign({name: 'coll', cls: 'ke-sheet ke-co-sheet', color: c.color, icon: c.icon, part: c.part,
+    return sheet(title, Object.assign({name: 'coll', cls: 'ke-sheet ke-co-sheet', icon: c.icon, part: c.part,
       gone: function () { spotsOff(); if (/^#kolekce-/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); }}, o));
   }
   // Otevře seznam kolekce, nebo formulář položky. o: focus false = fokus nechat, kde je, form = posun formuláře po uložení,
@@ -1666,9 +1664,9 @@
     if (!spots.length) { if (marks) { marks.remove(); marks = null; } return; }
     if (!marks) {
       marks = document.createElement('div');
+      marks.className = 'ke-marks ke-ui';
       document.body.appendChild(marks);
     }
-    marks.className = 'ke-marks ke-ui' + (coll ? ' ke-c--' + COLLS[coll.key].color : '');
     marks.style.transform = wide ? 'scale(' + 1 / zoom + ')' : '';
     var o = marks.getBoundingClientRect(), a = area(), html = '';
     spots.forEach(function (s) {
@@ -1678,7 +1676,7 @@
         var x = s.photo ? -8 : 7, y = s.photo ? -8 : g.b - g.t < 40 ? 2 : 5;
         var l = Math.max(a.left + 2, g.l - x), r = Math.min(a.right - 2, g.r + x), t = g.t - y, h = g.b - g.t + 2 * y;
         if (r - l < 8) return;
-        html += '<div class="ke-mark' + (on ? ' is-on' : '') + (s.photo || t - a.top < 26 ? ' ke-mark--in' : '') + '" style="left:' + (l - o.left) + 'px;top:' + (t - o.top) + 'px;width:' + (r - l) + 'px;height:' + h + 'px"><b>'
+        html += '<div class="ke-mark' + (on ? ' is-on' : '') + (s.photo ? ' ke-mark--photo' : '') + (s.photo || t - a.top < 26 ? ' ke-mark--in' : '') + '" style="left:' + (l - o.left) + 'px;top:' + (t - o.top) + 'px;width:' + (r - l) + 'px;height:' + h + 'px"><b>'
           + esc(s.label) + '</b></div>';
       });
     });
@@ -2040,7 +2038,7 @@
     if (!o.keep) {
       seo = null;
       seoIds = [];
-      sheet('SEO a strukturovaná data', {name: 'seo', cls: 'ke-sheet k-drawer--md ke-seo-sheet', color: 'blue', icon: 'globe', guard: seoGuard})
+      sheet('SEO a strukturovaná data', {name: 'seo', cls: 'ke-sheet k-drawer--md ke-seo-sheet', icon: 'globe', guard: seoGuard})
         .innerHTML = '<div class="ke-empty">Načítám…</div>';
     }
     var mine = sheetEl;
@@ -3257,7 +3255,7 @@
     o = o || {};
     if (o.filter !== undefined) xFilter = o.filter;
     xFocus = o.focus !== undefined ? o.focus : null;
-    var a = xPanelEl(), body = a ? $('.k-drawer__body', a) : sheet('Další texty stránky', {name: 'extra', cls: 'ke-sheet ke-sheet--tabs k-drawer--md ke-xt-sheet', color: 'blue', icon: 'scan-text',
+    var a = xPanelEl(), body = a ? $('.k-drawer__body', a) : sheet('Další texty stránky', {name: 'extra', cls: 'ke-sheet ke-sheet--tabs k-drawer--md ke-xt-sheet', icon: 'scan-text',
       tabs: 'Texty', guard: xGuard, gone: function () { xHl(null); }});
     if (xFocus !== null) setOnPage(false);
     var top = body.scrollTop;

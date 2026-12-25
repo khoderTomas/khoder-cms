@@ -24,7 +24,7 @@ Postup od ukázky k vlastnímu webu. Po každém kroku musí `python build/build
    proto po prvním commitu `git branch -M main` a `git push -u origin main`.
 2. Motor převezměte do složky `cms/` z vydané verze (`git subtree add` chce aspoň jeden commit):
    ```
-   git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.1 --squash
+   git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.2 --squash
    ```
    Ve webu se `cms/` neupravuje. Novou verzi stáhne `git subtree pull` podle `cms/UPGRADING.md`.
 3. `python build/build.py` a `python cms/coverage.py` musí projít ještě před první změnou. Od teď
@@ -40,8 +40,8 @@ Postup od ukázky k vlastnímu webu. Po každém kroku musí `python build/build
    `@id` a `url` v JSON-LD), v `content/site.json` a ve `www/robots.txt`.
 3. `python build/build.py` a `python build/sitemap.py`. Kontrola ohlásí každý canonical, který na
    adresu nesedí.
-4. `[editor] color` je barva webu, ze které editor skládá svůj vzhled. Dejte tam hlavní barvu nového webu jako
-   `#rrggbb`. Ikonu a barvu kolekce určují `icon` a `color` v `[collections.<klíč>]` (`cms/README.md`, Rám editoru).
+4. Ikonu kolekce v editoru určuje `icon` v `[collections.<klíč>]` (`cms/README.md`, Rám editoru). Barvy má editor na každém
+   webu stejné, nenastavují se.
 
 ## 3. Údaje firmy
 

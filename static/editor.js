@@ -2621,6 +2621,13 @@
   var orig = {};           // n → innerHTML na serveru (po posledním uložení)
   function blocksAll() { return $$('[data-ke]'); }
   function atomsOf(el) { return $$('[data-ke-atom]', el); }
+  // Blok s vlastním pozadím (tlačítko, štítek) má obrys uvnitř (editor.css .ke-plate): vedle něj by barva jeho textu mohla
+  // splynout se stránkou. Obrázek na pozadí se počítá, jen když plochu vyplní, ikona a podtržení plocha nejsou.
+  function plate(el) {
+    var s = getComputedStyle(el), full = s.backgroundRepeat !== 'no-repeat' || s.backgroundSize === 'cover';
+    el.classList.toggle('ke-plate', s.webkitBackgroundClip !== 'text'
+      && (s.backgroundImage !== 'none' && full || !/^rgba\(.*, 0\)$|\/ 0\)$/.test(s.backgroundColor)));
+  }
   function draftKey(el) { return 'ke-draft:' + SLUG + ':' + el.dataset.ke + ':' + el.dataset.keH; }
   function dropDraft(el) { store(draftKey(el), null); el.classList.remove('ke-draft'); }
   function keepDraft(el) { store(draftKey(el), el.innerHTML); el.classList.add('ke-draft'); }
@@ -2638,6 +2645,14 @@
         else localStorage.removeItem(k);       // blok se mezitím změnil nebo draft nic nemění
       }
     } catch (e) { /* bez localStorage se drafty jen nedrží */ }
+    // pozadí se může změnit i pod myší, hned nebo přechodem
+    $$('[data-ke], [data-ke-lock]').forEach(plate);
+    ['mouseover', 'mouseout', 'transitionend'].forEach(function (type) {
+      document.addEventListener(type, function (e) {
+        var b = e.target.closest && e.target.closest('[data-ke], [data-ke-lock]');
+        if (b) plate(b);
+      });
+    });
     if (restored) toast('Na stránce ' + (restored === 1 ? 'je rozepsaný text' : 'jsou rozepsané texty (' + restored + ')')
       + ' z minula. ' + (touch() ? 'Klepněte do bloku a uložte, Zrušit ho zahodí.' : 'Klikněte do bloku a uložte Ctrl+Enter, Esc ho zahodí.'), 'info');
   }
@@ -3614,6 +3629,7 @@
     var undo = [];
     h.blocks.forEach(function (b) { undo = undo.concat(xReveal(b)); });
     h.el.classList.add('ke-xt-shown');
+    plate(h.el);
     xShown.push({n: h.n, el: h.el, kind: h.kind, undo: undo});
   }
   function xShowHidden(n, edit) {

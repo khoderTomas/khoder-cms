@@ -11,8 +11,9 @@ Klidnější barvy editoru. Rozhraní adaptéru 1 beze změny, klíče `color` v
 - Editor má na každém webu stejné barvy, žlutou a inkoustovou. Rám je žlutý, vybraná část a hlavní akce černé se žlutou
   ikonou, obsah v šedých a to, co čeká nebo se změnilo, světle žluté. Dosud měl rám odstín barvy webu a každá část barvu
   vlastní. Části teď rozlišuje ikona a název.
-- Obrys textu na stránce má barvu toho textu, takže je vidět na každém pozadí. Právě upravovaný text ho má plnou čarou.
-  Místa, která plní formulář, mají žlutý rám.
+- Obrys textu na stránce má barvu toho textu, takže je vidět na světlé i na tmavé ploše. Text s vlastním pozadím, třeba
+  tlačítko, ho má uvnitř. Právě upravovaný text ho má plnou čarou. Místa, která plní formulář, mají žlutý rám.
+- Spodní lišta na telefonu zúží popisky i na webu se sedmi částmi, dosud to dělala jen s jiným počtem.
 
 ## 0.8.1 (2026-12-24)
 

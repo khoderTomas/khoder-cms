@@ -36,12 +36,14 @@ a.ke-ui.k-btn, .ke-ui a.k-btn { text-decoration: none; }
 /* ── Editační pohled: skripty webu neběží, bloky reagují na klik ── */
 [data-ke], [data-ke] * { pointer-events: auto !important; }
 
-/* ── Bloky na stránce: obrys v barvě textu, na každém pozadí je tak vidět; upravovaný blok plnou čarou ── */
+/* ── Bloky na stránce: obrys v barvě textu, upravovaný blok plnou čarou. Barva textu je čitelná jen na pozadí, na kterém
+   text stojí, blok s vlastním pozadím (tlačítko, štítek) má proto obrys uvnitř (ke-plate dává editor.js) ── */
 body.ke-edit { --ke-line: currentColor; --ke-line-off: color-mix(in srgb, currentColor 45%, transparent); }
 body.ke-edit [data-ke] { cursor: text; }
 body.ke-edit [data-ke]:hover { outline: 1px dashed var(--ke-line); outline-offset: 3px; }
 body.ke-edit [data-ke][contenteditable="true"] { outline: 2px solid var(--ke-line) !important; outline-offset: 4px; cursor: text; }
 body.ke-edit [data-ke].ke-draft { outline: 1px dashed var(--ke-line); outline-offset: 3px; }
+body.ke-edit .ke-plate { outline-offset: -3px !important; }
 body.ke-edit [data-ke].ke-saving { opacity: .55; cursor: progress; }
 body.ke-edit [data-ke-lock] { cursor: not-allowed; }
 body.ke-edit [data-ke-lock]:hover { outline: 1px dashed var(--ke-line-off); outline-offset: 3px; }
@@ -328,11 +330,13 @@ body.ke-tospot :not(.ke-ui, .ke-ui *) { cursor: pointer; }   /* místo z kolekce
 /* obrázek, pole formuláře a text v SVG s texty mimo bloky (data-ke-a z view.edit_view) */
 body.ke-edit :is(img, input, textarea, text, tspan)[data-ke-a] { cursor: pointer; }
 body.ke-edit :is(img, input, textarea)[data-ke-a]:hover { outline: 1px dashed var(--ke-line); outline-offset: 3px; }
+body.ke-edit :is(input, textarea)[data-ke-a]:hover { outline-offset: -3px; }      /* pole formuláře má vlastní plochu vždy */
 body.ke-edit :is(img, input, textarea)[data-ke-a][data-ke-alock]:hover { outline-color: var(--ke-line-off); }
 body.ke-edit :is(text, tspan)[data-ke-a]:hover { text-decoration: underline dashed; text-underline-offset: 3px; }
 body.ke-edit :is(input, textarea)[data-ke-a] { caret-color: transparent; }
-/* rám prvku s popoverem nebo řádku panelu: překryv nad stránkou (.ke-region), obrys na prvku by ořízl obal s overflow: hidden */
-.ke-region.ke-xt-mark { z-index: 995; border: 2px solid var(--ke-line); }
+/* rám prvku s popoverem nebo řádku panelu: překryv nad stránkou (.ke-region), obrys na prvku by ořízl obal s overflow: hidden.
+   Neví, na jakém pozadí leží, proto má čáru tmavou i světlou */
+.ke-region.ke-xt-mark { z-index: 995; border: 2px solid var(--ke-ink); box-shadow: 0 0 0 2px var(--surface); }
 /* odkrytý skrytý blok: rám jako u bloku, štítek je .ke-region s .ke-tab (u pravého okraje zarovnaný doprava) */
 body.ke-edit .ke-xt-shown { outline: 1px dashed var(--ke-line); outline-offset: 3px; }
 .ke-region--end .ke-tab { right: -1px; left: auto; }

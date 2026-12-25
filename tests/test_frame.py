@@ -361,6 +361,21 @@ class StylesTest(Case):
         self.assertIn(":where(#keRoot > *) { pointer-events: auto; }", css)
         self.assertNotRegex(css, r"#keRoot > \* \{[^}]*pointer-events")
 
+    def test_publish_stays_in_the_bottom_bar(self):
+        # lišta na telefonu se posouvá bez posuvníku: Publikovat v ní drží vpravo vždy, ne podle počtu dlaždic. Za částmi
+        # webu stojí skrytá mezera, podmínka na jedinou pořadovou dlaždici proto u sedmi částí neplatila
+        css = (E.STATIC / "frame.css").read_text(encoding="utf-8")
+        self.assertRegex(css, r"\n\.ke-rail > \.ke-part--publish \{ position: sticky; right: 0; ")
+        self.assertIn("\n.ke-rail:has(> .ke-part:nth-child(n+9)) .ke-part {", css)
+
+    def test_outline_lies_where_its_color_is_readable(self):
+        # obrys má barvu textu: u bloku s vlastním pozadím (bílý text na tlačítku) by vedle něj splynul se stránkou.
+        # Rám z panelu Další texty pozadí nezná, má tmavou i světlou čáru
+        css = (E.STATIC / "editor.css").read_text(encoding="utf-8")
+        self.assertIn("\nbody.ke-edit .ke-plate { outline-offset: -3px !important; }", css)
+        self.assertIn("classList.toggle('ke-plate'", (E.STATIC / "editor.js").read_text(encoding="utf-8"))
+        self.assertRegex(css, r"\.ke-xt-mark \{[^}]*solid var\(--ke-ink\);[^}]*box-shadow: [^;}]*var\(--surface\)")
+
     def test_frame_rules_do_not_touch_the_page(self):
         # frame.css leží nad stránkou webu: každé pravidlo musí začínat prvkem editoru, ne obecnou značkou webu
         css = re.sub(r"/\*.*?\*/", "", (E.STATIC / "frame.css").read_text(encoding="utf-8"), flags=re.S)

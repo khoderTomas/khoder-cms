@@ -51,9 +51,10 @@
 .ke-rail .ke-part:disabled { opacity: .55; cursor: default; }
 @media (hover: hover) { .ke-rail .ke-part:not([aria-current], :disabled):hover { background: rgb(20 18 24 / .08); } }
 
-/* spodní lišta se sedmi a víc dlaždicemi: užší popisky, a kdyby se ani tak nevešly, posouvá se a Publikovat drží vpravo */
-.ke-rail:has(> .ke-part:nth-child(9)) .ke-part { min-width: 44px; padding-inline: 1px; font-size: 10.5px; }
-.ke-rail:has(> .ke-part:nth-child(9)) > .ke-part--publish { position: sticky; right: 0; background: var(--ke-yellow); box-shadow: 0 0 0 3px var(--ke-yellow); }
+/* spodní lišta se sedmi a víc dlaždicemi (před Změnami stojí ještě znak webu a skrytá mezera): užší popisky.
+   Lišta, do které se dlaždice nevejdou, se posouvá a Publikovat v ní drží vpravo, stín zakryje mezeru mezi dlaždicemi */
+.ke-rail:has(> .ke-part:nth-child(n+9)) .ke-part { min-width: 44px; padding-inline: 1px; font-size: 10.5px; }
+.ke-rail > .ke-part--publish { position: sticky; right: 0; background: var(--ke-yellow); box-shadow: 0 0 0 2px var(--ke-yellow); }
 
 /* ── nástroj s ikonou a popiskem (lišta nahoře, na telefonu řádek nad stránkou) ── */
 .ke-tool {

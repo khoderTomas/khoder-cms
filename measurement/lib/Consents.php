@@ -39,8 +39,8 @@ final class Consents
      *
      * Odvolání platí vždy, i ze stránky, která je v prohlížeči otevřená od doby před změnou znění. Povolit jde jen dnešní znění.
      *
-     * @param array<string, mixed> $in how, purposes, before (dosud povolené účely), revision, time, id (číslo souhlasu)
-     *     a client (číslo prohlížeče, na které má po odvolání zapomenout GA4)
+     * @param array<string, mixed> $in how, purposes, before (dosud povolené účely), revision, time, id (číslo souhlasu),
+     *     client (číslo prohlížeče, na které má po odvolání zapomenout GA4) a automated (prohlížeč řídí program)
      */
     public function decide(array $in): void
     {
@@ -72,7 +72,9 @@ final class Consents
             if ($revoked) {
                 (new Conversions($this->site))->forget($id, $analytics);       // pokaždé, minulé mohlo skončit uprostřed
             }
-            if ($asked || (!$left && !$same)) {
+            // přehled říká, jak se rozhodují návštěvníci. Lidé z webu a automatické zkoušky mají jen doklad
+            $ours = (new Visitor($this->site))->internal() || ($in['automated'] ?? null) === true;
+            if (!$ours && ($asked || (!$left && !$same))) {
                 $this->count($left ? implode(' ', $left) : ($asked ? 'denied' : 'revoked'));
             }
             if ($id !== null && !$same) {
@@ -148,7 +150,7 @@ final class Consents
     }
 
     /**
-     * Rozhodnutí za posledních $days dní.
+     * Rozhodnutí návštěvníků za posledních $days dní, bez interního provozu a automatických prohlížečů.
      *
      * @return array{granted: int, both: int, denied: int, revoked: int, forget: list<string>}
      */

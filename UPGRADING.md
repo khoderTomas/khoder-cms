@@ -9,7 +9,7 @@ Příkazy se pouštějí z kořene repa webu s čistým pracovním stromem. Tag 
 ## První převzetí
 
 ```
-git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.2 --squash
+git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.3 --squash
 ```
 
 Web podle ukázky pak nastaví skill `nastaveni-webu` (`example/.claude/skills/`).
@@ -20,7 +20,7 @@ Web podle ukázky pak nastaví skill `nastaveni-webu` (`example/.claude/skills/`
    v tomhle souboru jejich oddíly.
 2. Stáhněte novou verzi:
    ```
-   git subtree pull --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.2 --squash
+   git subtree pull --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.3 --squash
    ```
 3. Upravte adaptér podle oddílů verzí. Pak musí projít `python build/build.py` (končí `BUILD OK`)
    a `python cms/coverage.py`.
@@ -42,10 +42,21 @@ Když nesedí, skončí chybou „Adaptér … je napsaný pro rozhraní …“.
 verzí níž a teprve potom číslo zvyšte. Číslo bez úpravy adaptéru nepřepisujte, kontrola by pak nic
 nechránila.
 
+## 0.8.3
+
+Rozhraní 1 beze změny, adaptér ani `cms.toml` se neupravují. Kdo přechází z verze 0.7.0 nebo starší, vezme rovnou `v0.8.3`
+a postupuje podle oddílů 0.8.0 a 0.8.2.
+
+Web s měřením po aktualizaci pustí `python build/build.py`, commit a plný deploy, Publikovat z editoru skripty ani PHP
+nenasadí. Web s prodejem nebo poptávkami taky, `web.php` modulů nese verzi motoru.
+
+Rozhodnutí, která už v přehledu jsou, se zpětně nepřepočítají: evidence u nich neví, od koho přišla. Když v ní máte
+z prvních dnů hlavně vlastní zkoušky, smažte jejich dny v tabulce `days` evidence měření (soubor `database` v nastavení na
+serveru), doklady v tabulce `consents` nechte.
+
 ## 0.8.2
 
-Rozhraní 1 beze změny, adaptér se neupravuje. Kdo přechází z verze 0.7.0 nebo starší, vezme rovnou `v0.8.2` a postupuje
-podle oddílu 0.8.0.
+Rozhraní 1 beze změny, adaptér se neupravuje. Kdo přechází z verze 0.7.0 nebo starší, postupuje podle oddílu 0.8.0.
 
 Barvy má editor na každém webu stejné. `[editor] color` a `color` v `[collections.<klíč>]` motor nečte, oba klíče
 z `cms.toml` smažte. Zapomenutý klíč ničemu nevadí.

@@ -40,7 +40,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-VERSION = "0.8.2"     # verze balíčku: tag v0.8.2, CHANGELOG.md
+VERSION = "0.8.3"     # verze balíčku: tag v0.8.3, CHANGELOG.md
 CONTRACT = 1          # verze rozhraní adaptéru (Rules, Site, cms.toml), Site.contract adaptéru webu
 CONFIG = "cms.toml"
 # Ruční přepis: prvek s tímhle atributem editor uložil přímo do stránky, protože text bral build z dat

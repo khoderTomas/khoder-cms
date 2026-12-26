@@ -102,6 +102,7 @@ def foreign_fail(site, foreign, which):
 
 
 _LOCKS = {}
+_HELD = threading.local()                # .roots = weby, jejichž zámek zápisu drží tohle vlákno
 
 
 def _publish_lock(root):
@@ -118,7 +119,12 @@ def _publish_lock(root):
 @contextlib.contextmanager
 def write_lock(root, who="editor textů"):
     """Zápis editoru: build lock a pod ním zámek publikace, stejné pořadí jako Publisher. sync
-    (gitsync.py, sync.sh) tak nikdy neposune checkout mezi kontrolou zdroje a zápisem."""
+    (gitsync.py, sync.sh) tak nikdy neposune checkout mezi kontrolou zdroje a zápisem. Vlákno, které
+    zámek už drží, jen pokračuje: assistant.py pod jedním zámkem uloží nebo vrátí víc úprav najednou."""
+    held = _HELD.__dict__.setdefault("roots", set())
+    if str(root) in held:
+        yield
+        return
     with buildlock.hold(who, wait=30):
         path = _publish_lock(root)
         lock = G.Lock(path, wait=30, who=who) if path else contextlib.nullcontext()
@@ -126,9 +132,11 @@ def write_lock(root, who="editor textů"):
             lock.__enter__()
         except G.Busy as e:
             raise buildlock.Busy(str(e)) from None
+        held.add(str(root))
         try:
             yield
         finally:
+            held.discard(str(root))
             lock.__exit__(None, None, None)
 
 

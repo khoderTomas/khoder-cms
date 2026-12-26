@@ -403,6 +403,43 @@ Posílá-li web hlavičku `Content-Security-Policy`, povolte v ní vedle `'self'
 | `connect-src`, `img-src` | `https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://www.google.com` | `https://www.google.cz https://googleads.g.doubleclick.net https://ad.doubleclick.net https://pagead2.googlesyndication.com https://www.googleadservices.com` |
 | `frame-src` | | `https://www.googletagmanager.com` |
 
+## 9. Připojení Claude a ChatGPT (nepovinné)
+
+Uživatel editoru si k němu připojí Claude nebo ChatGPT a texty webu pak upravuje i v chatu. Asistent čte stránky, údaje pro
+vyhledávače a kolekce a úpravy ukládá jako koncept do Změn. Publikovat neumí, na web je pustí až člověk v editoru. Menu,
+patičku, zamčené stránky, údaje o firmě, fotky ani zdroj stránek nezmění a k objednávkám, poptávkám a měření se nedostane,
+ani když se připojí admin.
+
+1. **Zapnutí.** V `/home/cms/editor.env` odkomentujte `CMS_MCP=1` a zkontrolujte, že je vyplněné `CMS_SESSIONS`. Bez něj
+   drží editor přihlášení jen v paměti a každý restart by asistenta odpojil. Pak:
+   ```
+   sudo systemctl restart cms-editor
+   ```
+2. **Adresy.** Asistent potřebuje na adrese editoru cesty `/mcp`, `/oauth/` a `/.well-known/oauth-`. Caddy z § 4 je
+   pouští samo. Vhost nginx, který si `/.well-known` nechává pro certifikáty (třeba od CloudPanelu), potřebuje navíc:
+   ```
+   location ^~ /.well-known/oauth- {
+       proxy_pass http://127.0.0.1:8765;
+       proxy_set_header Host $host;
+       proxy_set_header X-Real-IP $remote_addr;
+   }
+   ```
+3. **Kontrola.** První příkaz vypíše JSON s adresou `https://editor.mojedilna.cz/mcp`, druhý vrátí `401`:
+   ```
+   curl -s https://editor.mojedilna.cz/.well-known/oauth-protected-resource
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST https://editor.mojedilna.cz/mcp
+   ```
+4. **Připojení.** Každý uživatel si asistenta připojí sám. V seznamu stránek otevře Připojení (vpravo nahoře, na telefonu
+   úplně dole), zkopíruje adresu serveru a v Claude nebo v ChatGPT ji přidá jako vlastní konektor. Aplikace pak otevře
+   editor, uživatel se přihlásí a klikne na Povolit.
+   - Claude přidává vlastní konektory na všech tarifech. V týmovém a firemním ho přidá vlastník účtu, ostatní se jen připojí.
+   - ChatGPT je nabízí v tarifech Business, Enterprise a Edu, přidává je správce pracovního prostoru (stav k prosinci 2026).
+5. **Zkouška.** Napište asistentovi „Najdi na webu stránku Kontakt a připrav novou větu do prvního odstavce.“ Ukáže znění před
+   a po, po vašem souhlasu ho uloží a úprava je ve Změnách se jménem uživatele a poznámkou „přes Claude“.
+
+Připojení skončí po 90 dnech bez použití, po změně hesla, smazáním uživatele nebo tlačítkem Odpojit. Admin vidí a odpojí
+připojení všech. Celé se vypíná zakomentováním `CMS_MCP=1` a restartem služby.
+
 ## Web na jiném serveru
 
 Když web běží na hostingu, nasazuje ho `cms-deploy` ze serveru editoru přes `rsync` nebo `sftp`. Cíle
@@ -486,7 +523,7 @@ Publikovat sloučí úpravy s `main`, udělá build, commit a push s vaším git
 - **Odhlásit všechny:** `sudo systemctl stop cms-editor`, smazat `/home/cms/data/sessions.sqlite`,
   `sudo systemctl start cms-editor`.
 - **Log:** `sudo journalctl -u cms-editor` ukáže start, přihlášení s adresou, restart po syncu a chyby.
-  Kdo co v editoru udělal, je v `audit.jsonl` ve složce `CMS_JOURNAL`.
+  Kdo co v editoru udělal, je v `audit.jsonl` ve složce `CMS_JOURNAL`, i každé volání asistenta (`"action": "mcp"`).
 - **Záloha:** `/home/cms/data` (neodeslané úpravy, audit, uživatelé). Web sám je v gitu. S prodejem i
   `/var/www/mojedilna.prodej.php` a evidence objednávek. Za běhu ji zkopíruje (balíček `sqlite3`)
   `sudo -u prodej sqlite3 /var/lib/prodej/objednavky.sqlite ".backup /var/lib/prodej/zaloha.sqlite"`.

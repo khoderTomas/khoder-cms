@@ -282,7 +282,7 @@ class Sessions:
         self._db = str(db) if db else None
         self._lock = threading.Lock()
         self._mem = None if self._db else sqlite3.connect(":memory:", check_same_thread=False)
-        with self._con() as con:
+        with self.con() as con:
             con.execute(SCHEMA)
         if self._db:
             os.chmod(self._db, 0o600)
@@ -313,14 +313,15 @@ class Sessions:
                 else:
                     self.con.close()
 
-    def _con(self):
+    def con(self):
+        """Transakce nad databází (with), sdílí ji i přihlášení asistentů (oauth.py)."""
         return self._Con(self)
 
     def create(self, login, pw_hash):
         """Nové sezení, vrací token do cookie. Prošlá sezení se při tom smažou."""
         now = int(self.clock())
         token = secrets.token_urlsafe(32)
-        with self._con() as con:
+        with self.con() as con:
             con.execute("DELETE FROM sessions WHERE valid_until < ?", (now,))
             con.execute("INSERT INTO sessions (digest, login, pw, created, moved, valid_until) VALUES (?, ?, ?, ?, ?, ?)",
                         (digest(token), login, digest(pw_hash), now, now, now + VALID_S))
@@ -333,7 +334,7 @@ class Sessions:
             return None, False
         now = int(self.clock())
         key = digest(token)
-        with self._con() as con:
+        with self.con() as con:
             row = con.execute("SELECT login, pw, moved, valid_until FROM sessions WHERE digest = ?", (key,)).fetchone()
             if not row:
                 return None, False
@@ -353,12 +354,12 @@ class Sessions:
 
     def drop(self, token):
         if token:
-            with self._con() as con:
+            with self.con() as con:
                 con.execute("DELETE FROM sessions WHERE digest = ?", (digest(token),))
 
     def count(self, login=None):
         now = int(self.clock())
-        with self._con() as con:
+        with self.con() as con:
             if login:
                 return con.execute("SELECT COUNT(*) FROM sessions WHERE valid_until >= ? AND login = ?",
                                    (now, login)).fetchone()[0]

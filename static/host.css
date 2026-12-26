@@ -18,12 +18,38 @@
 /* ── Přihlášený uživatel a Odhlásit se ── */
 .h-user { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: var(--text-12-5); white-space: nowrap; }
 .h-user form { display: contents; }
+.ke-who:has(.h-acts) { flex-wrap: wrap; }
+.h-acts { display: flex; gap: 8px; }
 
 /* ── Přihlášení (karta .k-auth sady) ── */
 .h-login { gap: 14px; margin-top: 18px; }
 .h-login .k-btn--block { margin-top: 4px; }
 .k-auth__card > .k-notice { margin-top: 14px; }
 .h-brand { color: var(--ink); font-size: var(--text-20); font-weight: 600; }
+
+/* ── Připojení asistenta: souhlas a stránka Připojení ── */
+.h-scope { margin-top: 18px; font-size: var(--text-13); }
+.h-scope ul { display: grid; gap: 8px; margin: 2px 0 0; padding: 0; list-style: none; }
+.h-scope li { display: flex; gap: 9px; line-height: 1.45; }
+.h-scope .k-ic { flex: none; margin-top: 1px; color: var(--muted); }
+.h-links { margin: 0; padding: 0; list-style: none; }
+.h-links li { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 14px 20px; border-top: 1px solid var(--line-2); }
+.h-links li:first-child { border-top: 0; }
+.h-links b { font-weight: 600; }
+.h-links span { color: var(--ink-2); }
+.h-links p { margin: 2px 0 0; color: var(--muted); font-size: var(--text-12-5); }
+.h-how { display: grid; gap: 14px; max-width: 760px; }
+.h-how .k-field__hint { margin: 0; }
+.h-copy { display: flex; gap: 8px; }
+.h-copy .k-input { flex: 1; min-width: 0; }
+@media (max-width: 560px) {
+  .h-copy { flex-wrap: wrap; }
+  .h-copy .k-input { flex: 1 0 100%; }
+  .h-how .k-dl { grid-template-columns: minmax(0, 1fr); }
+  .h-how .k-dl > dt { padding-bottom: 0; font-weight: 600; }
+  .h-how .k-dl > dd { padding-top: 2px; border-top: 0; }
+}
+
 /* Pole na dotyku aspoň 16 px, jinak iOS při psaní zoomuje (sada má 13 px se specifičtějšími selektory) */
 @media (pointer: coarse) {
   .k-input, .k-affix > input, select.k-input, textarea.k-input { font-size: 16px !important; }

@@ -4,6 +4,21 @@ Verze se řídí [sémantickým verzováním](https://semver.org/lang/cs/). Do v
 verze (0.x.0) změnit rozhraní adaptéru nebo `cms.toml`. Co pak v adaptéru upravit, píše `UPGRADING.md`.
 Opravná verze (0.x.y) rozhraní nemění.
 
+## 0.9.0 (2026-12-26)
+
+Úpravy webu z Claude a ChatGPT. Rozhraní adaptéru 1 beze změny, ve výchozím stavu vypnuté.
+
+- Uživatel si k editoru na serveru připojí Claude nebo ChatGPT a texty, údaje pro vyhledávače a položky kolekcí pak upravuje
+  i v chatu. Asistent ukáže znění před a po a dotčené stránky, po souhlasu uloží koncept do Změn. Publikuje dál jen člověk
+  v editoru.
+- Menu, patičku, zamčené stránky, údaje o firmě, fotky a zdroj stránek asistent nezmění nikomu, ani adminovi. K objednávkám,
+  poptávkám a měření přístup nemá.
+- Úprava je ve Změnách se jménem uživatele a aplikací, třeba „Jana Nováková (přes Claude)“, a uživatel ji z chatu může zase
+  vrátit. Cizí úpravu ani úpravu z editoru asistent nevrátí.
+- Nová stránka Připojení ukáže, kdo je připojený a kdy asistenta naposledy použil, a odpojí ho. Připojení skončí i po 90 dnech
+  bez použití, po změně hesla a smazáním uživatele.
+- Zapíná se proměnnou `CMS_MCP=1` ve službě editoru (`INSTALACE.md` § 9).
+
 ## 0.8.3 (2026-12-25)
 
 Podíl souhlasů v panelu Měření ukazuje jen návštěvníky. Rozhraní adaptéru 1 beze změny.

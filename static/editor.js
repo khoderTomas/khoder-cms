@@ -239,6 +239,15 @@
     var b = t && $('#' + t.dataset.tool);
     if (b) b.click();
   });
+  // Kopírovat vedle pole jen ke čtení (stránka Připojení)
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-copy]'), f = b && document.getElementById(b.dataset.copy);
+    if (!f) return;
+    f.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(f.value) : Promise.reject()).then(
+      function () { toast('Zkopírováno', 'ok'); },
+      function () { toast('Kopírování prohlížeč nepovolil. Adresa je označená, zkopírujte ji ručně.', 'err'); });
+  });
 
   if (SHELL) {
     var wn = $('#wNotices');          // seznam stránek: hlášky mají místo pod hlavičkou

@@ -682,13 +682,16 @@ def _photo_count(photos):
     return "%d %s" % (n, "fotka" if n == 1 else "fotky" if 1 < n < 5 else "fotek")
 
 
+def shown(f, x):
+    """Hodnota pole f položky x pro člověka: popisek volby, číslo s čárkou a jednotkou."""
+    v = x.get(f["key"]) or ""
+    if f["type"] == "choice":
+        return dict(f["options"]).get(v, v)
+    return ("%s %s" % (v.replace(".", ","), f["unit"])).strip() if f["type"] == "number" and v else v
+
+
 def _diffs(coll, old, new):
     """Co úprava na položce změnila: [{label, before, after}] po polích, pro panel Změny."""
-    def shown(f, x):
-        v = x.get(f["key"]) or ""
-        if f["type"] == "choice":
-            return dict(f["options"]).get(v, v)
-        return ("%s %s" % (v.replace(".", ","), f["unit"])).strip() if f["type"] == "number" and v else v
     out = [{"label": f["label"], "before": shown(f, old), "after": shown(f, new)} for f in coll.fields]
     out.append({"label": "Stav", "before": coll.state_label(old.get("stav")), "after": coll.state_label(new.get("stav"))})
     a, b = old.get("fotky") or [], new.get("fotky") or []

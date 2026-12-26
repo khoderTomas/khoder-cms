@@ -8,11 +8,11 @@ navzájem, kód nemá cesty webu a v balíčku není jméno konkrétního webu.
 
 ## Stav
 
-Verze 0.8.3 (`CHANGELOG.md`), rozhraní adaptéru 1. Do repa webu se motor převezme a aktualizuje jako
+Verze 0.9.0 (`CHANGELOG.md`), rozhraní adaptéru 1. Do repa webu se motor převezme a aktualizuje jako
 `git subtree` z tagu, postup a co při nové verzi upravit v adaptéru je v `UPGRADING.md`:
 
 ```
-git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.8.3 --squash
+git subtree add --prefix=cms https://github.com/khoderTomas/khoder-cms.git v0.9.0 --squash
 ```
 
 Ukázkový web je v `example/`: šablona
@@ -479,6 +479,23 @@ hlavička `editor.py`, instalaci na server `INSTALACE.md` a soubory `install/`.
 python3 cms/editor.py                                    # lokálně, http://127.0.0.1:8765
 python3 cms/editor.py user jana --users users.json --role admin --name "Jana Nováková" --email jana@example.cz
 ```
+
+### Claude a ChatGPT
+
+S `CMS_MCP=1` je editor na `<CMS_URL>/mcp` i serverem MCP (Streamable HTTP) a uživatel si k němu připojí Claude nebo ChatGPT.
+Bez toho adresy neexistují. Zapnutí a nginx popisuje `INSTALACE.md` § 9.
+
+- `oauth.py` je autorizační server OAuth 2.1: PKCE, registrace i dokument klienta, zpětné adresy jen Claude a ChatGPT. Přihlašuje
+  uživatel editoru, v databázi sezení jsou jen otisky tokenů. Připojení končí 90 dní po posledním použití, změnou hesla,
+  smazáním uživatele nebo tlačítkem Odpojit.
+- `mcp.py` má dvanáct nástrojů: čtení (`stranky`, `stranka`, `najit`, `seo`, `kolekce`, `zmeny`), přípravu
+  (`pripravit_text`, `pripravit_nahrazeni`, `pripravit_seo`, `pripravit_polozku`) a zápis do konceptu (`ulozit`, `vratit`).
+  Nástroj na publikaci, zdroj stránky, fotky, mazání stránek a položek, objednávky, poptávky ani měření mezi nimi není.
+- `assistant.py` drží hranici: asistent pracuje jménem uživatele a vždy s rolí editor. Menu, patičku, zamčené stránky, údaje o firmě
+  a text, který by se musel od zdroje odpojit, nezmění ani admin. Příprava projde stejným buildem a kontrolou jako uložení
+  z editoru, jen nic nezapíše. Uložení chce její kód i celé nové znění, a když se soubor mezitím změnil, neuloží nic.
+  Vrátit jde jen úprava, kterou týž uživatel uložil přes asistenta.
+- `connect.py` má adresy, stránku souhlasu a stránku Připojení. Každé volání nástroje má řádek v `audit.jsonl`, bez textů.
 
 ## Deploy z gitu
 

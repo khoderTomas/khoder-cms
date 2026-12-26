@@ -1,0 +1,710 @@
+# -*- coding: utf-8 -*-
+"""Editor očima AI asistenta (Claude, ChatGPT): co smí číst, jak se úprava připraví a jak se uloží jako koncept.
+Nástroje MCP nad ním má mcp.py.
+
+Editor     apply.Editor omezený na to, co asistent smí. Pracuje vždycky s rolí editor a bez odemčených stránek, takže
+           menu, patičku, zamčené stránky a údaje o firmě motor odmítne sám, i když se připojil admin. Text, který by
+           se musel od zdroje odpojit (ruční přepis), odmítne taky. Zdroj stránky, texty mimo bloky, odemčení,
+           zahození ani publikace tu nejsou.
+Příprava   projde stejnou cestou jako uložení z editoru (stejný build a kontrola webu), jen journal nic nezapíše
+           (Ledger). Vrátí znění před a po, dotčené stránky, varování a kód platný PLAN_S sekund.
+Uložení    chce kód i celé nové znění, aby ho člověk viděl v dialogu, kterým zápis v asistentovi potvrzuje. Změnil se od
+           přípravy některý ze souborů, nebo vychází jiný výsledek, nezapíše se nic. Víc bloků se uloží buď všechno,
+           nebo nic. Záznam v journalu nese via = {login, client}, podle něj smí asistent vrátit jen vlastní úpravu.
+
+Text bloku se asistentovi ukazuje jako jednoduché značky: <strong>, <em>, <a href>, <br> a ostatní prvky s číslem id,
+které musí zůstat. Pevný prvek (ikona, cena z dat) je <pevny id="3">2 390 Kč</pevny>. to_text a to_html převádějí tam
+a zpět, cokoli navíc to_html odmítne.
+"""
+import html
+import json
+import re
+import secrets
+import threading
+import time
+import unicodedata
+from html.parser import HTMLParser
+
+import apply as A
+import blocks as B
+import classify as C
+import collection as CO
+import frame as FR
+import htmltext as H
+import login as L
+import replace as R
+import seo as S
+from journal import sha
+
+PLAN_S = 30 * 60            # jak dlouho platí připravená úprava
+MAX_PLANS = 50              # kolik připravených úprav drží paměť
+MAX_PAGE = 40_000           # znaků textu stránky v jedné odpovědi, další část vrátí parametr od
+MAX_CHANGES = 100           # kolik nepublikovaných úprav vypíše zmeny
+ENTRY = re.compile(r"\d{8}-\d{6}-[0-9a-f]{6}", re.A)
+BLOCK = re.compile(r"(\d{1,6})\.([0-9a-f]{12})", re.A)
+FIXED = "pevny"
+NEW = ("strong", "em", "b", "i", "a")
+KINDS = {"p": "odstavec", "li": "položka seznamu", "a": "odkaz nebo tlačítko", "button": "tlačítko", "summary": "otázka",
+         "td": "buňka tabulky", "th": "záhlaví tabulky", "figcaption": "popisek fotky", "label": "popisek pole",
+         "blockquote": "citace", "dt": "pojem", "dd": "vysvětlení", "legend": "nadpis skupiny polí"}
+
+ONLY_HUMAN = "Tohle asistent nemění, upraví to jen člověk v editoru."
+WHY_OWNER = "Zamčená stránka. " + ONLY_HUMAN
+WHY_PART = "Menu a patička jsou na všech stránkách. " + ONLY_HUMAN
+WHY_ENTITY = "Údaje o firmě jsou na všech stránkách. " + ONLY_HUMAN
+WHY_PIN = "Text skládá build z dat nebo ze skriptu a uložení by ho od nich odpojilo. " + ONLY_HUMAN
+WHY_COMMENT = "Text nese značku buildu. " + ONLY_HUMAN
+WHY_OWNERS = "Úprava by změnila i zamčené stránky (%s). " + ONLY_HUMAN
+STALE = "Web se od přípravy změnil, nic se neuložilo. Načti si aktuální znění a připrav úpravu znovu."
+
+
+class Refused(Exception):
+    """Asistent to udělat nemůže: věta pro něj (co se stalo a co dál)."""
+
+
+# ── texty bloků ──
+def _visible(text):
+    return "".join({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\u2060": ""}.get(c, c) for c in text)
+
+
+def _label(src, node):
+    """Čím je pevný prvek poznat: jeho text, nebo popisek obrázku."""
+    return H.norm(src[node.s:node.e]) or H.norm(node.attrs.get("alt", ""))
+
+
+def to_text(src, block, ids=True):
+    """Text bloku pro asistenta. ids=False = znění pro člověka: bez čísel prvků, pevný prvek jen svým textem."""
+    by, out = {k: e for k, e, _ in block.elems}, []
+    for key, _ in H.orig_units(src, block):
+        if key == H.WS:
+            out.append(" ")
+        elif isinstance(key, str):
+            out.append(_visible(key))
+        elif key[0] == "br":
+            out.append("<br>")
+        elif key[0] == "a":
+            label = _visible(_label(src, by[key[1]]))
+            out.append('<%s id="%d">%s</%s>' % (FIXED, key[1], label, FIXED) if ids else label)
+        elif key[0] in "se" and (ids or by[key[1]].tag in NEW):
+            tag, href = by[key[1]].tag, by[key[1]].attrs.get("href")
+            out.append("</%s>" % tag if key[0] == "e" else "<%s%s%s>" % (
+                tag, ' id="%d"' % key[1] if ids else "", ' href="%s"' % html.escape(href) if tag == "a" and href else ""))
+    return "".join(out).strip()
+
+
+def _has_comment(src, block):
+    return any(isinstance(k, tuple) and k[0] == "c" for k, _ in H.orig_units(src, block))
+
+
+class _Reader(HTMLParser):
+    """Nové znění od asistenta → HTML, jaké vrací editační pohled (data-ke-t, data-ke-atom). Co nezná, odmítne."""
+
+    def __init__(self, src, block):
+        super().__init__(convert_charrefs=True)
+        self.src = src
+        self.elems = {k: e for k, e, atom in block.elems if not atom and e.tag != "br"}
+        self.atoms = {k: e for k, e, atom in block.elems if atom}
+        self.out, self.stack, self.used, self.fixed, self.inside = [], [], [], [], None
+
+    def _id(self, tag, attrs, known):
+        value = attrs.get("id") or ""
+        k = int(value) if re.fullmatch(r"\d{1,6}", value, re.A) else None
+        if k not in known or (tag != FIXED and known[k].tag != tag):
+            raise Refused('Prvek <%s id="%s"> v původním textu není. Prvky s id přepiš přesně tak, jak je vrátil nástroj stranka.'
+                          % (tag, value[:20]))
+        if k in self.used:
+            raise Refused('Prvek <%s id="%d"> je v textu dvakrát.' % (tag, k))
+        self.used.append(k)
+        return k
+
+    def handle_starttag(self, tag, attrs):
+        a = {k: v or "" for k, v in attrs}
+        if self.inside:
+            raise Refused("Uvnitř <%s> nemůže být další značka." % FIXED)
+        extra = set(a) - ({"id", "href"} if tag == "a" else set() if tag == "br" else {"id"})
+        if extra:
+            raise Refused("Značka <%s> nemůže mít atribut %s." % (tag, ", ".join(sorted(extra))[:80]))
+        if tag == "br":
+            self.out.append("<br>")
+        elif tag == FIXED:
+            k = self._id(tag, a, self.atoms)
+            self.fixed.append(k)
+            self.inside = [k, ""]
+            self.out.append('<span data-ke-atom="" data-ke-t="%d">' % k)
+        elif "id" in a:
+            k = self._id(tag, a, self.elems)
+            if "href" in a and a["href"] != self.elems[k].attrs.get("href", ""):
+                raise Refused("Cíl stávajícího odkazu asistent nemění, změní ho člověk v editoru.")
+            self.stack.append(tag)
+            self.out.append('<%s data-ke-t="%d">' % (tag, k))
+        elif tag in NEW:
+            if tag == "a" and not a.get("href"):
+                raise Refused("Nový odkaz <a> potřebuje href.")
+            if tag == "a" and "a" in self.stack:
+                raise Refused("Odkaz nemůže být uvnitř jiného odkazu.")
+            self.stack.append(tag)
+            self.out.append('<a href="%s">' % html.escape(a["href"]) if tag == "a" else "<%s>" % tag)
+        else:
+            raise Refused("Značku <%s> do textu vložit nejde. Nové smí být jen <strong>, <em>, <a href> a <br>." % tag[:40])
+
+    def handle_endtag(self, tag):
+        if tag == "br":
+            return
+        if tag == FIXED and self.inside:
+            k, text = self.inside
+            if H.norm(html.escape(text)) not in ("", _label(self.src, self.atoms[k])):
+                raise Refused('Obsah <%s id="%d"> bere web z dat, v textu ho změnit nejde.' % (FIXED, k))
+            self.inside = None
+            self.out.append("</span>")
+            return
+        if not self.stack or self.stack[-1] != tag:
+            raise Refused("Značky se kříží nebo chybí začátek: </%s>." % tag[:40])
+        self.stack.pop()
+        self.out.append("</%s>" % tag)
+
+    def handle_data(self, data):
+        if self.inside:
+            self.inside[1] += data
+        else:
+            self.out.append(html.escape(data, quote=False))
+
+    def _refuse(self, *_):
+        raise Refused("Do textu nejde vložit komentář ani jiný kód.")
+
+    handle_comment = handle_decl = handle_pi = unknown_decl = _refuse
+
+
+def to_html(src, block, text):
+    """(HTML pro uložení bloku, [co z textu zmizí]). Nesrozumitelné nebo zakázané znění = Refused."""
+    r = _Reader(src, block)
+    r.feed(clean(text, multiline=False))
+    r.close()
+    if r.stack or r.inside:
+        raise Refused("V textu není uzavřená značka <%s>." % (r.stack[-1] if r.stack else FIXED))
+    if r.fixed != list(r.atoms):
+        raise Refused("V textu musí zůstat všechny pevné prvky <%s id> ve stejném pořadí: %s."
+                      % (FIXED, ", ".join('<%s id="%d">' % (FIXED, k) for k in r.atoms)))
+    if not H.norm("".join(r.out)):
+        raise Refused("Nový text je prázdný. Mazání textu patří do editoru.")
+    lost = ["odkaz „%s“" % H.norm(src[e.s:e.e]) if e.tag == "a" else "formátování části „%s“" % H.norm(src[e.s:e.e])
+            for k, e in r.elems.items() if k not in r.used]
+    return "".join(r.out), lost
+
+
+def clean(text, multiline=True):
+    """Text od asistenta: sjednocené Unicode a konce řádků. Skryté znaky (řídicí, směrové, značky) odmítne: člověk by je
+    v potvrzení neviděl."""
+    text = unicodedata.normalize("NFC", text).replace("\r\n", "\n").replace("\u2060", "")
+    for c in text:
+        o = ord(c)
+        if ((unicodedata.category(c) in ("Cc", "Cs", "Co") and c not in "\n\t") or o in (0x200B, 0x200E, 0x200F, 0xFEFF)
+                or 0x202A <= o <= 0x202E or 0x2066 <= o <= 0x2069 or 0xE0000 <= o <= 0xE007F):
+            raise Refused("Text obsahuje skrytý znak U+%04X. Napiš ho znovu bez něj." % o)
+    return text if multiline else re.sub(r"\s*\n\s*", " ", text)
+
+
+def same(a, b):
+    """Je to totéž znění? Bílé znaky a pevné mezery nerozhodují, asistent je při opisu mění."""
+    def norm(s):
+        return " ".join(unicodedata.normalize("NFC", s).replace("\u00a0", " ").split())
+    return norm(a) == norm(b)
+
+
+# ── editor s omezením ──
+class Ledger:
+    """Journal pro asistenta. Bez check (příprava) nic nezapíše a zápis si jen zapamatuje, s check ho před zapsáním
+    zkontroluje a podepíše (via)."""
+
+    def __init__(self, journal, via=None, check=None):
+        self._journal, self._via, self._check, self.write_ = journal, via, check, None
+
+    def __getattr__(self, name):
+        return getattr(self._journal, name)
+
+    def write(self, writes, **meta):
+        self.write_ = (writes, meta)
+        if self._check is None:
+            return {"id": None}
+        self._check(writes, meta)
+        return self._journal.write(writes, via=self._via, **meta)
+
+
+class Editor(A.Editor):
+    """Pohled na editor ed: stejný web, journal přes Ledger, žádná stránka odemčená."""
+
+    def __init__(self, ed, via=None, check=None):
+        self.__dict__.update(ed.__dict__)
+        self._ed, self._unlocks, self.journal = ed, {}, Ledger(ed.journal, via, check)
+
+    def provenance(self, slug, stale=False):          # sonda webu patří společnému editoru
+        return self._ed.provenance(slug, stale)
+
+    def site_prov(self):
+        return self._ed.site_prov()
+
+    def lock_reason(self, slug, stale=False):
+        why = super().lock_reason(slug, stale)
+        return WHY_OWNER if why and self.kind(slug) == "owner" else why
+
+    def seo_lock(self, slug, sp=None):
+        return WHY_OWNER if self.kind(slug) == "owner" else super().seo_lock(slug, sp)
+
+    def _save_pinned(self, *a, **k):
+        raise A.Fail(WHY_PIN, code="pin", status=403)
+
+    def _save_part(self, *a, **k):
+        raise A.Fail(WHY_PART, code="locked", status=403)
+
+    def save_entity(self, *a, **k):
+        raise A.Fail(WHY_ENTITY, code="locked", status=403)
+
+    def _forbidden(self, *a, **k):
+        raise A.Fail(ONLY_HUMAN, code="locked", status=403)
+
+    save_source = save_attrs = unlock = _forbidden
+
+
+class Step:
+    """Jeden zápis motoru. save(editor, confirm) ho provede, result(writes, meta) z něj složí, co se mění:
+    {kde, pred, po}, a echo je věta, kterou člověk potvrdí při uložení (výchozí po). planned doplní příprava."""
+
+    def __init__(self, save, result, echo="%(po)s"):
+        self.save, self.result, self.echo, self.planned, self.entry = save, result, echo, None, None
+
+
+class Plan:
+    """Připravená úprava: kdo a z kterého připojení, kroky, otisky souborů, znění k potvrzení a výsledek uložení."""
+
+    def __init__(self, who, until, steps, state, text, info):
+        self.who, self.until, self.steps, self.state, self.text, self.info, self.result = who, until, steps, state, text, info, None
+
+
+def acting(who, ip=None):
+    """Asistent pracuje jménem uživatele a vždy s rolí editor. who = {login, name, email, client}."""
+    name = "%s (přes %s)" % (who.get("name") or who["login"], who["client"])
+    return A.acting({"login": who["login"], "role": "editor", "name": name, "email": who.get("email")}, ip)
+
+
+class Assistant:
+    """web = app.Web editoru, base = veřejná adresa editoru. who = {id připojení, login, name, email, client}."""
+
+    def __init__(self, web, base, clock=time.time):
+        self.web, self.ed, self.base, self.clock = web, web.editor, base.rstrip("/"), clock
+        self._plans = {}                 # otisk kódu → Plan
+        self._lock = threading.Lock()    # jedna příprava nebo uložení naráz, zkušební build vytíží jádro
+
+    # ── čtení ──
+    def link(self, slug):
+        """Odkaz na stránku v editoru."""
+        return "%s/%s?e=1" % (self.base, slug)
+
+    def slug(self, value):
+        """Stránka od asistenta: kontakt, /kontakt i kontakt.html, úvodní je index nebo /."""
+        slug = value.strip().strip("/").removesuffix(".html") or "index"
+        if slug not in self.ed.registry():
+            raise Refused("Stránka %s na webu není. Seznam vrátí nástroj stranky." % value[:80])
+        return slug
+
+    def pages(self):
+        out = []
+        for p in self.web.pages():
+            row = {"stranka": p["slug"], "nazev": p["name"], "titulek": p["title"], "nepublikovano": p["pending"]}
+            if p["kind"] == "owner":
+                row["nejde"] = WHY_OWNER
+            out.append(row)
+        return {"web": self.web.site, "stranky": out}
+
+    def _blocks(self, ed, slug, src):
+        lock = ed.lock_reason(slug)
+        prov = ed.provenance(slug) if ed.mapped(slug, src) and not lock else None
+        bl, extra = C.blocks(src, lock, prov, None, WHY_PART)
+        return lock, prov, bl, extra
+
+    @staticmethod
+    def _why(src, b, extra):
+        """Proč blok asistent nezmění, nebo None."""
+        if b.part:
+            return WHY_PART
+        if b.lock or C.pin_reason(extra, b.n):
+            return b.lock or WHY_PIN
+        return WHY_COMMENT if _has_comment(src, b) else None
+
+    def page(self, value, start=0):
+        ed, slug = Editor(self.ed), self.slug(value)
+        src = ed.read_page(slug)
+        lock, prov, bl, extra = self._blocks(ed, slug, src)
+        out = {"stranka": slug, "nazev": S.values(src).get("title"), "v_editoru": self.link(slug)}
+        if lock:
+            out["nejde"] = lock
+        rows, size = [], 0
+        for b in bl:
+            if b.part or b.n < start:
+                continue
+            row = {"blok": "%d.%s" % (b.n, b.hash(src)), "druh": _kind(b.node), "text": to_text(src, b)}
+            why = None if lock else self._why(src, b, extra)
+            if why:
+                row["nejde"] = why
+            bp = prov.blocks.get(b.n) if prov is not None and not why else None
+            shared = sorted(p for p in (bp.pages if bp else ()) if p != slug)
+            if shared:
+                row["propise_se_i_na"] = shared
+            size += len(row["text"]) + 60
+            if rows and size > MAX_PAGE:
+                out["dalsi_od"] = b.n
+                break
+            rows.append(row)
+        out["bloky"] = rows
+        if any(b.part for b in bl):
+            out["menu_a_paticka"] = WHY_PART
+        return out
+
+    def find(self, text):
+        f = R.find(Editor(self.ed), text)
+        out = {"hledano": f["query"], "celkem": f["total"], "mista": [self._place(x) for x in f["files"]]}
+        if f["error"]:
+            out["chyba"] = f["error"]
+        left = sum(f["skipped"].values())
+        if left:
+            out["jinde"] = "%d× i v místech, která editor nemění (kód, data webu nebo zamčený text)." % left
+        return out
+
+    @staticmethod
+    def _place(x):
+        row = {"misto": x["path"], "stranky": x["pages"], "pocet": x["n"], "kde": x["where"], "ukazka": "".join(x["sample"])}
+        why = Assistant._place_lock(x)
+        if why:
+            row["nejde"] = why
+        return row
+
+    @staticmethod
+    def _place_lock(x):
+        return WHY_PART if x["kind"] == "partial" else WHY_OWNER if x["lock"] else None
+
+    def seo(self, value):
+        ed, slug = Editor(self.ed), self.slug(value)
+        p = ed.seo_panel(slug)
+        out = {"stranka": slug, "v_editoru": self.link(slug), "pole": [_seo_row(f) for f in p["fields"]]}
+        if p["faq"]:
+            out["faq"] = [{"otazka": _seo_row(f["q"], "Otázka"), "odpoved": _seo_row(f["a"], "Odpověď")} for f in p["faq"]]
+        rows = [_seo_row(r, "%s: %s" % (o["label"], r["label"])) for o in p["ld"] for r in o["rows"] if r["edit"]]
+        if rows:
+            out["strukturovana_data"] = rows
+        return out
+
+    def collections(self, key=None, item=None):
+        colls = CO.collections(self.ed.site)
+        if key is None:
+            return {"kolekce": [dict(self._coll(c), polozek=len(CO.panel(self.ed, k)["items"])) for k, c in colls.items()]}
+        c = self._collection(key)
+        p = CO.panel(self.ed, key)
+        out = dict(self._coll(c), v_editoru=self._coll_link(c))
+        if item is None:
+            out["polozky"] = [{"polozka": x["id"], "nazev": x.get(c.title, ""), "stav": x.get("stav")} for x in p["items"]]
+            return out
+        x = next((x for x in p["items"] if x["id"] == item), None)
+        if x is None:
+            raise Refused("Položka %s v kolekci není." % item[:80])
+        out["polozka"] = {"polozka": x["id"], "stav": x.get("stav"), "pole": {f["key"]: x.get(f["key"], "") for f in c.fields},
+                          "stranka": p["where"].get(x["id"])}
+        if c.media:
+            out["polozka"]["fotek"] = len(x.get("fotky") or [])
+        return out
+
+    def _collection(self, key):
+        c = CO.collections(self.ed.site).get(key)
+        if c is None:
+            raise Refused("Kolekce %s na webu není. Seznam vrátí nástroj kolekce bez parametrů." % key[:80])
+        return c
+
+    def _coll_link(self, c):
+        return self.base + FR.collection_href(self.web, c)[len(self.web.base):]
+
+    @staticmethod
+    def _coll(c):
+        fields = []
+        for f in c.fields:
+            row = {"pole": f["key"], "popisek": f["label"], "typ": f["type"], "povinne": f["required"]}
+            if f["options"]:
+                row["moznosti"] = {k: label for k, label in f["options"]}
+            row.update({k2: f[k] for k, k2 in (("unit", "jednotka"), ("hint", "napoveda")) if f.get(k)})
+            fields.append(row)
+        return {"klic": c.key, "nazev": c.label, "stavy": dict(c.states), "pole": fields}
+
+    def changes(self, who):
+        """Nepublikované úpravy, nejnovější první."""
+        rows = []
+        for e in reversed(self.ed.journal.unpublished()):
+            rows.append({"zmena": e["id"], "co": e.get("label"), "stranky": e.get("pages") or [e.get("slug")],
+                         "pred": e.get("before"), "po": e.get("after"), "kdo": e.get("user"),
+                         "kdy": time.strftime("%Y-%m-%d %H:%M", time.localtime(e["t"])), "jde_vratit": _mine(e, who)})
+        out = {"celkem": len(rows), "zmeny": rows[:MAX_CHANGES], "v_editoru": self.base + "/"}
+        return out
+
+    # ── příprava ──
+    def prepare_text(self, who, value, items):
+        ed, slug = Editor(self.ed), self.slug(value)
+        src = ed.read_page(slug)
+        lock, _, bl, extra = self._blocks(ed, slug, src)
+        if lock:
+            raise Refused(lock)
+        steps, lost, seen = [], [], set()
+        for it in items:
+            m = BLOCK.fullmatch(it["blok"])
+            hit = [b for b in bl if m and b.hash(src) == m.group(2)]
+            b = next((b for b in hit if b.n == int(m.group(1))), hit[0] if len(hit) == 1 else None)
+            if b is None:
+                raise Refused("Blok %s na stránce není nebo se mezitím změnil. Načti stránku znovu nástrojem stranka." % it["blok"][:40])
+            if b.n in seen:
+                raise Refused("Blok %s je v úpravě dvakrát." % it["blok"])
+            seen.add(b.n)
+            why = self._why(src, b, extra)
+            if why:
+                raise Refused(why)
+            after, gone = to_html(src, b, it["text"])
+            lost += gone
+            steps.append(self._text_step(slug, b, b.hash(src), to_text(src, b, False), after))
+        notes = ["Z textu zmizí %s." % x for x in lost]
+        return self._prepare(who, steps, "\n\n", notes, self.link(slug))
+
+    def _text_step(self, slug, b, bhash, before, after):
+        rel, druh = self.ed.page_rel(slug), _kind(b.node)
+
+        def save(ed, confirm):
+            return ed.save_block(slug, b.n, bhash, B.page_hash(ed.read_page(slug)), after, confirm)
+
+        def result(writes, meta):
+            cand = writes[rel].decode("utf-8")
+            return {"kde": druh, "pred": before, "po": to_text(cand, next(x for x in B.blocks(cand) if x.n == b.n), False)}
+        return Step(save, result)
+
+    def prepare_seo(self, who, value, items):
+        ed, slug = Editor(self.ed), self.slug(value)
+        src, p = ed.read_page(slug), ed.seo_panel(slug)
+        if p["lock"]:
+            raise Refused(p["lock"])
+        rows = {f["id"]: (f, f["label"]) for f in p["fields"]}
+        rows.update({r["id"]: (r, r["label"]) for o in p["ld"] for r in o["rows"]})
+        rows.update({f[k]["id"]: (f[k], S.label(f[k]["id"], src)) for f in p["faq"] for k in ("q", "a")})
+        changes, order = [], []
+        for it in items:
+            f, label = rows.get(it["pole"], (None, None))
+            if f is None:
+                raise Refused("Pole %s na stránce není. Pole vrátí nástroj seo." % it["pole"][:80])
+            if not f["edit"]:
+                raise Refused("%s: %s" % (label, f["why"] or ONLY_HUMAN))
+            if it["pole"] in order:
+                raise Refused("Pole %s je v úpravě dvakrát." % it["pole"])
+            order.append(it["pole"])
+            new = clean(it["hodnota"])
+            changes.append({"id": it["pole"], "old": f["value"], "new": new.split("\n") if isinstance(f["value"], list) else new})
+        rel = self.ed.page_rel(slug)
+
+        def values(text):
+            v = dict(S.values(text), **S.ld_values(text))
+            return "\n".join("%s: %s" % (S.label(k, text), ", ".join(v[k]) if isinstance(v.get(k), list) else v.get(k) or "") for k in order)
+
+        def result(writes, meta):
+            return {"kde": "SEO stránky /%s" % slug, "pred": values(src), "po": values(writes[rel].decode("utf-8"))}
+        step = Step(lambda ed, confirm: ed.save_seo(slug, changes, confirm), result, "%(kde)s\n%(po)s")
+        return self._prepare(who, [step], "\n", [], self.link(slug))
+
+    def prepare_replace(self, who, old, new, places):
+        ed = Editor(self.ed)
+        f = R.find(ed, clean(old, multiline=False))
+        by = {x["path"]: x for x in f["files"]}
+        for place in places:
+            if place not in by:
+                raise Refused("Na místě %s se hledaný text nenašel. Místa vrátí nástroj najit." % place[:120])
+            why = self._place_lock(by[place])
+            if why:
+                raise Refused("%s: %s" % (place, why))
+        new = R.norm_rep(clean(new, multiline=False))
+        count = sum(by[p]["n"] for p in dict.fromkeys(places))
+
+        def save(ed, confirm):
+            return R.replace(ed, f["query"], new, places, R.find(ed, f["query"])["sig"], confirm)
+
+        def result(writes, meta):
+            return {"kde": "%d× na stránkách %s" % (count, ", ".join("/" + p for p in meta["pages"])),
+                    "pred": f["query"], "po": new or "(smazat)"}
+        step = Step(save, result, "Nahradit „%(pred)s“ za „%(po)s“, %(kde)s")
+        return self._prepare(who, [step], "\n", [], self.base + "/")
+
+    def prepare_item(self, who, key, item, fields, state):
+        c = self._collection(key)
+        p = CO.panel(self.ed, key)
+        known = {f["key"]: f for f in c.fields}
+        values = {}
+        for it in fields:
+            if it["pole"] not in known:
+                raise Refused("Kolekce %s nemá pole %s." % (c.label, it["pole"][:80]))
+            values[it["pole"]] = clean(it["hodnota"])
+        if state is not None:
+            state = next((k for k, label in c.states if state in (k, label)), None)
+            if state is None:
+                raise Refused("Kolekce %s má jen stavy %s." % (c.label, ", ".join(k for k, _ in c.states)))
+        old = next((x for x in p["items"] if x["id"] == item), None)
+        if item is not None and old is None:
+            raise Refused("Položka %s v kolekci není." % item[:80])
+        if item is None and not values.get(c.title):
+            raise Refused("Nová položka potřebuje pole %s." % c.title)
+        body = {"item": {"fields": values}, "stav": state}
+        op = "add" if item is None else "update" if values else "state"
+
+        def save(ed, confirm):
+            return CO.save(ed, key, op, dict(body, v=CO.panel(ed, key)["v"], id=item))
+
+        def shown(x):
+            """Pole položky, kterých se úprava týká, jako řádky (u nové všechna vyplněná)."""
+            rows = ["%s: %s" % (f["label"], CO.shown(f, x)) for f in c.fields if f["key"] in values or (item is None and x.get(f["key"]))]
+            if item is None or (state and state != old.get("stav")):
+                rows.append("Stav: %s" % c.state_label(x.get("stav")))
+            return "\n".join(rows)
+
+        def result(writes, meta):
+            data = json.loads(writes[c.file].decode("utf-8"))[CO.LIST]
+            before = {x["id"] for x in p["items"]}
+            now = next(x for x in data if (x["id"] == item if item else x["id"] not in before))
+            return {"kde": "%s: %s" % (c.label, now.get(c.title)), "pred": shown(old) if old else "(nová položka)", "po": shown(now)}
+        notes = ["Položka bude bez fotek, doplní je člověk v editoru."] if item is None and c.media else []
+        return self._prepare(who, [Step(save, result, "%(kde)s\n%(po)s")], "\n", notes, self._coll_link(c))
+
+    def _run(self, ed, step):
+        """Krok v editoru ed, i s potvrzením, které by v editoru odklikl člověk. Vrací (odpověď motoru, poznámky, ukázky)."""
+        r = step.save(ed, None)
+        notes, samples = [], []
+        if r.get("confirm"):
+            if r.get("owners"):
+                raise Refused(WHY_OWNERS % ", ".join("/" + p for p in r["owners"]))
+            notes = list(r.get("details") or [])
+            samples = [{"stranka": x["page"], "pred": _side(x["ops"], "-"), "po": _side(x["ops"], "+")} for x in r.get("examples") or []]
+            r = step.save(ed, r["confirm"])
+        if r.get("unchanged"):
+            raise Refused("Nové znění je stejné jako dnešní, není co uložit.")
+        return r, notes, samples
+
+    def _prepare(self, who, steps, joiner, notes, url):
+        state, warnings, pages, samples = {}, [], [], []
+        with self._lock:
+            self._idle()
+            for step in steps:
+                ed = Editor(self.ed)
+                r, more, some = self._run(ed, step)
+                writes, meta = ed.journal.write_
+                step.planned = step.result(writes, meta)
+                state.update({rel: self._sha(rel) for rel in writes})
+                notes += more
+                samples += some
+                warnings += r.get("warnings") or []
+                pages += [p for p in meta.get("pages") or [] if p not in pages]
+            text = joiner.join(s.echo % s.planned for s in steps)
+            code = secrets.token_urlsafe(16)
+            now = self.clock()
+            self._plans = {k: p for k, p in self._plans.items() if p.until > now}
+            while len(self._plans) >= MAX_PLANS:
+                self._plans.pop(next(iter(self._plans)))
+            info = {"stranky": pages, "v_editoru": url}
+            self._plans[L.digest(code)] = Plan((who["id"], who["login"]), now + PLAN_S, steps, state, text, info)
+        out = {"ulozeno": False, "zmeny": [s.planned for s in steps], "stranky": pages, "nove_zneni": text, "kod": code,
+               "plati_minut": PLAN_S // 60, "v_editoru": url}
+        if samples:
+            out["ukazky"] = samples
+        if notes:
+            out["poznamky"] = list(dict.fromkeys(notes))
+        if warnings:
+            out["varovani_kontroly_webu"] = list(dict.fromkeys(warnings))
+        return out
+
+    def _sha(self, rel):
+        p = self.ed.root / rel
+        return sha(p.read_bytes()) if p.exists() else None
+
+    def _idle(self):
+        if self.web.publisher.running():
+            raise Refused("Právě běží publikace webu. Zkus to za minutu znovu.")
+
+    # ── zápis ──
+    def save(self, who, code, text):
+        with self._lock:
+            key = L.digest(code)
+            plan = self._plans.get(key)
+            if plan is None or plan.until <= self.clock() or plan.who != (who["id"], who["login"]):
+                raise Refused("Kód neplatí nebo vypršel, nic se neuložilo. Připrav úpravu znovu.")
+            if not same(text, plan.text):
+                raise Refused("nove_zneni nesouhlasí s připravenou úpravou, nic se neuložilo. Pošli ho přesně tak, jak ho "
+                              "vrátila příprava, nebo připrav novou úpravu.")
+            if plan.result:                      # opakované volání; kdo úpravu mezitím vrátil, tomu ji znovu nepodstrčit
+                if any((self.ed.journal.get(s.entry) or {}).get("state") not in ("done", "published") for s in plan.steps):
+                    raise Refused("Tuhle úpravu už někdo po uložení vrátil. Když ji uživatel chce zpátky, připrav ji znovu.")
+                return dict(plan.result, uz_bylo_ulozeno=True)
+            self._idle()
+            if any(self._sha(rel) != h for rel, h in plan.state.items()):
+                del self._plans[key]
+                raise Refused(STALE)
+            try:
+                self._save(who, plan)
+            except BaseException:
+                self._plans.pop(key, None)
+                raise
+            self.ed.warm()
+            plan.result = {"ulozeno": True, "zmeny": [dict(s.planned, zmena=s.entry) for s in plan.steps], "dal":
+                           "Uloženo jako koncept. Na web se to dostane, až to člověk v editoru zkontroluje a klikne na Publikovat.",
+                           **plan.info}
+            return dict(plan.result)
+
+    def _save(self, who, plan):
+        """Všechny kroky, nebo nic: když některý selže, vrátí už zapsané."""
+        via = {"login": who["login"], "client": who["client"]}
+        try:
+            for step in plan.steps:
+                def check(writes, meta, step=step):
+                    if step.result(writes, meta) != step.planned:
+                        raise Refused(STALE)
+                step.entry = self._run(Editor(self.ed, via, check), step)[0]["entry"]
+        except BaseException:
+            left = []
+            for step in reversed([s for s in plan.steps if s.entry]):
+                try:
+                    self.ed.undo(step.entry)
+                except A.Fail:
+                    left.append(step.planned["kde"])
+            if left:
+                raise Refused("Úprava se uložila jen zčásti (%s), zbytek selhal. Zkontroluj ji nástrojem zmeny." % ", ".join(left)) from None
+            raise
+
+    def undo(self, who, eid):
+        with self._lock:
+            self._idle()
+            e = self.ed.journal.get(eid) if ENTRY.fullmatch(eid) else None
+            if e is None or e["state"] != "done":
+                raise Refused("Taková nepublikovaná úprava není. Seznam vrátí nástroj zmeny.")
+            if not _mine(e, who):
+                raise Refused("Tuhle úpravu neuložil asistent pro tohoto uživatele, vrátit ji může jen člověk v editoru.")
+            self.ed.undo(eid)
+            self.ed.warm()
+        return {"vraceno": True, "co": e.get("label"), "zpatky_je": e.get("before"), "v_editoru": self.base + "/"}
+
+
+def _mine(entry, who):
+    return (entry.get("via") or {}).get("login") == who["login"]
+
+
+def _side(ops, side):
+    """Jedna strana rozdílu po slovech (publish.word_ops): side - = před, + = po."""
+    return "".join(text for op, text in ops if op in ("=", side)).strip()
+
+
+def _kind(node):
+    return "nadpis %s" % node.tag[1] if re.fullmatch(r"h[1-6]", node.tag) else KINDS.get(node.tag, "text")
+
+
+def _seo_row(f, label=None):
+    row = {"pole": f["id"], "popisek": label or f["label"],
+           "hodnota": "\n".join(f["value"]) if isinstance(f["value"], list) else f["value"]}
+    if isinstance(f["value"], list):
+        row["seznam"] = "každá položka na vlastním řádku"
+    if f.get("max"):
+        row["doporuceno_znaku"] = f["max"]
+    if not f["edit"]:
+        row["nejde"] = f["why"] or ONLY_HUMAN
+    return row

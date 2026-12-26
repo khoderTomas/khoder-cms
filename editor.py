@@ -39,8 +39,10 @@ Proměnné prostředí:
   CMS_INQUIRIES_URL    adresa PHP části poptávek (výchozí <adresa webu>/<[inquiries] path>)
   CMS_MEASUREMENT_TOKEN  konverze webu s [measurement]: token z nastavení měření na serveru, bez něj panel ukáže jen nastavení
   CMS_MEASUREMENT_URL    adresa PHP části měření (výchozí <adresa webu>/<[measurement] path>)
+  CMS_MCP         1 = Claude a ChatGPT se smí připojit na <CMS_URL>/mcp (connect.py), jen ve službě, výchozí vypnuto
 
-Cesty: /prihlaseni, POST /prihlaseni a /odhlasit, /health; všechno ostatní je editor (app.py).
+Cesty: /prihlaseni, POST /prihlaseni a /odhlasit, /health, s CMS_MCP /mcp, /oauth/… a /_pripojeni; všechno ostatní
+je editor (app.py).
 """
 import argparse
 import getpass
@@ -60,6 +62,7 @@ from pathlib import Path
 
 import app as W
 import apply as A
+import connect as C
 import frame as FR
 import gitsync as G
 import inquiries as IQ
@@ -195,13 +198,16 @@ class App:
     """root = repo webu (checkout), public_url + users = služba s přihlášením, jinak lokální režim.
     sessions = cesta k SQLite se sezeními (None = paměť). shop_token a shop_url = přístup k objednávkám webu
     s prodejem (shop.client), inquiries_token a inquiries_url k poptávkám (inquiries.client), measurement_token
-    a measurement_url ke konverzím (measuring.client). publisher a check_drift jdou podstrčit testům."""
+    a measurement_url ke konverzím (measuring.client), mcp = připojení AI asistenta (connect.py). publisher
+    a check_drift jdou podstrčit testům."""
 
     def __init__(self, root, port=PORT, public_url=None, users=None, sessions=None, journal_dir=None,
                  work_dir=None, publisher=None, check_drift=True, shop_token=None, shop_url=None,
-                 inquiries_token=None, inquiries_url=None, measurement_token=None, measurement_url=None):
+                 inquiries_token=None, inquiries_url=None, measurement_token=None, measurement_url=None, mcp=False):
         if public_url and users is None:
             raise ValueError("Veřejná adresa bez přihlášení: chybí soubor uživatelů (CMS_USERS).")
+        if mcp and not public_url:
+            raise ValueError("CMS_MCP funguje jen ve službě s CMS_URL: asistent potřebuje veřejnou adresu a přihlášení.")
         self.root = Path(root).resolve()
         self.port = port
         self.public = urllib.parse.urlsplit(public_url) if public_url else None
@@ -219,6 +225,7 @@ class App:
                          inquiries=IQ.client(editor.site, inquiries_token, inquiries_url),
                          measure=MG.client(editor.site, measurement_token, measurement_url))
         self.title = urllib.parse.urlsplit(self.web.site).netloc or "Editor webu"
+        self.connect = C.Connect(self) if mcp else None
         if check_drift:
             threading.Thread(target=self.web.check_drift, daemon=True).start()
             editor.warm()                        # sonda proveniance celého webu, první stránka bez čekání
@@ -233,8 +240,13 @@ class App:
         user, logout = A.actor(), web.host.logout()
         who = ('<span class="h-user"><span class="k-role">%s</span><span class="h-user__name">%s</span></span>'
                % (esc(user.get("role") or ""), esc(user.get("name") or user.get("login") or ""))) if logout else ""
-        end = ('<footer class="ke-who">%s<form method="post" action="%s"><button class="k-btn k-btn--secondary" type="submit">'
-               '%sOdhlásit se</button></form></footer>\n' % (who, LOGOUT, ic("log-out"))) if logout else ""
+        out = ('<form method="post" action="%s"><button class="k-btn k-btn--secondary" type="submit">%sOdhlásit se</button></form>'
+               % (LOGOUT, ic("log-out")))
+        if self.connect:                         # odkaz na Připojení: v patičce pro telefon, jinak v horní liště
+            out = '<span class="h-acts">%s%s</span>' % (C.link(ic, "k-btn k-btn--secondary"), out)
+        end = '<footer class="ke-who">%s%s</footer>\n' % (who, out) if logout else ""
+        if self.connect:
+            who = C.link(ic, "ke-tool") + '<span class="ke-top__line"></span>' + who
         return ("<!doctype html>\n<html lang=\"cs\"><head><meta charset=\"utf-8\">"
                 "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">"
                 "<meta name=\"robots\" content=\"noindex, nofollow\"><title>%s</title>%s\n%s%s</head>\n"
@@ -252,6 +264,22 @@ class App:
         href = FR.icon_href(self.web)
         return '<link rel="icon" href="%s">' % html.escape(href) if href else ""
 
+    def auth_brand(self):
+        """Značka webu nad kartou přihlášení a souhlasu."""
+        logo = FR.icon_href(self.web)
+        return ('<div class="h-brand"><span class="ke-rail__web">%s</span>%s</div>'
+                % ('<img src="%s" alt="">' % html.escape(logo) if logo else "<b>%s</b>" % html.escape(FR.initial(self.title)),
+                   html.escape(self.title)))
+
+    def auth_page(self, title, body):
+        """Stránka s kartou .k-auth sady, bez rámu: přihlášení a souhlas s připojením asistenta (connect.py)."""
+        return ("<!doctype html>\n<html lang=\"cs\"><head><meta charset=\"utf-8\">"
+                "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                "<meta name=\"robots\" content=\"noindex, nofollow\"><title>%s · %s</title>%s%s</head>\n"
+                "<body class=\"k-app ke-login\">\n%s\n%s\n</body></html>\n"
+                % (html.escape(title), html.escape(self.title), self._styles(LOGIN_CSS), self._favicon(),
+                   icons().replace(' style="display:none"', " hidden", 1), body))
+
     def login_page(self, dalsi, state=None, login="", left=0):
         """Přihlašovací stránka (karta .k-auth sady). state: None, chyba, brzda (left sekund), odhlaseno."""
         esc = html.escape
@@ -266,10 +294,8 @@ class App:
         bad = ' aria-invalid="true"' if state == "chyba" else ""
         dis = " disabled" if state == "brzda" else ""
         days = L.VALID_S // 86400
-        logo = FR.icon_href(self.web)
-        mark = '<img src="%s" alt="">' % esc(logo) if logo else "<b>%s</b>" % esc(FR.initial(self.title))
-        body = """<div class="k-auth">
-  <div class="h-brand"><span class="ke-rail__web">%s</span>%s</div>
+        return self.auth_page("Přihlášení", """<div class="k-auth">
+  %s
   <div class="k-auth__card">
     <h1 class="k-auth__title">Přihlášení</h1>
     <p class="k-auth__desc">Editor webu</p>
@@ -288,14 +314,8 @@ class App:
     </form>
     <div class="k-auth__foot">Přihlášení platí %s od posledního otevření editoru.</div>
   </div>
-</div>""" % (mark, esc(self.title), n, LOGIN, esc(safe_next(dalsi)), esc(login), bad, dis, bad, dis, dis,
-             P.plural(days, "den", "dny", "dní"))
-        return ("<!doctype html>\n<html lang=\"cs\"><head><meta charset=\"utf-8\">"
-                "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-                "<meta name=\"robots\" content=\"noindex, nofollow\"><title>Přihlášení · %s</title>%s%s</head>\n"
-                "<body class=\"k-app ke-login\">\n%s\n%s\n</body></html>\n"
-                % (esc(self.title), self._styles(LOGIN_CSS), self._favicon(),
-                   icons().replace(' style="display:none"', " hidden", 1), body))
+</div>""" % (self.auth_brand(), n, LOGIN, esc(safe_next(dalsi)), esc(login), bad, dis, bad, dis, dis,
+             P.plural(days, "den", "dny", "dní")))
 
     # ── sync checkoutu (jen služba) ──
     def _head(self):
@@ -502,6 +522,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send("ok\n", TEXT_CT)
             if path == LOGIN:
                 return self._login_get(q)
+            if app.connect and app.connect.owns(path):
+                self.user = self._cookie = None
+                return app.connect.get(self, path, q)
             # styly a písmo přihlašovací stránky a soubory webu pro náhled v sandboxu
             if path.startswith("/_admin/") and path[len("/_admin/"):] in PUBLIC_STATIC or app.web.public("GET", path):
                 self.user = None
@@ -542,6 +565,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path in (LOGIN, LOGOUT):
                 return self._form_post(path, raw)
+            if self.app.connect and self.app.connect.owns(path):
+                self.user = self._cookie = None
+                return self.app.connect.post(self, path, raw)
             if not self._auth_ok():
                 return self._deny(path)
             if not self._post_ok():
@@ -607,7 +633,7 @@ def app_from_env(env, root):
                    work_dir=env.get("CMS_WORK") or None, shop_token=env.get("CMS_SHOP_TOKEN") or None,
                    shop_url=env.get("CMS_SHOP_URL") or None, inquiries_token=env.get("CMS_INQUIRIES_TOKEN") or None,
                    inquiries_url=env.get("CMS_INQUIRIES_URL") or None, measurement_token=env.get("CMS_MEASUREMENT_TOKEN") or None,
-                   measurement_url=env.get("CMS_MEASUREMENT_URL") or None)
+                   measurement_url=env.get("CMS_MEASUREMENT_URL") or None, mcp=env.get("CMS_MCP") == "1")
     except ValueError as e:
         raise SystemExit(str(e)) from None
 
@@ -671,7 +697,10 @@ def main(argv=None):
         print("Editor webu -> 127.0.0.1:%d za %s (uživatelé %s)" % (app.port, app.public.geturl(), app.users.path),
               flush=True)
         if not os.environ.get("CMS_SESSIONS"):
-            print("  ! Bez CMS_SESSIONS drží editor přihlášení v paměti, restart odhlásí.", flush=True)
+            print("  ! Bez CMS_SESSIONS drží editor přihlášení v paměti, restart odhlásí%s."
+                  % (" a odpojí asistenty" if app.connect else ""), flush=True)
+        if app.connect:
+            print("Připojení asistenta (CMS_MCP) -> %s" % app.connect.oauth.resource, flush=True)
         interval = int(os.environ.get("CMS_SYNC_S") or SYNC_S)
         if interval > 0:
             app.start_sync(interval, lambda: threading.Thread(target=srv.shutdown, daemon=True).start())

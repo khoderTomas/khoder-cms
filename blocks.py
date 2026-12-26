@@ -115,6 +115,18 @@ def page_level(n):
     return True
 
 
+def frame_ranges(src):
+    """[(začátek, konec)] menu a patičky stránky: úseky ze sdílených souborů a <header> a <footer> celé stránky."""
+    out, stack = [(a, z) for a, z, _ in AD.RULES.partial_parts(src)], [parse(src)]
+    while stack:
+        for c in stack.pop().children:
+            if c.tag in LOCK_TAG and page_level(c):
+                out.append((c.s, len(src) if c.e is None else c.e))
+            else:
+                stack.append(c)
+    return sorted(out)
+
+
 def is_icon(n):
     return n.tag in ATOM_TAGS or bool(_ICON.search(n.cls())) or any(a in n.attrs for a in AD.RULES.atom_attrs)
 

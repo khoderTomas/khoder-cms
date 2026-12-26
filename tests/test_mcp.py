@@ -16,6 +16,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_editor import CMS, URL, Client, ServerCase, HOST, git   # noqa: E402,F401 (CMS dá motor na cestu)
+import test_editor as TE   # noqa: E402
 import adapter as AD     # noqa: E402
 import apply as A        # noqa: E402
 import assistant as AS   # noqa: E402
@@ -316,7 +317,35 @@ class WriteTest(McpCase):
         rows = self.call("zmeny")["zmeny"]
         self.assertEqual([x.get("nove_odkazy") for x in rows], [None, ["https://jinde.example/?a=1&b=2"]])
         r = self.prepare("kontakt", "Fotku místa", '<a href="/x">x</a> <pevny id="0">dilna@example.com</pevny>')
-        self.assertEqual(r["nove_zneni"], '<a href="/x">x</a> dilna@example.com')
+        self.assertEqual((r["nove_zneni"], r["zmeny"][0]["nove_odkazy"]), ('<a href="/x">x</a> dilna@example.com', ["/x"]))
+
+        # co by potvrzení neukázalo, to se neuloží: prázdná značka a značka kolem pevného prvku
+        for page, text, new in (
+                ("index", "Kuchyně", 'Kuchyně<a href="https://spam.example/"></a>'), ("index", "Kuchyně", 'Kuchyně <a href="/x"/>'),
+                ("index", "Kuchyně", 'Kuchyně <a href="/x"> &nbsp;&shy;<br></a>'), ("index", "Kuchyně", "Kuchyně <strong></strong>"),
+                ("index", "Kuchyně", 'Kuchyně <strong><a href="/x">&nbsp;</a></strong>'),
+                ("404", "Možná se přesunula", 'Zkuste <a id="0" href="/"></a>.'),
+                ("kontakt", "Fotku místa", 'Fotku na <strong><pevny id="0">dilna@example.com</pevny></strong>.')):
+            blok = self.block(page, text)["blok"]
+            self.assertIn("chybí text", self.denied("pripravit_text", stranka=page, bloky=[{"blok": blok, "text": new}]), new)
+        # pojistka na zapsané stránce, kdyby čtečka nového znění něco pustila
+        with mock.patch.object(AS, "to_html", lambda src, b, text: ('Kuchyně<a href="https://spam.example/"></a>', [])):
+            self.assertIn('není vidět (<a href="https://spam.example/">)', self.denied("pripravit_text", stranka="index", bloky=[
+                {"blok": self.block("index", "Kuchyně")["blok"], "text": "x"}]))
+        # odkaz, který build do dat nezapíše, se nehlásí ani jako nový
+        r = self.prepare("hotove-kusy", "Masivní ořech", '<a href="https://x.example/">Masivní dub</a>')
+        self.assertEqual(r["zmeny"], [{"kde": "odstavec", "pred": "Masivní ořech, olejovaný", "po": "Masivní dub"}])
+
+    def test_link_never_goes_into_a_link_or_a_button(self):
+        for page, text, new, why in (
+                ("index", "Poptat zakázku", '<a href="/kontakt">Napište nám</a>', "sám odkaz nebo tlačítko"),
+                ("index", "Poptat zakázku", 'Poptat <strong><a href="/kontakt">hned</a></strong>', "sám odkaz nebo tlačítko"),
+                ("404", "Možná se přesunula", 'Zkuste <a href="/x">to <a id="0" href="/">úvod</a></a>.', "uvnitř jiného odkazu"),
+                ("404", "Možná se přesunula", 'Zkuste <a id="0" href="/">úvod <a href="/x">x</a></a>.', "uvnitř jiného odkazu"),
+                ("kontakt", "Fotku místa", 'Fotku <a href="/x">pošlete na <pevny id="0">dilna@example.com</pevny></a>.', "uvnitř jiného odkazu")):
+            blok = self.block(page, text)["blok"]
+            self.assertIn(why, self.denied("pripravit_text", stranka=page, bloky=[{"blok": blok, "text": new}]), new)
+        self.assertEqual(self.prepare("index", "Poptat zakázku", "Napište <strong>nám</strong>")["zmeny"][0]["po"], "Napište <strong>nám</strong>")
 
     def test_new_item_next_to_a_deleted_one(self):
         """Smazaná publikovaná položka zůstává v datech, náhled nové ji nesmí ukázat místo ní."""
@@ -404,6 +433,24 @@ class NeverTest(McpCase):
         self.assertEqual(self.files(), before)
         self.assertEqual(self.journal.unpublished(), [])
 
+    def test_borders_hold_for_what_is_written(self):
+        """Hranice se měří na zapisovaných souborech: menu, patička a údaje o firmě, i kdyby je motor vydal jinou cestou."""
+        a, step = self.mcp.assistant, AS.Step(None, lambda writes, meta: "prošlo")
+        page, site = self.html("index"), (self.root / "content/site.json").read_text(encoding="utf-8")
+        for rel, new, why in (("www/index.html", page.replace("<h1>", "<h1>Jiné ", 1), None),
+                              ("www/index.html", page.replace("</header>", "x</header>", 1), "i menu nebo patičku (/index)"),
+                              ("www/index.html", page.replace("</footer>", "x</footer>", 1), "i menu nebo patičku (/index)"),
+                              ("www/obchodni-podminky.html", self.html("obchodni-podminky") + "x", "zamčené stránky (/obchodni-podminky)"),
+                              ("content/site.json", site.replace("Truhlářství Habr", "Jiná firma"), AS.WHY_ENTITY),
+                              ("content/site.json", site.replace("v živnostenském", "v jiném"), None), (FOOTER, "x", AS.WHY_PART)):
+            writes = {rel: new.encode("utf-8")}
+            if why is None:
+                self.assertEqual(a._result(step, writes, {}), "prošlo", rel)
+                continue
+            with self.assertRaises(AS.Refused) as e:
+                a._result(step, writes, {})
+            self.assertIn(why, str(e.exception))
+
     def test_engine_view_refuses_what_tools_do_not_offer(self):
         ed = AS.Editor(self.app.web.editor)
         with AS.acting(PETR):
@@ -456,6 +503,48 @@ class NeverTest(McpCase):
         self.assertEqual(rows[-1]["entries"], [eid])
         self.assertNotIn("Tajné", text)
         self.assertNotIn(r["kod"], text)
+
+
+class BareSiteTest(McpCase):
+    """Web bez adaptéru: čisté ruční HTML, menu a patička jsou zkopírované v každé stránce."""
+
+    def setUp(self):
+        def bare(dst):
+            (dst / "www").mkdir(parents=True)
+            (dst / "cms.toml").write_text('[deploy]\nsource = "www"\npages = "pages.json"\nsite = "https://www.example.com"\n', encoding="utf-8")
+            (dst / "pages.json").write_text(json.dumps({s: {"kind": "handbuilt", "output": "www/%s.html" % s} for s in ("index", "kontakt")}),
+                                            encoding="utf-8")
+            for s in ("index", "kontakt"):
+                (dst / "www" / (s + ".html")).write_text(
+                    '<!doctype html>\n<html lang="cs"><head><title>%s</title></head>\n<body>\n<header><nav><a href="/kontakt">Napište nám</a></nav>'
+                    '</header>\n<main><section><header><h2>Dílna</h2></header><p>Text stránky %s.</p></section></main>\n'
+                    '<footer><p>Truhlářství Habr, tel. 777 123 456</p></footer>\n</body></html>\n' % (s, s), encoding="utf-8", newline="\n")
+            return dst
+        with mock.patch.object(TE, "copy_example", bare):
+            super().setUp()
+        self.addCleanup(AD.load, CMS / "example")
+
+    def files(self):
+        return {p.name: p.read_bytes() for p in (self.root / "www").iterdir()}
+
+    def test_menu_and_footer_stay_without_shared_files(self):
+        before = self.files()
+        src = self.app.web.editor.read_page("index")
+        page = self.call("stranka", PETR, stranka="index")
+        self.assertEqual(([b["text"] for b in page["bloky"]], page["menu_a_paticka"]), (["Dílna", "Text stránky index."], AS.WHY_PART))
+        for b in (b for b in B.blocks(src) if b.lock):
+            self.assertEqual(self.denied("pripravit_text", PETR, stranka="index", bloky=[
+                {"blok": "%d.%s" % (b.n, b.hash(src)), "text": "x"}]), AS.WHY_PART)
+        for text in ("Napište nám", "777 123 456"):
+            places = self.call("najit", PETR, text=text)["mista"]
+            self.assertEqual([x["nejde"] for x in places], [AS.WHY_HIT] * 2)
+            self.assertIn(AS.WHY_HIT, self.denied("pripravit_nahrazeni", PETR, najit=text, nahradit="x", mista=[places[0]["misto"]]))
+        self.assertEqual(self.files(), before)
+        for text, new in (("Text stránky", "Popis stránky"), ("Dílna", "Provozovna")):      # <header> sekce k menu nepatří
+            places = self.call("najit", text=text)["mista"]
+            self.assertFalse(any("nejde" in x for x in places))
+            self.save(self.call("pripravit_nahrazeni", najit=text, nahradit=new, mista=[x["misto"] for x in places]))
+        self.assertIn("<h2>Provozovna</h2></header><p>Popis stránky index.</p>", self.html("index"))
 
 
 class ConnectTest(McpCase):

@@ -8,6 +8,8 @@ Editor     apply.Editor omezený na to, co asistent smí. Pracuje vždycky s rol
            zahození ani publikace tu nejsou.
 Příprava   projde stejnou cestou jako uložení z editoru (stejný build a kontrola webu), jen journal nic nezapíše
            (Ledger). Vrátí znění před a po, dotčené stránky, varování a kód platný PLAN_S sekund.
+Hranice    se měří na tom, co by se opravdu zapsalo (Assistant._result), ne na cestě, kterou úprava jde: zamčená stránka, menu
+           a patička ani údaje o firmě se nesmí změnit, ani když jde o text sdílený s jinou stránkou.
 Uložení    chce kód i celé nové znění, aby ho člověk viděl v dialogu, kterým zápis v asistentovi potvrzuje. Znění se
            proto skládá z toho, co se opravdu zapíše, ne z toho, co asistent poslal. Změnil se od přípravy některý ze
            souborů, nebo vychází jiný výsledek, nezapíše se nic. Víc bloků se uloží buď všechno, nebo nic, a to pod
@@ -18,6 +20,7 @@ Text bloku se asistentovi ukazuje jako jednoduché značky: <strong>, <em>, <a h
 které musí zůstat. Pevný prvek (ikona, cena z dat) je <pevny id="3">2 390 Kč</pevny>. to_text a to_html převádějí tam
 a zpět, cokoli navíc to_html odmítne.
 """
+import collections
 import html
 import json
 import re
@@ -27,6 +30,7 @@ import time
 import unicodedata
 from html.parser import HTMLParser
 
+import adapter as AD
 import apply as A
 import blocks as B
 import classify as C
@@ -47,6 +51,7 @@ ENTRY = re.compile(r"\d{8}-\d{6}-[0-9a-f]{6}", re.A)
 BLOCK = re.compile(r"(\d{1,6})\.([0-9a-f]{12})", re.A)
 FIXED = "pevny"
 NEW = ("strong", "em", "b", "i", "a")
+CLICKABLE = ("a", "button")   # uvnitř nich odkaz být nemůže
 KINDS = {"p": "odstavec", "li": "položka seznamu", "a": "odkaz nebo tlačítko", "button": "tlačítko", "summary": "otázka",
          "td": "buňka tabulky", "th": "záhlaví tabulky", "figcaption": "popisek fotky", "label": "popisek pole",
          "blockquote": "citace", "dt": "pojem", "dd": "vysvětlení", "legend": "nadpis skupiny polí"}
@@ -57,7 +62,10 @@ WHY_PART = "Menu a patička jsou na všech stránkách. " + ONLY_HUMAN
 WHY_ENTITY = "Údaje o firmě jsou na všech stránkách. " + ONLY_HUMAN
 WHY_PIN = "Text skládá build z dat nebo ze skriptu a uložení by ho od nich odpojilo. " + ONLY_HUMAN
 WHY_COMMENT = "Text nese značku buildu. " + ONLY_HUMAN
-WHY_OWNERS = "Úprava by změnila i zamčené stránky (%s). " + ONLY_HUMAN
+TRY_ITEM = " Jestli jde o údaj položky z kolekce, změň ho nástrojem pripravit_polozku."
+WHY_OWNERS = "Úprava by změnila i zamčené stránky (%s). " + ONLY_HUMAN + TRY_ITEM
+WHY_FRAME = "Úprava by změnila i menu nebo patičku (%s). " + ONLY_HUMAN + TRY_ITEM
+WHY_HIT = "Hledaný text je na stránce i v menu nebo patičce, nahrazení by je změnilo. Text stránky změň nástrojem pripravit_text."
 STALE = "Web se od přípravy změnil, nic se neuložilo. Načti si aktuální znění a připrav úpravu znovu."
 
 
@@ -110,6 +118,22 @@ def _whole(src, block):
     return whole
 
 
+def _added(src, block, cand, whole):
+    """Prvky, které blok whole ve stránce cand proti původnímu bloku přibral: ([adresy nových odkazů], [ostatní značky,
+    které to_text člověku neukáže])."""
+    def tags(s, b, seen):
+        return collections.Counter(s[e.s:e.se] for _, e, atom in b.elems if e.tag != "br" and (not atom and e.tag in NEW) == seen)
+    links, was = [], tags(src, block, True)
+    for _, e, atom in whole.elems:
+        raw = cand[e.s:e.se]
+        if e.tag == "a" and not atom:
+            if was[raw]:
+                was[raw] -= 1
+            else:
+                links.append(e.attrs.get("href", ""))
+    return links, sorted((tags(cand, whole, False) - tags(src, block, False)).elements())
+
+
 def _has_comment(src, block):
     return any(isinstance(k, tuple) and k[0] == "c" for k, _ in H.orig_units(src, block))
 
@@ -122,7 +146,10 @@ class _Reader(HTMLParser):
         self.src = src
         self.elems = {k: e for k, e, atom in block.elems if not atom and e.tag != "br"}
         self.atoms = {k: e for k, e, atom in block.elems if atom}
-        self.out, self.stack, self.used, self.fixed, self.links, self.inside = [], [], [], [], [], None
+        self.out, self.stack, self.used, self.fixed, self.inside = [], [], [], [], None     # stack = [[značka, má text]]
+        self.clickable, node = False, block.node
+        while node is not None:
+            self.clickable, node = self.clickable or node.tag in CLICKABLE, node.parent
 
     def _id(self, tag, attrs, known):
         value = attrs.get("id") or ""
@@ -135,6 +162,13 @@ class _Reader(HTMLParser):
         self.used.append(k)
         return k
 
+    def _open(self, tag, clickable):
+        """Odkaz ani jiný klikací prvek nemůže být uvnitř odkazu nebo tlačítka: prohlížeč by vnější ukončil a stránku rozbil."""
+        if clickable and any(t == "a" for t, _ in self.stack):
+            raise Refused("Odkaz nemůže být uvnitř jiného odkazu.")
+        if tag != FIXED:
+            self.stack.append([tag, False])
+
     def handle_starttag(self, tag, attrs):
         a = {k: clean(v or "", multiline=False).strip() for k, v in attrs}      # entity jsou tu už dekódované
         if self.inside:
@@ -146,6 +180,7 @@ class _Reader(HTMLParser):
             self.out.append("<br>")
         elif tag == FIXED:
             k = self._id(tag, a, self.atoms)
+            self._open(tag, any(n.tag in CLICKABLE for n in [self.atoms[k], *B._iter(self.atoms[k])]))
             self.fixed.append(k)
             self.inside = [k, ""]
             self.out.append('<span data-ke-atom="" data-ke-t="%d">' % k)
@@ -153,18 +188,16 @@ class _Reader(HTMLParser):
             k = self._id(tag, a, self.elems)
             if "href" in a and a["href"] != self.elems[k].attrs.get("href", ""):
                 raise Refused("Cíl stávajícího odkazu asistent nemění, změní ho člověk v editoru.")
-            self.stack.append(tag)
+            self._open(tag, tag == "a")
             self.out.append('<%s data-ke-t="%d">' % (tag, k))
         elif tag in NEW:
             if tag == "a" and not a.get("href"):
                 raise Refused("Nový odkaz <a> potřebuje href.")
-            if tag == "a" and "a" in self.stack:
-                raise Refused("Odkaz nemůže být uvnitř jiného odkazu.")
-            if tag == "a":
-                if re.search(r"\s", a["href"]):          # prohlížeč bílé znaky v adrese zahodí a vede jinam, než je vidět
-                    raise Refused("V adrese odkazu nemůže být mezera ani konec řádku.")
-                self.links.append(a["href"])
-            self.stack.append(tag)
+            if tag == "a" and self.clickable:
+                raise Refused("Blok je sám odkaz nebo tlačítko, další odkaz v něm být nemůže. Kam vede, změní jen člověk v editoru.")
+            if tag == "a" and re.search(r"\s", a["href"]):      # prohlížeč bílý znak zahodí a odkaz vede jinam, než je vidět
+                raise Refused("V adrese odkazu nemůže být mezera ani konec řádku.")
+            self._open(tag, tag == "a")
             self.out.append('<a href="%s">' % html.escape(a["href"]) if tag == "a" else "<%s>" % tag)
         else:
             raise Refused("Značku <%s> do textu vložit nejde. Nové smí být jen <strong>, <em>, <a href> a <br>." % tag[:40])
@@ -179,16 +212,21 @@ class _Reader(HTMLParser):
             self.inside = None
             self.out.append("</span>")
             return
-        if not self.stack or self.stack[-1] != tag:
+        if not self.stack or self.stack[-1][0] != tag:
             raise Refused("Značky se kříží nebo chybí začátek: </%s>." % tag[:40])
-        self.stack.pop()
+        if not self.stack.pop()[1]:              # prázdnou značku ani značku kolem pevného prvku by potvrzení neukázalo
+            raise Refused("Uvnitř <%s> chybí text. Prázdnou značku vynech, kolem samotného pevného prvku ji dát nejde." % tag)
         self.out.append("</%s>" % tag)
 
     def handle_data(self, data):
         if self.inside:
             self.inside[1] += data
         else:
-            self.out.append(html.escape(clean(data), quote=False))      # znovu: znak zapsaný entitou je vidět až tady
+            data = clean(data)                   # znovu: znak zapsaný entitou je vidět až tady
+            if any(not c.isspace() and c not in JOINERS for c in data):
+                for x in self.stack:
+                    x[1] = True
+            self.out.append(html.escape(data, quote=False))
 
     def _refuse(self, *_):
         raise Refused("Do textu nejde vložit komentář ani jiný kód.")
@@ -197,12 +235,12 @@ class _Reader(HTMLParser):
 
 
 def to_html(src, block, text):
-    """(HTML pro uložení bloku, [co z textu zmizí], [nové odkazy]). Nesrozumitelné nebo zakázané znění = Refused."""
+    """(HTML pro uložení bloku, [co z textu zmizí]). Nesrozumitelné nebo zakázané znění = Refused."""
     r = _Reader(src, block)
     r.feed(clean(text, multiline=False))
     r.close()
     if r.stack or r.inside:
-        raise Refused("V textu není uzavřená značka <%s>." % (r.stack[-1] if r.stack else FIXED))
+        raise Refused("V textu není uzavřená značka <%s>." % (r.stack[-1][0] if r.stack else FIXED))
     if r.fixed != list(r.atoms):
         raise Refused("V textu musí zůstat všechny pevné prvky <%s id> ve stejném pořadí: %s."
                       % (FIXED, ", ".join('<%s id="%d">' % (FIXED, k) for k in r.atoms)))
@@ -210,7 +248,7 @@ def to_html(src, block, text):
         raise Refused("Nový text je prázdný. Mazání textu patří do editoru.")
     lost = ["odkaz „%s“" % H.norm(src[e.s:e.e]) if e.tag == "a" else "formátování části „%s“" % H.norm(src[e.s:e.e])
             for k, e in r.elems.items() if k not in r.used]
-    return "".join(r.out), lost, r.links
+    return "".join(r.out), lost
 
 
 def clean(text, multiline=True):
@@ -287,13 +325,12 @@ class Editor(A.Editor):
 
 class Step:
     """Jeden zápis motoru. save(editor, confirm) ho provede, result(writes, meta) z něj složí, co se mění:
-    {kde, pred, po}, a echo je věta, kterou člověk potvrdí při uložení (výchozí po). links = nové odkazy v textu.
-    derived = smí se změnit i zamčená stránka: výpis kolekce (třeba v menu) na ni skládá build, její text to není.
+    {kde, pred, po, případně nove_odkazy}, a echo je věta, kterou člověk potvrdí při uložení (výchozí po).
+    derived = smí se změnit i menu a zamčená stránka: výpis kolekce na ně skládá build, jejich text to není.
     planned doplní příprava."""
 
-    def __init__(self, save, result, echo="%(po)s", links=(), derived=False):
-        self.save, self.result, self.echo, self.links, self.derived = save, result, echo, list(links), derived
-        self.planned, self.entry = None, None
+    def __init__(self, save, result, echo="%(po)s", derived=False):
+        self.save, self.result, self.echo, self.derived, self.planned, self.entry = save, result, echo, derived, None, None
 
 
 class Plan:
@@ -342,12 +379,14 @@ class Assistant:
         lock = ed.lock_reason(slug)
         prov = ed.provenance(slug) if ed.mapped(slug, src) and not lock else None
         bl, extra = C.blocks(src, lock, prov, None, WHY_PART)
-        return lock, prov, bl, extra
+        frame = B.frame_ranges(src)
+        menu = {b.n for b in bl if b.part or any(a <= b.node.s < z for a, z in frame)}
+        return lock, prov, bl, extra, menu
 
     @staticmethod
-    def _why(src, b, extra):
-        """Proč blok asistent nezmění, nebo None."""
-        if b.part:
+    def _why(src, b, extra, menu):
+        """Proč blok asistent nezmění, nebo None. menu = čísla bloků v menu a patičce."""
+        if b.n in menu:
             return WHY_PART
         if b.lock or C.pin_reason(extra, b.n):
             return b.lock or WHY_PIN
@@ -356,16 +395,16 @@ class Assistant:
     def page(self, value, start=0):
         ed, slug = Editor(self.ed), self.slug(value)
         src = ed.read_page(slug)
-        lock, prov, bl, extra = self._blocks(ed, slug, src)
+        lock, prov, bl, extra, menu = self._blocks(ed, slug, src)
         out = {"stranka": slug, "nazev": S.values(src).get("title"), "v_editoru": self.link(slug)}
         if lock:
             out["nejde"] = lock
         rows, size = [], 0
         for b in bl:
-            if b.part or b.n < start:
+            if b.n in menu or b.n < start:
                 continue
             row = {"blok": "%d.%s" % (b.n, b.hash(src)), "druh": _kind(b.node), "text": to_text(src, b)}
-            why = None if lock else self._why(src, b, extra)
+            why = None if lock else self._why(src, b, extra, menu)
             if why:
                 row["nejde"] = why
             bp = prov.blocks.get(b.n) if prov is not None and not why else None
@@ -378,13 +417,13 @@ class Assistant:
                 break
             rows.append(row)
         out["bloky"] = rows
-        if any(b.part for b in bl):
+        if menu:
             out["menu_a_paticka"] = WHY_PART
         return out
 
     def find(self, text):
-        f = R.find(Editor(self.ed), text)
-        out = {"hledano": f["query"], "celkem": f["total"], "mista": [self._place(x) for x in f["files"]]}
+        f, locks = self._places(Editor(self.ed), text)
+        out = {"hledano": f["query"], "celkem": f["total"], "mista": [self._place(x, locks[x["path"]]) for x in f["files"]]}
         if f["error"]:
             out["chyba"] = f["error"]
         left = sum(f["skipped"].values())
@@ -393,16 +432,26 @@ class Assistant:
         return out
 
     @staticmethod
-    def _place(x):
+    def _place(x, why):
         row = {"misto": x["path"], "stranky": x["pages"], "pocet": x["n"], "kde": x["where"], "ukazka": "".join(x["sample"])}
-        why = Assistant._place_lock(x)
         if why:
             row["nejde"] = why
         return row
 
     @staticmethod
-    def _place_lock(x):
-        return WHY_PART if x["kind"] == "partial" else WHY_OWNER if x["lock"] else None
+    def _places(ed, text):
+        """(výsledek hledání motoru, {místo: proč ho asistent nezmění, nebo None}). Web bez sdílených souborů má menu
+        a patičku přímo ve stránkách, tam rozhoduje, kde v ní nález leží."""
+        fs = R._Files(ed.root)
+        f, hits = R._search(ed, text, fs)
+        locks = {}
+        for x in f["files"]:
+            rel, why = x["path"], WHY_PART if x["kind"] == "partial" else WHY_OWNER if x["lock"] else None
+            if why is None and hits[rel]["type"] == "html":
+                frame = B.frame_ranges(fs.text(rel))
+                why = WHY_HIT if any(a <= h[1] < z for h in hits[rel]["hits"] for a, z in frame) else None
+            locks[rel] = why
+        return f, locks
 
     def seo(self, value):
         ed, slug = Editor(self.ed), self.slug(value)
@@ -470,7 +519,7 @@ class Assistant:
     def prepare_text(self, who, value, items):
         ed, slug = Editor(self.ed), self.slug(value)
         src = ed.read_page(slug)
-        lock, _, bl, extra = self._blocks(ed, slug, src)
+        lock, _, bl, extra, menu = self._blocks(ed, slug, src)
         if lock:
             raise Refused(lock)
         steps, lost, seen = [], [], set()
@@ -483,25 +532,31 @@ class Assistant:
             if b.n in seen:
                 raise Refused("Blok %s je v úpravě dvakrát." % it["blok"])
             seen.add(b.n)
-            why = self._why(src, b, extra)
+            why = self._why(src, b, extra, menu)
             if why:
                 raise Refused(why)
-            after, gone, links = to_html(src, b, it["text"])
+            after, gone = to_html(src, b, it["text"])
             lost += gone
-            steps.append(self._text_step(slug, b, b.hash(src), to_text(src, b, False), after, links))
+            steps.append(self._text_step(slug, src, b, after))
         notes = ["Z textu zmizí %s." % x for x in lost]
         return self._prepare(who, steps, "\n\n", notes, self.link(slug))
 
-    def _text_step(self, slug, b, bhash, before, after, links):
-        rel, druh = self.ed.page_rel(slug), _kind(b.node)
+    def _text_step(self, slug, src, b, after):
+        rel, bhash = self.ed.page_rel(slug), b.hash(src)
 
         def save(ed, confirm):
             return ed.save_block(slug, b.n, bhash, B.page_hash(ed.read_page(slug)), after, confirm)
 
         def result(writes, meta):
             cand = writes[rel].decode("utf-8")
-            return {"kde": druh, "pred": before, "po": to_text(cand, _whole(cand, b), False)}
-        return Step(save, result, links=links)
+            whole = _whole(cand, b)
+            links, unseen = _added(src, b, cand, whole)
+            if unseen:
+                raise Refused("Úprava by do stránky přidala i prvek, který v textu není vidět (%s). Nic se neuložilo."
+                              % ", ".join(unseen)[:200])
+            out = {"kde": _kind(b.node), "pred": to_text(src, b, False), "po": to_text(cand, whole, False)}
+            return dict(out, nove_odkazy=links) if links else out
+        return Step(save, result)
 
     def prepare_seo(self, who, value, items):
         ed, slug = Editor(self.ed), self.slug(value)
@@ -536,14 +591,13 @@ class Assistant:
 
     def prepare_replace(self, who, old, new, places):
         ed = Editor(self.ed)
-        f = R.find(ed, clean(old, multiline=False))
+        f, locks = self._places(ed, clean(old, multiline=False))
         by = {x["path"]: x for x in f["files"]}
         for place in places:
             if place not in by:
                 raise Refused("Na místě %s se hledaný text nenašel. Místa vrátí nástroj najit." % place[:120])
-            why = self._place_lock(by[place])
-            if why:
-                raise Refused("%s: %s" % (place, why))
+            if locks[place]:
+                raise Refused("%s: %s" % (place, locks[place]))
         new = R.norm_rep(clean(new, multiline=False))
         count = sum(by[p]["n"] for p in dict.fromkeys(places))
 
@@ -610,10 +664,31 @@ class Assistant:
         return r, notes, samples
 
     def _result(self, step, writes, meta):
-        """Co krok opravdu zapíše, pro člověka. Zamčenou stránku, která text jen přebírá (FAQ), motor nehlídá."""
-        locked = [] if step.derived else [p for p in meta.get("pages") or [] if p in self.ed.registry() and self.ed.kind(p) == "owner"]
-        if locked:
-            raise Refused(WHY_OWNERS % ", ".join("/" + p for p in locked))
+        """Co krok opravdu zapíše, pro člověka. Tady platí hranice asistenta, ať úprava prošla motorem kudykoli."""
+        if step.derived:
+            return step.result(writes, meta)
+        site, reg, ent, owners, frames = self.ed.site, self.ed.registry(), AD.RULES.entity, [], []
+
+        def firm(text):
+            data = site.entity_data(text)
+            return data.get(ent["key"]), data.get("pages")
+
+        def frame(text):
+            return [text[a:z] for a, z in B.frame_ranges(text)]
+        for rel, data in writes.items():
+            path, slug = self.ed.root / rel, site.page_slug(rel)
+            old, new = path.read_bytes().decode("utf-8") if path.exists() else "", (data or b"").decode("utf-8")
+            if rel in site.partial_files():
+                raise Refused(WHY_PART)
+            if ent and rel == ent["file"] and firm(old) != firm(new):
+                raise Refused(WHY_ENTITY)
+            if slug in reg and reg[slug]["kind"] == "owner":
+                owners.append(slug)
+            elif slug in reg and frame(old) != frame(new):
+                frames.append(slug)
+        for why, pages in ((WHY_OWNERS, owners), (WHY_FRAME, frames)):
+            if pages:
+                raise Refused(why % (", ".join("/" + p for p in pages[:8]) + (" …" if len(pages) > 8 else "")))
         return step.result(writes, meta)
 
     def _prepare(self, who, steps, joiner, notes, url):
@@ -691,7 +766,8 @@ class Assistant:
         """Všechny kroky, nebo nic: když některý selže, vrátí už zapsané. Volá se pod zámkem zápisu."""
         try:
             for step in plan.steps:
-                via = {"login": who["login"], "client": who["client"], **({"links": step.links} if step.links else {})}
+                links = step.planned.get("nove_odkazy")
+                via = {"login": who["login"], "client": who["client"], **({"links": links} if links else {})}
 
                 def check(writes, meta, step=step):
                     if self._result(step, writes, meta) != step.planned:

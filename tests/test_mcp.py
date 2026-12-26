@@ -15,12 +15,14 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_editor import CMS, URL, Client, ServerCase, HOST   # noqa: E402,F401 (CMS dá motor na cestu)
+from test_editor import CMS, URL, Client, ServerCase, HOST, git   # noqa: E402,F401 (CMS dá motor na cestu)
 import adapter as AD     # noqa: E402
 import apply as A        # noqa: E402
 import assistant as AS   # noqa: E402
 import blocks as B       # noqa: E402
+import buildlock as BL   # noqa: E402
 import classify as C     # noqa: E402
+import collection as CO  # noqa: E402
 import connect as CN     # noqa: E402
 import editor as E       # noqa: E402
 import login as L        # noqa: E402
@@ -260,6 +262,77 @@ class WriteTest(McpCase):
         self.assertIn("dvakrát", self.denied("pripravit_text", stranka="kontakt", bloky=[
             {"blok": self.block("kontakt", "Fotku místa")["blok"], "text": 'Pište na <pevny id="0"/>.'}] * 2))
 
+    def test_nobody_gets_between_the_saved_blocks(self):
+        before = self.files()
+        bl = [b for b in self.call("stranka", stranka="o-dilne")["bloky"] if b["druh"] == "odstavec"][:3]
+        r = self.call("pripravit_text", stranka="o-dilne", bloky=[{"blok": b["blok"], "text": "Nový odstavec %d." % i} for i, b in enumerate(bl)])
+        acquire, publisher, taken = BL.acquire, self.app.web.publisher, []
+
+        def once(who, wait=60.0):
+            """Zámek po prvním uvolnění obsadí publikace a drží ho déle, než zápis čeká."""
+            taken.append(who)
+            if len(taken) > 1:
+                raise BL.Busy("Web se právě sestavuje jinde (publikace z editoru).")
+            acquire(who, wait)
+        with mock.patch.object(BL, "acquire", once):
+            self.assertEqual(len(self.save(r)["zmeny"]), 3)
+        self.assertEqual(len(taken), 1)
+        for z in reversed(self.journal.unpublished()):
+            self.call("vratit", zmena=z["id"])
+        self.assertEqual(self.files(), before)
+
+        r = self.prepare("index", "Kuchyně, skříně a nábytek", "Nové znění")
+        with mock.patch.object(BL, "acquire", side_effect=BL.Busy("Web se právě sestavuje jinde.")):
+            self.assertIn("sestavuje jinde", self.denied("ulozit", kod=r["kod"], nove_zneni=r["nove_zneni"]))
+        with mock.patch.object(publisher, "running", side_effect=[False, True]):      # publikace začala při čekání na zámek
+            self.assertIn("publikace", self.denied("ulozit", kod=r["kod"], nove_zneni=r["nove_zneni"]))
+        self.assertEqual(self.files(), before)
+        self.save(r)                                                                  # nic se nezapsalo, kód platí dál
+        self.assertFalse(Path(BL.LOCK).exists())
+
+    def test_failed_return_of_a_saved_block_is_admitted(self):
+        bl = [b for b in self.call("stranka", stranka="o-dilne")["bloky"] if b["druh"] == "odstavec"][:2]
+        r = self.call("pripravit_text", stranka="o-dilne", bloky=[{"blok": b["blok"], "text": "Nový odstavec %d." % i} for i, b in enumerate(bl)])
+        real, calls = A.Editor.save_block, []
+
+        def fail_second(ed, *a, **k):
+            calls.append(a)
+            if len(calls) == 2:
+                raise A.Fail("Kontrola neprošla.")
+            return real(ed, *a, **k)
+        with mock.patch.object(A.Editor, "save_block", fail_second), mock.patch.object(A.Editor, "undo", side_effect=OSError("disk")):
+            self.assertIn("uložila jen zčásti (odstavec)", self.denied("ulozit", kod=r["kod"], nove_zneni=r["nove_zneni"]))
+
+    def test_confirmation_shows_what_is_written(self):
+        """Znění k potvrzení se skládá ze stránky po úpravě: nový odkaz i formátování přes celý blok v něm musí být."""
+        url = "https://jinde.example/?a=1&amp;b=2"
+        for page, text, new, written in (
+                ("o-dilne", "Dílnu založil", '<a href="%s">Dílnu založil Jan Habr.</a>' % url, '<p class="lead"><a href="%s">' % url),
+                ("index", "Kuchyně, skříně a nábytek", "<strong>Kuchyně</strong>", "<strong>Kuchyně</strong></h1>")):
+            r = self.prepare(page, text, new)
+            self.assertEqual((r["zmeny"][0]["po"], r["nove_zneni"]), (new, new))
+            self.save(r)
+            self.assertIn(written, self.html(page))
+        rows = self.call("zmeny")["zmeny"]
+        self.assertEqual([x.get("nove_odkazy") for x in rows], [None, ["https://jinde.example/?a=1&b=2"]])
+        r = self.prepare("kontakt", "Fotku místa", '<a href="/x">x</a> <pevny id="0">dilna@example.com</pevny>')
+        self.assertEqual(r["nove_zneni"], '<a href="/x">x</a> dilna@example.com')
+
+    def test_new_item_next_to_a_deleted_one(self):
+        """Smazaná publikovaná položka zůstává v datech, náhled nové ji nesmí ukázat místo ní."""
+        git(self.root, "init", "-q", "-b", "main")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "x")
+        ed = self.app.web.editor
+        with A.acting({"login": "petr", "role": "admin", "name": "Petr"}):
+            p = CO.panel(ed, "kusy")
+            CO.save(ed, "kusy", "delete", {"id": p["items"][0]["id"], "v": p["v"]})
+        self.assertTrue(any(x.get("smazano") for x in CO.read(self.root, CO.get(ed.site, "kusy"))[1][CO.LIST]))
+        r = self.call("pripravit_polozku", kolekce="kusy", pole=[{"pole": "nazev", "hodnota": "Dubová lavice"}, {"pole": "cena", "hodnota": "5000"}])
+        self.assertTrue(r["nove_zneni"].startswith("Hotové kusy: Dubová lavice\nNázev: Dubová lavice\n"), r["nove_zneni"])
+        self.assertIn("Cena: 5000 Kč", r["nove_zneni"])
+        self.assertEqual(self.save(r)["zmeny"][0]["kde"], "Hotové kusy: Dubová lavice")
+
     def test_fixed_parts_and_links_stay(self):
         b = self.block("kontakt", "Fotku místa")
         self.assertIn('<pevny id="0">dilna@example.com</pevny>', b["text"])
@@ -323,6 +396,11 @@ class NeverTest(McpCase):
                 {"blok": "%d.%s" % (menu.n, menu.hash(src)), "text": "Jiné menu"}]), AS.WHY_PART)
             self.assertEqual(self.denied("pripravit_text", who, stranka="hotove-kusy", bloky=[
                 {"blok": self.block("hotove-kusy", "K mání")["blok"], "text": "Skladem"}]), AS.WHY_PIN)
+            # zamčená stránka, která obsah upravované stránky jen přebírá (FAQ)
+            with mock.patch.object(ed.site, "followers", lambda slug, *a: ["obchodni-podminky"] if slug == "o-dilne" else []), \
+                    mock.patch.object(ed.site, "inject", lambda s, slug, sources=None: s + "<!-- -->" if slug == "obchodni-podminky" else s):
+                self.assertIn("zamčené stránky (/obchodni-podminky)", self.denied("pripravit_text", who, stranka="o-dilne", bloky=[
+                    {"blok": self.block("o-dilne", "Dílnu založil", who)["blok"], "text": "Jinak"}]))
         self.assertEqual(self.files(), before)
         self.assertEqual(self.journal.unpublished(), [])
 
@@ -346,7 +424,11 @@ class NeverTest(McpCase):
                           ('Na <pevny id="5">x</pevny>', "v původním textu není"), (keep + keep, "dvakrát"), ("<strong>a" + keep, "uzavřená"),
                           ("a</em>" + keep, "kříží"), ("<a>x</a>" + keep, "href"), ('<a href="/x"><a href="/y">x</a></a>' + keep, "uvnitř"),
                           ("Text\u202e otočený " + keep, "U+202E"), ("Text\u200b " + keep, "U+200B"), ("Text\x00 " + keep, "U+0000"),
-                          (chr(0xE0041) + keep, "U+E0041")):
+                          (chr(0xE0041) + keep, "U+E0041"), ("Text\u2063 " + keep, "U+2063"),
+                          # tytéž znaky zapsané entitou
+                          ("Text&#x202E; otočený " + keep, "U+202E"), ("Text&#8203; " + keep, "U+200B"), ("Text&rlm; " + keep, "U+200F"),
+                          ("<strong>a&#xE0041;</strong>" + keep, "U+E0041"), ('<a href="https://a&#8203;b.cz/">x</a>' + keep, "U+200B"),
+                          ('<a href="https://a.cz&Tab;.example/">x</a>' + keep, "mezera"), ('<a href="https://a.cz .example/">x</a>' + keep, "mezera")):
             self.assertIn(why, self.denied("pripravit_text", stranka="kontakt", bloky=[{"blok": b, "text": text}]), text)
         for href in ("javascript:alert(1)", "data:text/html,x"):
             r = self.rpc("tools/call", {"name": "pripravit_text", "arguments": {"stranka": "kontakt", "bloky": [
